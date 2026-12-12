@@ -30,7 +30,7 @@ A two-player 3D party board game, vanilla ES modules, **no build step**.
 
 **Honest headline:** the engineering is ahead of the game, and the *writing about*
 the engineering is ahead of both. `docs/TURN_FLOW.md`, `docs/DISTRICTS.md` and
-`docs/CITY_CIRCUIT_AUDIT.md` are better design documentation than most shipped
+`docs/archive/CITY_CIRCUIT_AUDIT.md` are better design documentation than most shipped
 indie titles have. That is the asset. It also means a third map that ignores the
 rules those documents lay down will read as a foreign object.
 
