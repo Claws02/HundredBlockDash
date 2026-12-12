@@ -1,5 +1,5 @@
 // ============================================================
-// RELEASE AUDIT — the fixes from docs/RELEASE_AUDIT_2026-09.md, proven.
+// RELEASE AUDIT — the fixes from docs/archive/RELEASE_AUDIT_2026-09.md, proven.
 //
 //   UX-01  the briefing's START is on screen without scrolling (4 sizes)
 //   UX-02  a tap skips the opening flyover; the second briefing is compact
