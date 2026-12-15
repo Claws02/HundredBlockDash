@@ -26,6 +26,14 @@ setups of 8 matches take about 20 seconds. `SIM_SEED=n` replays a run,
 `SIM_TRACE=1` prints every state change. It checks turn order and timing only,
 not what anything looks like.
 
+`node --no-warnings qa/tokens.mjs` (or `npm run tokens`), also no browser,
+checks where tokens stand: every figure in the cast, on a tile, a gate and a
+City Office, at 1 to 4 seats, has its feet on the surface (not in it, not
+floating), stays on its space and doesn't share a spot with another seat. It
+also fails if any code sets a token to y = 0 or snaps it to a bare node centre
+again. Positions come from `src/engine/TokenRest.js`; the picture itself is a
+phone check.
+
 `bash qa/parsecheck.sh` is the fast one — no browser, four static gates: every
 module parses, no dead local references, the command bus agrees with itself, and
 every mirrored scene is classified.
@@ -96,6 +104,7 @@ wrong causes were asserted in one session before anybody actually ran it.
 |---|---|
 | `parsecheck.sh` | Static gates. Run this first; it takes a second. |
 | `turnsim.mjs` | Turn order with bots: whole matches on a virtual clock, no browser. |
+| `tokens.mjs` | Where tokens stand: feet on the surface, own seat, never inside a tile, column or each other. |
 | `surfaces.js` | The three surfaces derived from four authored properties, held to a hand-written audit. No browser, one second. |
 | `rounds.js` | Everybody plays: a whole relay and a whole bracket at four seats, the standings rail, and that a three-leg round still pays one reward. |
 | `seats.js` | The front door: that 3 and 4 players can be *asked for*. Every mode's seat picker, bots filling the empty seats, and a lone bot landing in the slot `isBot` describes. |

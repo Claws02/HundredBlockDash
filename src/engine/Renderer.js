@@ -12,6 +12,7 @@ import * as Stars from '../core/Stars.js';
 import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
+import { TILE_HEIGHT, TILE_TOP, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
 export { createCharacterMesh };
 import { layoutFor } from '../config/layouts/index.js';
 
@@ -55,7 +56,7 @@ const GEOS = {
 GEOS.cone_down.rotateX(Math.PI);
 GEOS.crystal.applyMatrix4(new THREE.Matrix4().makeScale(1, 2, 1));
 
-const _hexGeo = new THREE.CylinderGeometry(1.6, 1.6, 0.4, 6);
+const _hexGeo = new THREE.CylinderGeometry(1.6, 1.6, TILE_HEIGHT, 6);
 _hexGeo.rotateY(Math.PI / 6);
 
 // Geometries and textures owned by the module and reused across every redraw.
@@ -986,8 +987,8 @@ function _buildPlinthMesh(nodeId, pos, district) {
     const live = Stars.isLiveOffice(nodeId);
 
     const stone = new THREE.MeshStandardMaterial({ color: 0xbdae92, roughness: 0.82 });
-    const step  = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.6, 0.45, 12), stone);
-    step.position.y = 0.22; step.receiveShadow = true; grp.add(step);
+    const step  = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.6, PLINTH_STEP_HEIGHT, 12), stone);
+    step.position.y = PLINTH_STEP_Y; step.receiveShadow = true; grp.add(step);
     const column = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.25, 2.4, 12), stone);
     column.position.y = 1.6; column.castShadow = true; grp.add(column);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.1, 0.35, 12), stone);
@@ -1123,42 +1124,50 @@ function _buildFloatingIcon(pos, spc, b) {
 
 // Character meshes live in claw-core/engine/CharacterModels.js (shared with CLAWGames).
 
-// Where a seat's token stands relative to the centre of its tile.
-//
-// Two seats keep the exact left/right offsets the game shipped with — every
-// camera probe and every screenshot in qa/ is framed around them, and a
-// gratuitous change would invalidate all of it for no gain. Three and four
-// spread around a small ring instead: four tokens on one lateral line overlap
-// on a tile this size, and a token you cannot see is a token you cannot follow.
-//
-// `unit` is the board's own idea of "one token to the side" — 0.7 along the
-// linear track, 1.2 on a city block.
-export function seatOffset(seatId, unit) {
-    const n = state.players.length;
-    if (n <= 2) return { lat: seatId === 0 ? -unit : unit, fwd: 0 };
-    const r = unit * 1.35;
-    const a = (Math.PI * 2 * seatId) / n - Math.PI / 2;
-    return { lat: Math.cos(a) * r, fwd: Math.sin(a) * r };
+// Where a seat's token stands is TokenRest.js. Kept as an export for callers
+// that still ask the renderer.
+export function seatOffset(seatId, unit) { return _seatOffset(seatId, state.players.length, unit); }
+
+function _surfaceAt(node) {
+    if (typeof node === 'number') {
+        return node === (state.hbd || HBD_DEFAULT_CONFIG).gatePos ? 'gate' : 'tile';
+    }
+    const t = state.board && !Array.isArray(state.board) && state.board[node]?.type;
+    return t === 'plinth' ? 'plinth' : t === 'gate' ? 'gate' : 'tile';
+}
+
+// The road direction at a node, flat. City Circuit looks down the road the
+// token will take (`faceToward`, or the node's own next), skipping a fork.
+function _roadDir(node, faceToward) {
+    if (typeof node === 'number') {
+        if (!boardCurve) return new THREE.Vector3(0, 0, -1);
+        const t = Math.max(0.001, Math.min(node / _hbdMax, 0.999));
+        return boardCurve.getTangent(t).setY(0).normalize();
+    }
+    let nextId = faceToward || ActiveMap.nextNode(node);
+    if (nextId && ActiveMap.isJunction(nextId)) nextId = ActiveMap.nextNode(nextId);
+    const f = nextId ? new THREE.Vector3().subVectors(getPos(nextId), getPos(node)).setY(0) : new THREE.Vector3();
+    return f.lengthSq() > 1e-6 ? f.normalize() : new THREE.Vector3(0, 0, -1);
+}
+
+// Where `player`'s token stands on `node`: its own seat on that space, on top
+// of the surface. Every placement goes through here.
+export function tokenRestPos(player, node, faceToward) {
+    const fwd = _roadDir(node, faceToward);
+    return { pos: restPoint(getPos(node), fwd, player.id, state.players.length, _surfaceAt(node)), fwd };
+}
+
+// Snap a token to its seat on a space (its current one by default).
+export function placeToken(player, node = player?.pos) {
+    if (!player?.mesh || node === undefined || node === null) return;
+    player.mesh.position.copy(tokenRestPos(player, node).pos);
 }
 
 function buildPlayerMeshes() {
-    const isHBD = ActiveMap.isLinear();
     state.players.forEach(p => {
         p.mesh = createCharacterMesh(p.charType, p.color);
-        if (isHBD) {
-            const idx = typeof p.pos === 'number' ? p.pos : 0;
-            const pos = getPos(idx).clone();
-            const tangent = boardCurve.getTangent(Math.max(0, Math.min(1, idx / _hbdMax)));
-            const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
-            const off = seatOffset(p.id, 0.7);
-            pos.addScaledVector(right, off.lat).addScaledVector(tangent, off.fwd);
-            p.mesh.position.set(pos.x, 0, pos.z);
-        } else {
-            const pos = getPos(p.pos || 'r1').clone();
-            const off = seatOffset(p.id, 1.2);
-            pos.x += off.lat; pos.z += off.fwd;
-            p.mesh.position.set(pos.x, 0, pos.z);
-        }
+        const node = ActiveMap.isLinear() ? (typeof p.pos === 'number' ? p.pos : 0) : (p.pos || 'r1');
+        placeToken(p, node);
         scene.add(p.mesh);
     });
 }
@@ -1210,14 +1219,14 @@ export function placeAllyMarker(nodeId, allyType) {
         color: 0xfbbf24, transparent: true, opacity: 0.3,
         side: THREE.DoubleSide, depthWrite: false });
     const pad = new THREE.Mesh(new THREE.CircleGeometry(1.9, 24), padMat);
-    pad.rotation.x = -Math.PI / 2; pad.position.y = 0.07; pad.renderOrder = 2;
+    pad.rotation.x = -Math.PI / 2; pad.position.y = TILE_TOP + 0.01; pad.renderOrder = 2;
     grp.add(pad);
 
     const rim = new THREE.Mesh(
         new THREE.RingGeometry(1.9, 2.25, 28),
         new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.85,
                                       side: THREE.DoubleSide, depthWrite: false }));
-    rim.rotation.x = -Math.PI / 2; rim.position.y = 0.08; rim.renderOrder = 3;
+    rim.rotation.x = -Math.PI / 2; rim.position.y = TILE_TOP + 0.015; rim.renderOrder = 3;
     grp.add(rim);
 
     // A short walkway from the marked tile to the figure standing off it.
@@ -1227,7 +1236,7 @@ export function placeAllyMarker(nodeId, allyType) {
                                       side: THREE.DoubleSide, depthWrite: false }));
     link.rotation.x = -Math.PI / 2;
     link.rotation.z = -Math.atan2(side.z, side.x) + Math.PI / 2;
-    link.position.copy(side).multiplyScalar(BUDDY_STAND_OFF / 2).setY(0.075);
+    link.position.copy(side).multiplyScalar(BUDDY_STAND_OFF / 2).setY(TILE_TOP + 0.012);
     link.renderOrder = 2;
     grp.add(link);
 
@@ -1358,7 +1367,7 @@ export function updateAllyPositions(player) {
             .addScaledVector(fwd, -1.5)
             .addScaledVector(right, side * 1.8);
         ally.mesh.position.lerp(target, 0.12);
-        ally.mesh.position.y = 0;
+        ally.mesh.position.y = pPos.y;   // on the same surface as the player
     });
 }
 
@@ -1408,38 +1417,13 @@ function _skyStars(hex) {
 // down `next[0]`, and the fork-to-district leg covers 26 units where an
 // ordinary hop covers about 10 — at a fixed 0.35 s that read as a teleport.
 export function animatePlayerHop(player, targetNodeId, onComplete, opts = {}) {
-    const dest = getPos(targetNodeId).clone();
-    dest.y = 0;
     // Facing is eased over the start of the hop rather than snapped: lookAt()
     // turned the token to its new heading in one frame, a visible twitch at
     // every corner. Capture where it faces now, let the code below aim it as
     // before, then hand the turn to the animation.
     const faceFrom = player.mesh.quaternion.clone();
-    if (typeof targetNodeId === 'number') {
-        // HBD: use curve tangent for orientation
-        if (boardCurve) {
-            const t = Math.max(0.001, Math.min(targetNodeId / _hbdMax, 0.999));
-            const tangent = boardCurve.getTangent(t).normalize();
-            const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
-            const off = seatOffset(player.id, 0.7);
-            dest.addScaledVector(right, off.lat).addScaledVector(tangent, off.fwd);
-            player.mesh.lookAt(dest.clone().add(tangent));
-        }
-    } else {
-        // City Circuit: use graph next node for orientation
-        let nextId = opts.faceToward || ActiveMap.nextNode(targetNodeId);
-        if (nextId && ActiveMap.isJunction(nextId)) nextId = ActiveMap.nextNode(nextId);
-        if (nextId) {
-            const nextPos = getPos(nextId);
-            const fwd     = new THREE.Vector3().subVectors(nextPos, dest).normalize();
-            const right   = new THREE.Vector3(0, 1, 0).cross(fwd).normalize();
-            if (right.lengthSq() > 0.001) {
-                const off = seatOffset(player.id, 0.7);
-                dest.addScaledVector(right, off.lat).addScaledVector(fwd, off.fwd);
-            }
-            player.mesh.lookAt(dest.clone().add(fwd));
-        }
-    }
+    const { pos: dest, fwd } = tokenRestPos(player, targetNodeId, opts.faceToward);
+    player.mesh.lookAt(dest.clone().add(fwd));
     player.prevPos = player.pos;
     // Keep the token's ground speed roughly constant. Every hop used to take
     // 0.35 s regardless of distance, so the long fork-to-district leg travelled
@@ -1558,6 +1542,11 @@ export function playSwapCinematic(playerA, playerB, onDone) {
 
     const aStart = playerA.mesh.position.clone().setY(0);
     const bStart = playerB.mesh.position.clone().setY(0);
+    // Where each lands. The rules have already swapped p.pos, so each token's
+    // own seat on its new space; setting them down on the other's old spot at
+    // y 0 left both sunk into their tiles.
+    const aLand = tokenRestPos(playerA, playerA.pos).pos;
+    const bLand = tokenRestPos(playerB, playerB.pos).pos;
     // Standing on the same tile: there is nothing to watch, so don't.
     if (aStart.distanceTo(bStart) < 0.8) { done(); return; }
 
@@ -1571,8 +1560,8 @@ export function playSwapCinematic(playerA, playerB, onDone) {
         activeAnims.push({ obj: { v: 0 }, start: { v: 0 }, to: { v: 1 }, dur: 0.3,
             onUpdate: (pr) => grow(1 - pr),
             onComplete: () => {
-                playerA.mesh.position.set(bStart.x, 0, bStart.z);
-                playerB.mesh.position.set(aStart.x, 0, aStart.z);
+                playerA.mesh.position.copy(aLand);
+                playerB.mesh.position.copy(bLand);
                 activeAnims.push({ obj: { v: 0 }, start: { v: 0 }, to: { v: 1 }, dur: 0.3,
                     onUpdate: (pr) => grow(pr),
                     onComplete: () => { grow(1); endSwapCinematic(); done(); } });
@@ -1656,16 +1645,16 @@ export function playSwapCinematic(playerA, playerB, onDone) {
                 () => { stretchBeam(); shot(ufo.position, 0.14); }, () => {
                 // 4 — set A down where B was standing
                 carry(playerA.mesh, true);
-                playerA.mesh.position.set(bStart.x, HOVER - 1.2, bStart.z);
+                playerA.mesh.position.set(aLand.x, HOVER - 1.2, aLand.z);
                 playerA.mesh.scale.setScalar(0.02);
                 step(t, { v: 0 }, { v: 1 }, SWAP.DROP, (pr) => {
                     setBeam(Math.sin(pr * Math.PI));
                     stretchBeam();
-                    playerA.mesh.position.y = (HOVER - 1.2) * (1 - pr);
+                    playerA.mesh.position.y = aLand.y + (HOVER - 1.2 - aLand.y) * (1 - pr);
                     playerA.mesh.scale.setScalar(Math.max(0.02, pr));
                     shot(ufo.position, 0.18);
                 }, () => {
-                    playerA.mesh.position.set(bStart.x, 0, bStart.z);
+                    playerA.mesh.position.copy(aLand);
                     playerA.mesh.scale.setScalar(1);
                     sfx('swap');
                     // 5 — beam B up
@@ -1686,16 +1675,16 @@ export function playSwapCinematic(playerA, playerB, onDone) {
                             () => { stretchBeam(); shot(ufo.position, 0.14); }, () => {
                             // 7 — set B down where A came from
                             carry(playerB.mesh, true);
-                            playerB.mesh.position.set(aStart.x, HOVER - 1.2, aStart.z);
+                            playerB.mesh.position.set(bLand.x, HOVER - 1.2, bLand.z);
                             playerB.mesh.scale.setScalar(0.02);
                             step(t, { v: 0 }, { v: 1 }, SWAP.DROP, (pr) => {
                                 setBeam(Math.sin(pr * Math.PI));
                                 stretchBeam();
-                                playerB.mesh.position.y = (HOVER - 1.2) * (1 - pr);
+                                playerB.mesh.position.y = bLand.y + (HOVER - 1.2 - bLand.y) * (1 - pr);
                                 playerB.mesh.scale.setScalar(Math.max(0.02, pr));
                                 shot(ufo.position, 0.18);
                             }, () => {
-                                playerB.mesh.position.set(aStart.x, 0, aStart.z);
+                                playerB.mesh.position.copy(bLand);
                                 playerB.mesh.scale.setScalar(1);
                                 setBeam(0);
                                 // 8 — the saucer leaves
@@ -1727,7 +1716,7 @@ export function endSwapCinematic() {
         if (!p.mesh) return;
         p.mesh.visible = true;
         p.mesh.scale.setScalar(1);
-        p.mesh.position.y = 0;
+        placeToken(p);
     });
     if (state.cameraState === 'CINEMATIC') {
         state.cameraState = 'FOLLOW';
@@ -3842,7 +3831,12 @@ export function tokenReact(player, kind) {
 function _meshBusy(m) {
     return state.cameraState === 'CINEMATIC' || activeAnims.some(a => a.obj === m || a.obj === m.position || a.obj === m.scale);
 }
-function _settleToken(m) { m.position.y = 0; m.scale.setScalar(1); m.rotation.z = 0; }
+// Back to where the reaction found it. This used to set y = 0, which is
+// inside the tile: a cheer left the token sunk to its ankles.
+function _settleToken(m, y) {
+    if (y !== undefined) m.position.y = y;
+    m.scale.setScalar(1); m.rotation.z = 0;
+}
 
 function _tickReactions(dt, time) {
     const calm = _reduceMotion() ? 0.35 : 1;
@@ -3851,14 +3845,15 @@ function _tickReactions(dt, time) {
         r.t += dt;
         const D = r.kind === 'cheer' ? 0.62 : 0.5;
         const p = Math.min(1, r.t / D), arc = Math.sin(p * Math.PI);
+        if (r.baseY === undefined) r.baseY = m.position.y;
         if (r.kind === 'cheer') {
-            m.position.y = arc * 1.7 * calm;
+            m.position.y = r.baseY + arc * 1.7 * calm;
             m.scale.set(1 - arc * 0.06, 1 + arc * 0.12, 1 - arc * 0.06);
         } else {
             m.scale.set(1 + arc * 0.16, 1 - arc * 0.22, 1 + arc * 0.16);
             m.rotation.z = Math.sin(p * Math.PI * 6) * 0.14 * (1 - p) * calm;
         }
-        if (p >= 1) { _settleToken(m); _reacts.delete(m); }
+        if (p >= 1) { _settleToken(m, r.baseY); _reacts.delete(m); }
     });
 
     // The waiting token breathes: a slow 3 % swell, nothing that moves it.

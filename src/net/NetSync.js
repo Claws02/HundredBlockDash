@@ -340,7 +340,7 @@ function _syncPlayers(list) {
             // same sequence of squares and plays the same sequence of hops.
             if (p.mesh) {
                 try { Renderer.animatePlayerHop(p, p.pos, () => {}); }
-                catch (e) { p.mesh.position.copy(Renderer.getPos(p.pos)); }
+                catch (e) { Renderer.placeToken(p); }
             }
         } else {
             p.pos = np.pos;

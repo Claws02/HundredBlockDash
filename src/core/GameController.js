@@ -1467,9 +1467,11 @@ function _playSetPiece(run, title, message, p, tier) {
 function _playSwap(p, opp, message) {
     Fx.play('swap', { a: p.id, b: opp.id }, () => {
         // Belt and braces: whatever the animation did, the tokens end on their
-        // nodes. An interrupted cinematic must not leave the board lying.
-        if (p.mesh)   p.mesh.position.copy(Renderer.getPos(p.pos));
-        if (opp.mesh) opp.mesh.position.copy(Renderer.getPos(opp.pos));
+        // own seats on their new spaces. An interrupted cinematic must not
+        // leave the board lying. (This used to copy the bare node centre:
+        // both tokens at y 0, inside the tile, and on top of anyone else there.)
+        Renderer.placeToken(p, p.pos);
+        Renderer.placeToken(opp, opp.pos);
         Renderer.snapCameraToActive();
         UIManager.updateUI();
         if (state.gameState !== 'ACKNOWLEDGE') return;
@@ -1504,7 +1506,7 @@ function _skipForward(p, steps) {
         left--;
     }
     p.pos = cur;
-    if (p.mesh) p.mesh.position.copy(Renderer.getPos(cur));
+    Renderer.placeToken(p, cur);
     resolveSpace(p);
 }
 
@@ -1514,7 +1516,7 @@ function _skipBackward(p, steps) {
     if (idx < 0) idx = 0;
     idx = ((idx - steps) % ActiveMap.ordered().length + ActiveMap.ordered().length) % ActiveMap.ordered().length;
     p.pos = ActiveMap.ordered()[idx];
-    if (p.mesh) p.mesh.position.copy(Renderer.getPos(p.pos));
+    Renderer.placeToken(p, p.pos);
     resolveSpace(p);
 }
 
@@ -2590,8 +2592,8 @@ function _applyItemEffect(p, itemId, isBot, override) {
         UIManager.hideSwipeZone();
         ModalManager.closeAllModals();
         Fx.play('swap', { a: p.id, b: opp.id }, () => {
-            if (p.mesh)   p.mesh.position.copy(Renderer.getPos(p.pos));
-            if (opp.mesh) opp.mesh.position.copy(Renderer.getPos(opp.pos));
+            Renderer.placeToken(p, p.pos);
+            Renderer.placeToken(opp, opp.pos);
             Renderer.snapCameraToActive();
             state.gameState = resume;
             UIManager.updateUI();
@@ -2872,7 +2874,7 @@ export function activateCabbie(playerIdx) {
         // position during the hop found a space that cannot resolve.
         const firstNode = ActiveMap.graph()[junctionId]?.next?.find(n => !ActiveMap.isJunction(n));
         if (firstNode) {
-            if (p.mesh) p.mesh.position.copy(Renderer.getPos(junctionId));
+            Renderer.placeToken(p, junctionId);
             p.pos = firstNode;
             Renderer.animatePlayerHop(p, firstNode, () => UIManager.updateUI());
         }
@@ -2885,7 +2887,7 @@ function activateCabbie_bot(p) {
     const pick = Bot.cabbieJunction(p);
     p.cabbieUsedThisRound = true;
     const firstNode = ActiveMap.graph()[pick]?.next?.find(n => !ActiveMap.isJunction(n));
-    if (firstNode) { p.pos = firstNode; if (p.mesh) p.mesh.position.copy(Renderer.getPos(firstNode)); }
+    if (firstNode) { p.pos = firstNode; Renderer.placeToken(p, firstNode); }
     UIManager.toast(`${p.name}'s Cabbie teleports them!`, '#fbbf24');
 }
 

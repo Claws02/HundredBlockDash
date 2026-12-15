@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-15 · Tokens stand on their spaces
+
+- **Did:** Every tile is a hex 0.4 tall centred on its node, so its top is 0.2 up, but tokens were set down at y = 0: the bottom of every figure was always inside its tile. On top of that, swaps, forced moves on City Circuit and the Cabbie snapped tokens to the bare node centre, so two players on one space stood inside each other, and a token on a City Office stood inside its stone column. New `src/engine/TokenRest.js` is now the one answer for where a token stands (its seat, on top of the tile, the Office step, or in front of a gate's bars); `Renderer.tokenRestPos()`/`placeToken()` use it, and the hop, first placement, swap cinematic, reactions and every controller snap go through them. City first placement used a 1.2 seat spacing and the hop 0.7, so tokens shuffled on their first move; 0.7 everywhere now. The buddy-space fill and rim sat below the tile top, now on it. Added `qa/tokens.mjs` and `npm run tokens`.
+- **Verified:** `qa/tokens.mjs`: 17 figures × 3 surfaces × 1-4 seats, 510 placements, all with feet on the surface; seats apart; the code scan finds none of the 16 old y = 0 / centre snaps. `qa/parsecheck.sh src` clean, `qa/turnsim.mjs 8` all pass. Not run: browser probes (no Chromium here).
+- **Left:** Phone check. With 3 or 4 players waiting at a closed gate, the outer two stand at the edge of the tile. A long tail (dino) can still brush the Office column.
+
 ## 2026-12-15 · Bots no longer skip turns
 
 - **Did:** Three causes, each fixed where it starts. (1) City Circuit: a bot walking *past* a shop used the landing-shop routine, which also ends the turn, so the next seat's turn started and then the bot's walk carried on and ended that turn too. Pass-through now only buys (`_botBuy`). (2) Hundred Block: forced moves chain, and a LAUNCH ten spaces before a PULLED BACK bounced a token between them forever, so the match never moved on. Now one forced move per roll (`_forcedMovesThisTurn`). (3) Three players: a round was a flat four turns, so one seat got two turns and the next round began with someone else; now `turnsPerRound()` gives one turn each at 3 and 4 seats and keeps four at 2. Also moved the Hundred Block bot shop hop from a bare `setTimeout` to `Director.wait` so pause and reset cover it. Added `qa/turnsim.mjs` + `qa/sim/` and `npm run turns`.
