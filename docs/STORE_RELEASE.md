@@ -27,7 +27,7 @@ Then, before every build: `npm run cap:sync`, and open the native project with
 | Build number | Xcode (`CURRENT_PROJECT_VERSION`) and `android/app/build.gradle` (`versionCode`) | set per upload |
 | iPad support | Xcode → Deployment Info | On (Caleb's pick, 2026-12-15). The UI scales on tablets (UX-10); App Store Connect needs 13″ iPad screenshots |
 | Orientation | Xcode / `AndroidManifest.xml` | Allow all. The board asks landscape phones to turn upright; side-on minigames need landscape |
-| Support contact | `support.html` (Apple's Support URL; the privacy page links to it) and the CLAW Engineering email (Google Play contact) | Caleb's pick, 2026-12-15. The email still goes in `support.html` → `#support-email` |
+| Support contact | `support.html` (Apple's Support URL; the privacy page links to it) and the CLAW Engineering email (Google Play contact) | Caleb's pick, 2026-12-15. Support email: clawengineering@gmail.com (`support.html` → `#support-email`) |
 
 ## 2. Optional services
 

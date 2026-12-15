@@ -27,7 +27,6 @@ Release push (Dec 2026), one PR per fix, Caleb merges:
 
 ## Waiting on Caleb
 
-- The support email address for `support.html`. Store picks are in `docs/STORE_RELEASE.md`.
 
 - Which unmerged branches to keep (listed in the repo-standard PR).
 
