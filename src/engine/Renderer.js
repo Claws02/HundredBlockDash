@@ -400,8 +400,8 @@ function _buildHBDScene() {
         const ext = [idxs[0] - 1, ...idxs, idxs[idxs.length - 1] + 1].filter(i => i >= 0 && i <= cfg.finish);
         // The ground runs on past the start and past the Crown and rounds
         // off, so neither end tile sits on a ruler-straight cliff edge.
-        if (ext[0] === 0) for (let k = 1; k <= HBD_END_PAD; k++) ext.unshift(-k);
-        if (ext[ext.length - 1] === cfg.finish) for (let k = 1; k <= HBD_END_PAD; k++) ext.push(cfg.finish + k);
+        if (ext[0] === 0) for (const o of _hbdPadSteps()) ext.unshift(-o);
+        if (ext[ext.length - 1] === cfg.finish) for (const o of _hbdPadSteps()) ext.push(cfg.finish + o);
         _buildHBDRibbon(ext, key, order, cfg.finish);
         _buildRealmParticles(idxs, key);
         _buildRealmAccentLight(idxs, key);
@@ -566,6 +566,8 @@ function _buildGroundScatter(cfg) {
 const HBD_HALF = 26;          // half-width of the realm ground
 const HBD_END_PAD = 4;        // blocks of ground past the start and the Crown
 const HBD_COLS = 6;           // strips across, for the colour drift
+// Rows past each end, half a block apart so the rounded tip is smooth.
+function _hbdPadSteps() { const o = []; for (let k = 1; k <= HBD_END_PAD * 2; k++) o.push(k / 2); return o; }
 
 // Centre, sideways direction and end taper for row i of the ground. Rows
 // before 0 or after the Crown run straight on along the path's end direction.
@@ -577,7 +579,7 @@ function _hbdRow(i, last) {
     const step = getPos(0).distanceTo(getPos(1)) || 4;
     const p = getPos(end).clone().addScaledVector(tan, (i < 0 ? -1 : 1) * over * step);
     const n = new THREE.Vector3(0, 1, 0).cross(tan).normalize();
-    const taper = Math.sqrt(Math.max(0, 1 - Math.pow(over / (HBD_END_PAD + 0.15), 2)));
+    const taper = Math.sqrt(Math.max(0, 1 - Math.pow(over / (HBD_END_PAD + 0.03), 2)));
     return { p, n, taper };
 }
 // Half-width on one side of row i: two slow waves, so the edge wanders rather
@@ -589,7 +591,7 @@ function _hbdHalf(i, side) {
 // realms' strips agree where they overlap.
 function _hbdShade(x, z, u) {
     const wave = Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.17 - x * 0.09);
-    return (0.9 + 0.2 * (0.5 + 0.5 * wave)) * (1 - 0.14 * u * u);
+    return (0.88 + 0.26 * (0.5 + 0.5 * wave)) * (1 - 0.14 * u * u);
 }
 
 function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax) {
@@ -633,7 +635,10 @@ function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax) {
 // padded blocks and flicker, the same way the ground strips did.
 function _buildHBDSkirt(last) {
     const rows = [];
-    for (let i = -HBD_END_PAD; i <= last + HBD_END_PAD; i++) rows.push(i);
+    const pad = _hbdPadSteps();
+    for (let k = pad.length - 1; k >= 0; k--) rows.push(-pad[k]);
+    for (let i = 0; i <= last; i++) rows.push(i);
+    for (const o of pad) rows.push(last + o);
     const top = GROUND_Y - 0.02, verts = [], cols = [], idx = [];
     const tint = (i) => {
         const key = getBiomeForSpace(Math.max(0, Math.min(i, last))).key;
@@ -646,7 +651,7 @@ function _buildHBDSkirt(last) {
         const c = tint(i);
         [1, -1].forEach(side => {
             const h = _hbdHalf(i, side) * r.taper;
-            const depth = 3.2 + 1.6 * (0.5 + 0.5 * Math.sin(i * 1.07 + side * 0.8));
+            const depth = 4.5 + 2.5 * (0.5 + 0.5 * Math.sin(i * 1.07 + side * 0.8));
             const inset = Math.min(h, 1.8);
             const tx = r.p.x + r.n.x * side * h, tz = r.p.z + r.n.z * side * h;
             const bx = r.p.x + r.n.x * side * (h - inset), bz = r.p.z + r.n.z * side * (h - inset);

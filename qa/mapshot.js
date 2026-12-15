@@ -93,6 +93,14 @@ const VIEWS_BY_MAP = {
             return R.getShadowFit ? R.getShadowFit() : null;
         });
         console.log('wrote', path.basename(out), fit ? `shadow box half ${fit.half}` : '');
+        // The same moment on a phone held upright, which is how it is played.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.waitForTimeout(2000);
+        const phone = path.join(__dirname, `shot-map-${mapId}-play-phone.png`);
+        await page.screenshot({ path: phone });
+        console.log('wrote', path.basename(phone));
+        await page.setViewportSize({ width: 1200, height: 900 });
+        await page.waitForTimeout(1500);
     }
 
     for (const v of (VIEWS_BY_MAP[mapId] || VIEWS_BY_MAP.city_circuit)) {
