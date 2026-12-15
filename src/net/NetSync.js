@@ -37,6 +37,7 @@ import * as ModalManager from '../ui/ModalManager.js';
 import * as NetDice from './NetDice.js';
 import * as NetMinigame from './NetMinigame.js';
 import * as ReadyGate from './ReadyGate.js';
+import { cleanName } from './PlayerName.js';
 
 const SNAP_HZ = 20;
 
@@ -313,7 +314,7 @@ function _syncPlayers(list) {
         if (!p) return;
         const moved = p.pos !== np.pos;
 
-        p.name = np.name; p.charType = np.char; p.isBot = np.bot;
+        p.name = cleanName(np.name, p.name); p.charType = np.char; p.isBot = np.bot;
         p.coins = np.coins; p.coinsEarned = np.earned; p.mgWins = np.mgWins;
         p.prevPos = np.prev;
         p.inv = np.inv.slice();

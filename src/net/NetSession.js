@@ -20,6 +20,7 @@
 import * as T from '../claw-core/net/NetTransport.js';
 import { MSG, PROTOCOL_VERSION, KICK_REASON } from './NetProtocol.js';
 import { MAX_PLAYERS, MIN_PLAYERS, PLAYER_SLOTS } from '../config/GameConfig.js';
+import { cleanName } from './PlayerName.js';
 
 export const ROLE = { OFFLINE: 'offline', HOST: 'host', CLIENT: 'client' };
 
@@ -190,7 +191,7 @@ function _hostRecv(msg, peerId) {
             // screen that had not told them who else was here.
             const slot = _roster.find(r => r.peerId === peerId);
             if (!slot || _started) return;
-            slot.name = String(msg.name || 'Player').slice(0, 14);
+            slot.name = cleanName(msg.name);
             _broadcastLobby();
             _emit('roster', roster());
             return;
@@ -253,7 +254,7 @@ export function hostUpdateSeat(seat, patch) {
         row.char = patch.char;
     }
     if (patch.ready !== undefined) row.ready = !!patch.ready;
-    if (patch.name !== undefined)  row.name = String(patch.name).slice(0, 14);
+    if (patch.name !== undefined)  row.name = cleanName(patch.name);
     _broadcastLobby();
     _emit('roster', roster());
     return true;

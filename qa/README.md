@@ -40,6 +40,11 @@ checks the board load-in: the cover that hides the board while it is built
 `startGame` puts it up before the menus go, warms the GPU before the flyover
 and never leaves it over an error or a quit.
 
+`node --no-warnings qa/names.mjs` (or `npm run names`) checks that player names
+from other phones are cleaned of markup where they arrive
+(`src/net/PlayerName.js`), since several HUD rows are built with innerHTML.
+The release-bar record is `GAME_BASELINE.md` at the repo root.
+
 `bash qa/parsecheck.sh` is the fast one — no browser, four static gates: every
 module parses, no dead local references, the command bus agrees with itself, and
 every mirrored scene is classified.
@@ -112,6 +117,7 @@ wrong causes were asserted in one session before anybody actually ran it.
 | `turnsim.mjs` | Turn order with bots: whole matches on a virtual clock, no browser. |
 | `tokens.mjs` | Where tokens stand: feet on the surface, own seat, never inside a tile, column or each other. |
 | `loadveil.mjs` | Board load-in: the cover goes up before the menus go, the GPU warms before the flyover, nothing half-built shows. |
+| `names.mjs` | Names typed on other phones are cleaned of markup before any screen shows them. |
 | `surfaces.js` | The three surfaces derived from four authored properties, held to a hand-written audit. No browser, one second. |
 | `rounds.js` | Everybody plays: a whole relay and a whole bracket at four seats, the standings rail, and that a three-leg round still pays one reward. |
 | `seats.js` | The front door: that 3 and 4 players can be *asked for*. Every mode's seat picker, bots filling the empty seats, and a lone bot landing in the slot `isBot` describes. |

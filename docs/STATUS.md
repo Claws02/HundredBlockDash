@@ -11,7 +11,7 @@ Release push (Dec 2026), one PR per fix, Caleb merges:
 1. Bots skipping turns: fixed in `claude/fix-bot-turn-skips`, guarded by `npm run turns`.
 2. Characters sinking into the board: fixed in `claude/fix-token-sinking` (stacked on 1), guarded by `npm run tokens`.
 3. Map load-in: boards load behind a cover and the GPU warms up before the flyover, in `claude/smooth-map-load` (stacked on 2), guarded by `npm run loadveil`.
-4. Release-bar audit, ranked by what's left.
+4. Release-bar audit done: 0 must-fix. `GAME_BASELINE.md` and `CREDITS.md` added, online names cleaned, in `claude/release-baseline` (stacked on 3).
 
 ## Next up (ranked)
 
@@ -26,6 +26,9 @@ Release push (Dec 2026), one PR per fix, Caleb merges:
 - Third map (`docs/THIRD_MAP_DESIGN.md`). Store release steps in `docs/STORE_RELEASE.md`.
 
 ## Waiting on Caleb
+
+- Store choices in `docs/STORE_RELEASE.md`: final app ID, support contact, iPad on or off, a relay server for online play.
+- OK to run `npm install` and commit `package-lock.json`.
 
 - Which unmerged branches to keep (listed in the repo-standard PR).
 
