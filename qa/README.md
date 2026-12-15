@@ -34,6 +34,12 @@ also fails if any code sets a token to y = 0 or snaps it to a bare node centre
 again. Positions come from `src/engine/TokenRest.js`; the picture itself is a
 phone check.
 
+`node --no-warnings qa/loadveil.mjs` (or `npm run loadveil`), no browser,
+checks the board load-in: the cover that hides the board while it is built
+(fade, callbacks, reduce motion, re-show) against a small fake DOM, and that
+`startGame` puts it up before the menus go, warms the GPU before the flyover
+and never leaves it over an error or a quit.
+
 `bash qa/parsecheck.sh` is the fast one — no browser, four static gates: every
 module parses, no dead local references, the command bus agrees with itself, and
 every mirrored scene is classified.
@@ -105,6 +111,7 @@ wrong causes were asserted in one session before anybody actually ran it.
 | `parsecheck.sh` | Static gates. Run this first; it takes a second. |
 | `turnsim.mjs` | Turn order with bots: whole matches on a virtual clock, no browser. |
 | `tokens.mjs` | Where tokens stand: feet on the surface, own seat, never inside a tile, column or each other. |
+| `loadveil.mjs` | Board load-in: the cover goes up before the menus go, the GPU warms before the flyover, nothing half-built shows. |
 | `surfaces.js` | The three surfaces derived from four authored properties, held to a hand-written audit. No browser, one second. |
 | `rounds.js` | Everybody plays: a whole relay and a whole bracket at four seats, the standings rail, and that a three-leg round still pays one reward. |
 | `seats.js` | The front door: that 3 and 4 players can be *asked for*. Every mode's seat picker, bots filling the empty seats, and a lone bot landing in the slot `isBot` describes. |

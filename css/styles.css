@@ -3042,3 +3042,27 @@ html.is-tablet .btn-action { width: 108px; height: 108px; border-radius: 26px; }
 html.is-tablet #btn-rules, html.is-tablet #btn-pause { width: 52px; height: 52px; }
 html.is-tablet .inv-slot { width: 30px; height: 30px; }
 
+
+/* LOAD VEIL (src/ui/LoadVeil.js): covers a board while it is built and
+   warmed, then fades as the opening flyover starts. Same backdrop as the
+   splash so menu → board has no flash of anything else. The dots pulse
+   slowly (one cycle per 1.2 s, well under the 3-per-second flash limit);
+   Reduce Motion holds them still. */
+#load-veil {
+    position: fixed; inset: 0; z-index: 1500;
+    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: linear-gradient(to bottom, #1e0c36, #4a093f);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    opacity: 1; transition: opacity var(--lv-fade, 450ms) ease;
+    pointer-events: auto;
+}
+#load-veil.lv-out { opacity: 0; pointer-events: none; }
+#load-veil .lv-title { color: #fff; font-size: calc(40px * var(--ts, 1)); letter-spacing: 2px; text-align: center; text-shadow: 0 4px 18px rgba(0,0,0,.45); }
+#load-veil .lv-sub { color: rgba(255,255,255,.78); font-size: calc(16px * var(--ts, 1)); font-weight: 700; }
+#load-veil .lv-dots { display: flex; gap: 10px; }
+#load-veil .lv-dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--gold); opacity: .35; animation: lv-pulse 1.2s ease-in-out infinite; }
+#load-veil .lv-dots i:nth-child(2) { animation-delay: .2s; }
+#load-veil .lv-dots i:nth-child(3) { animation-delay: .4s; }
+#load-veil.lv-still .lv-dots i { animation: none; opacity: .8; }
+@keyframes lv-pulse { 0%, 100% { opacity: .35; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { #load-veil .lv-dots i { animation: none; opacity: .8; } }

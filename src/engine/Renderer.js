@@ -1834,6 +1834,70 @@ export function startFlyover(onComplete) {
     }
 }
 
+// Where the opening flyover's first frame puts the camera. startFlyover's
+// two sweeps start exactly here.
+function _placeFlyoverStart() {
+    if (ActiveMap.isLinear()) {
+        if (!boardCurve) return;
+        const pt = boardCurve.getPoint(0.001);
+        const tangent = boardCurve.getTangent(0.001).normalize();
+        camera.position.copy(pt).add(new THREE.Vector3(0, 65, 0));
+        camera.lookAt(pt.clone().add(tangent.multiplyScalar(40)).setY(0));
+    } else {
+        camera.position.set(110, 90, 0);
+        camera.lookAt(0, 0, 0);
+    }
+}
+
+// Extra seconds, on top of its own 1.5 s, before the adaptive resolution may
+// judge a new board's frame rate.
+const WARM_GRACE = 1.0;
+
+/**
+ * Warm a freshly built board before anyone sees it: compile every material's
+ * shader and upload every texture now, put the camera on the first frame of
+ * the opening shot (unless `keepCamera`), and let two frames draw. Then
+ * `onReady`.
+ *
+ * Without this the GPU did that work lazily, the first time the flyover's
+ * camera saw each thing: the stutter at the start of every match, and things
+ * popping in as the sweep reached them. Those slow first frames also tripped
+ * the adaptive resolution, which never steps back up, so a match could stay
+ * soft for its whole length on a phone that runs it fine.
+ */
+export function warmUp(onReady, { keepCamera = false } = {}) {
+    let called = false;
+    const done = () => {
+        if (called) return; called = true;
+        _quality.ema = 1 / 60; _quality.since = -WARM_GRACE;
+        _lastFrameTs = 0;
+        if (onReady) onReady();
+    };
+    if (!renderer || !scene || !camera) { done(); return; }
+    try {
+        if (!keepCamera) _placeFlyoverStart();
+        renderer.compile(scene, camera);
+        if (renderer.initTexture) {
+            const seen = new Set();
+            scene.traverse(o => {
+                const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+                mats.forEach(m => {
+                    for (const k in m) {
+                        const t = m[k];
+                        if (t && t.isTexture && !seen.has(t)) { seen.add(t); renderer.initTexture(t); }
+                    }
+                });
+            });
+        }
+    } catch (e) { console.warn('[Renderer] warm-up skipped:', e); }
+    // Two drawn frames, so the first frame anyone sees is not the first frame
+    // the GPU draws. A hidden tab never draws: don't wait on it forever.
+    let frames = 0;
+    const tick = () => { if (++frames >= 2) done(); else requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    setTimeout(done, 1500);
+}
+
 // ---- Post-minigame flyover (HBD: sweep from near end back to rearmost player) ----
 
 export function startPostMinigameFlyover(onComplete) {

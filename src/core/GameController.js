@@ -32,6 +32,7 @@ import * as SetPieces from '../engine/SetPieces.js';
 import * as Fx from '../engine/Fx.js';
 import * as Physics from '../engine/Physics.js';
 import * as UIManager from '../ui/UIManager.js';
+import * as LoadVeil from '../ui/LoadVeil.js';
 import * as ModalManager from '../ui/ModalManager.js';
 import * as MinigameManager from '../claw-core/minigames/MinigameManager.js';
 import * as MinigameLayout from '../claw-core/config/MinigameLayout.js';
@@ -414,6 +415,9 @@ export function startGame(resume = null) {
     window.CITY_GRAPH_REF = ActiveMap.graph();   // the QA harness boots off this
     _savePrefs();
     if (state.playStyle === 'tabletop') document.body.classList.add('tabletop-mode');
+    // Cover first, then take the menus down: nothing half-built is ever on
+    // screen (src/ui/LoadVeil.js).
+    LoadVeil.show(ActiveMap.id().replace(/_/g, ' ').toUpperCase());
     document.getElementById('splash').style.display      = 'none';
     document.getElementById('char-select').style.display  = 'none';
     document.getElementById('map-select').style.display   = 'none';
@@ -421,7 +425,7 @@ export function startGame(resume = null) {
     document.body.classList.add('board-on');   // the rotate-upright card only applies from here
     setMusicMood('board');
     setTimeout(() => {
-        if (!state.gameStarted) return;
+        if (!state.gameStarted) { LoadVeil.hide(); return; }
         UIManager.setPlayerNames();
         UIManager.resetTurnAnnouncer();   // a new match announces its first turn
         if (resume) {
@@ -444,7 +448,9 @@ export function startGame(resume = null) {
             // location is never hidden, and "not yet decided" is hidden.
             Stars.initStars();
         }
-        Renderer.init(document.getElementById('game-container'));
+        // A board that fails to build must not leave the veil over the error.
+        try { Renderer.init(document.getElementById('game-container')); }
+        catch (e) { LoadVeil.hide(); throw e; }
         UIManager.initCoinDisplays();
         UIManager.updateUI();
         if (resume) {
@@ -458,57 +464,66 @@ export function startGame(resume = null) {
             state.gameState = 'INIT';
             state.cameraState = 'FOLLOW';
             Renderer.snapCameraToActive();
-            PauseMenu.armBackButton();
-            UIManager.toast(`Welcome back — ${state.players[state.activePlayer].name} to play.`, PLAYER_SLOTS[state.activePlayer].hex);
-            Director.wait(600, proceedTurn);
+            Renderer.warmUp(() => LoadVeil.hide(() => {
+                if (!state.gameStarted) return;
+                PauseMenu.armBackButton();
+                UIManager.toast(`Welcome back — ${state.players[state.activePlayer].name} to play.`, PLAYER_SLOTS[state.activePlayer].hex);
+                Director.wait(600, proceedTurn);
+            }), { keepCamera: true });
             return;
         }
         // A tap anywhere during the opening flyover jumps to its end. It was
         // 9 s you could not get out of, every match (RELEASE_AUDIT UX-02).
         const skipFly = () => Renderer.skipFlyover();
-        document.addEventListener('pointerdown', skipFly);
-        Renderer.startFlyover(() => {
-            document.removeEventListener('pointerdown', skipFly);
-            document.getElementById('ui-layer').style.display = 'block';
-            state.cameraState = 'FOLLOW';
-            const begin = () => {
-                PauseMenu.armBackButton();
-                UIManager.toast(`${state.players[state.activePlayer].name} goes first!`,
-                    PLAYER_SLOTS[state.activePlayer].hex);
-                // A networked client is a replica: it draws the match but never
-                // advances it. This is the ONE place the turn engine is
-                // entered, so not entering it here is what keeps a client's
-                // copy of GameController inert for the whole match — no bot
-                // timers, no dice, no turn hand-over, nothing to fight the
-                // snapshots with.
-                if (state.netReplica) { UIManager.updateUI(); return; }
-                proceedTurn();
-            };
-            if (ActiveMap.isGraph()) {
-                if (ActiveMap.has('buddies'))  _scheduleAllySpawn(1);
-                if (ActiveMap.has('bounties')) initContracts();
-                // City Circuit is the only board where the player routes
-                // themselves. Show them the shape of it — and offer the map —
-                // before the first junction springs the decision on them.
-                // A rematch has already seen it.
-                if (_skipStory) { _skipStory = false; begin(); }
-                else {
-                    document.getElementById('ui-layer').style.display = 'none';
-                    state.cameraState = 'INIT';
-                    UIManager.showCityBriefing(() => {
-                        document.getElementById('ui-layer').style.display = 'block';
-                        state.cameraState = 'FOLLOW';
-                        Renderer.snapCameraToActive();
-                        begin();
-                    });
+        Renderer.warmUp(() => {
+            if (!state.gameStarted) { LoadVeil.hide(); return; }
+            // The sweep starts moving as the veil starts to fade, so the board
+            // is revealed already in motion.
+            LoadVeil.hide();
+            document.addEventListener('pointerdown', skipFly);
+            Renderer.startFlyover(() => {
+                document.removeEventListener('pointerdown', skipFly);
+                document.getElementById('ui-layer').style.display = 'block';
+                state.cameraState = 'FOLLOW';
+                const begin = () => {
+                    PauseMenu.armBackButton();
+                    UIManager.toast(`${state.players[state.activePlayer].name} goes first!`,
+                        PLAYER_SLOTS[state.activePlayer].hex);
+                    // A networked client is a replica: it draws the match but never
+                    // advances it. This is the ONE place the turn engine is
+                    // entered, so not entering it here is what keeps a client's
+                    // copy of GameController inert for the whole match — no bot
+                    // timers, no dice, no turn hand-over, nothing to fight the
+                    // snapshots with.
+                    if (state.netReplica) { UIManager.updateUI(); return; }
+                    proceedTurn();
+                };
+                if (ActiveMap.isGraph()) {
+                    if (ActiveMap.has('buddies'))  _scheduleAllySpawn(1);
+                    if (ActiveMap.has('bounties')) initContracts();
+                    // City Circuit is the only board where the player routes
+                    // themselves. Show them the shape of it — and offer the map —
+                    // before the first junction springs the decision on them.
+                    // A rematch has already seen it.
+                    if (_skipStory) { _skipStory = false; begin(); }
+                    else {
+                        document.getElementById('ui-layer').style.display = 'none';
+                        state.cameraState = 'INIT';
+                        UIManager.showCityBriefing(() => {
+                            document.getElementById('ui-layer').style.display = 'block';
+                            state.cameraState = 'FOLLOW';
+                            Renderer.snapCameraToActive();
+                            begin();
+                        });
+                    }
+                } else if (_skipStory) {
+                    _skipStory = false;
+                    begin();
+                } else {
+                    // Story intro sets the scene before the first roll.
+                    UIManager.showHbdStory(begin);
                 }
-            } else if (_skipStory) {
-                _skipStory = false;
-                begin();
-            } else {
-                // Story intro sets the scene before the first roll.
-                UIManager.showHbdStory(begin);
-            }
+            });
         });
     }, 100);
 }

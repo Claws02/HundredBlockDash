@@ -10,7 +10,8 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 Release push (Dec 2026), one PR per fix, Caleb merges:
 1. Bots skipping turns: fixed in `claude/fix-bot-turn-skips`, guarded by `npm run turns`.
 2. Characters sinking into the board: fixed in `claude/fix-token-sinking` (stacked on 1), guarded by `npm run tokens`.
-3. Map load-in polish, then a release-bar audit ranked by what's left.
+3. Map load-in: boards load behind a cover and the GPU warms up before the flyover, in `claude/smooth-map-load` (stacked on 2), guarded by `npm run loadveil`.
+4. Release-bar audit, ranked by what's left.
 
 ## Next up (ranked)
 
