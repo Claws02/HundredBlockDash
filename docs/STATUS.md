@@ -12,6 +12,7 @@ Release push (Dec 2026), one PR per fix, Caleb merges:
 2. Characters sinking into the board: fixed in `claude/fix-token-sinking` (stacked on 1), guarded by `npm run tokens`.
 3. Map load-in: boards load behind a cover and the GPU warms up before the flyover, in `claude/smooth-map-load` (stacked on 2), guarded by `npm run loadveil`.
 4. Release-bar audit done: 0 must-fix. `GAME_BASELINE.md` and `CREDITS.md` added, online names cleaned, in `claude/release-baseline` (stacked on 3).
+5. Looks: Hundred Block Dash ground reads as a floating island (start no longer on the edge), space icons rise clear of tokens, board pictures from CI, in `claude/visual-pass` (stacked on 4), guarded by `npm run iconclear`.
 
 ## Next up (ranked)
 
@@ -31,6 +32,7 @@ Release push (Dec 2026), one PR per fix, Caleb merges:
 
 ## Known issues
 
+- `qa/districts.js` has two failing checks (dressing at token height, landmark at midpoint) that predate the Dec 2026 push.
 - The repo had no README until this PR.
 
 ## Read more
