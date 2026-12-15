@@ -13,6 +13,7 @@ import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
 import { TILE_HEIGHT, TILE_TOP, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
+import { fitShadowBox } from './ShadowFit.js';
 export { createCharacterMesh };
 import { layoutFor } from '../config/layouts/index.js';
 
@@ -647,6 +648,9 @@ export function init(container) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     _quality.ratio = Math.min(window.devicePixelRatio || 1, 2);
     renderer.shadowMap.enabled = true;
+    // Soft-edged shadows. The default filter gives every shadow a hard,
+    // stair-stepped rim that reads as "unfinished" on a phone held close.
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
     _watchContext(renderer.domElement);
 
@@ -667,6 +671,11 @@ export function init(container) {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
     scene.add(sun);
+    // The City's shadow box follows the camera (_fitShadow); the target has to
+    // be in the scene for three.js to keep its matrix current.
+    scene.add(sun.target);
+    _sun = isHBD ? null : sun;
+    _sunFit.half = 0;
     const rimLight = new THREE.DirectionalLight(isHBD ? 0x4466ee : 0x88bbff, isHBD ? 0.36 : 0.5);
     rimLight.position.set(-25, 15, -35);
     scene.add(rimLight);
@@ -2519,8 +2528,36 @@ function _loop(ts) {
     }
 
     _fitNear();
+    _fitShadow();
     if (renderer && scene && camera) renderer.render(scene, camera);
 }
+
+// THE SUN'S SHADOW BOX FOLLOWS THE VIEW (City only). One 2048 map stretched
+// over the whole 200-unit board left a token's shadow about fifteen texels
+// across, jagged at every edge. src/engine/ShadowFit.js aims the same map at
+// what the camera is looking at, so the play camera gets shadows about 1.7x
+// sharper and the overview shots still get the whole board. The Hundred Block
+// Dash board is small enough that its fixed box was already tight.
+let _sun = null;
+const _sunFit = { half: 0 };
+const _sunDir = new THREE.Vector3(), _sunToLight = { x: 60, y: 60, z: -30 };
+const SUN_DIST = 150;   // far enough back that the tallest tower's top still casts
+function _fitShadow() {
+    if (!_sun || !camera || !renderer || !renderer.shadowMap.enabled) return;
+    camera.getWorldDirection(_sunDir);
+    const b = fitShadowBox(camera.position, _sunDir, _sunToLight);
+    _sun.target.position.set(b.x, b.y, b.z);
+    const l = Math.hypot(_sunToLight.x, _sunToLight.y, _sunToLight.z);
+    _sun.position.set(b.x + _sunToLight.x / l * SUN_DIST, b.y + _sunToLight.y / l * SUN_DIST, b.z + _sunToLight.z / l * SUN_DIST);
+    if (b.half !== _sunFit.half) {
+        const c = _sun.shadow.camera;
+        c.left = c.bottom = -b.half; c.right = c.top = b.half;
+        c.near = 1; c.far = SUN_DIST * 2.2;
+        c.updateProjectionMatrix();
+        _sunFit.half = b.half;
+    }
+}
+export function getShadowFit() { return _sun ? { half: _sunFit.half, x: _sun.target.position.x, z: _sun.target.position.z } : null; }
 
 // THE NEAR PLANE. Depth precision is spent almost entirely near the camera: a
 // 24-bit buffer with near = 0.1 can only tell apart surfaces about 1 cm apart

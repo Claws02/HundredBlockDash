@@ -45,6 +45,14 @@ from other phones are cleaned of markup where they arrive
 (`src/net/PlayerName.js`), since several HUD rows are built with innerHTML.
 The release-bar record is `GAME_BASELINE.md` at the repo root.
 
+`node --no-warnings qa/shadowfit.mjs` (or `npm run shadowfit`), no browser,
+checks the math that aims the City sun's shadow map at what the camera is
+looking at (`src/engine/ShadowFit.js`): sharper in the play camera, the whole
+board in overviews, no jumps, and the screen always covered. To see the result,
+run the Screenshots workflow (`.github/workflows/shots.yml`, also on any push
+to a `claude/visual-*` branch); it prints small copies of every shot into the
+job log between `@@SHOT-BEGIN` and `@@SHOT-END` lines.
+
 `bash qa/parsecheck.sh` is the fast one — no browser, four static gates: every
 module parses, no dead local references, the command bus agrees with itself, and
 every mirrored scene is classified.
@@ -118,6 +126,7 @@ wrong causes were asserted in one session before anybody actually ran it.
 | `tokens.mjs` | Where tokens stand: feet on the surface, own seat, never inside a tile, column or each other. |
 | `loadveil.mjs` | Board load-in: the cover goes up before the menus go, the GPU warms before the flyover, nothing half-built shows. |
 | `names.mjs` | Names typed on other phones are cleaned of markup before any screen shows them. |
+| `shadowfit.mjs` | City shadows are aimed where the camera looks: sharper in play, whole board in overviews, no jumps. |
 | `surfaces.js` | The three surfaces derived from four authored properties, held to a hand-written audit. No browser, one second. |
 | `rounds.js` | Everybody plays: a whole relay and a whole bracket at four seats, the standings rail, and that a three-leg round still pays one reward. |
 | `seats.js` | The front door: that 3 and 4 players can be *asked for*. Every mode's seat picker, bots filling the empty seats, and a lone bot landing in the slot `isBot` describes. |
