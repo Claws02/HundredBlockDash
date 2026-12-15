@@ -3,7 +3,7 @@
 Profile: full
 Engine/kit: three.js r128 + cannon.js, plain ES modules, Capacitor 8; minigames from claw-core
 Audience: general (party game). Online play is peer to peer with no accounts and no data stored; see `privacy.html`. Review COPPA before adding any data collection.
-Last audit: 2026-12-15, `game_audit.py --profile full`: 0 FAIL / 3 WARN / 2 ACCEPTED
+Last audit: 2026-12-15, `game_audit.py --profile full`: 0 FAIL / 2 WARN / 2 ACCEPTED
 
 ## Budgets
 - Target: 60 fps on iPhone 15 in a 4-player City Circuit match (heaviest board)
@@ -52,7 +52,6 @@ The device list in `docs/STORE_RELEASE.md` section 4 covers several of these.
 
 ## Open
 - X4: no Content-Security-Policy. Must allow the WebRTC/Nostr/BitTorrent trackers used by online play; add only with an online test on two phones.
-- X7: no package-lock.json. Needs an `npm install` run (Caleb's OK first).
 - V2: hard-coded colours; move to tokens when the theme is next touched.
 
 ## Accessibility features (for the game page / App Store labels)

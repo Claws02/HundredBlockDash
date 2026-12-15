@@ -28,7 +28,6 @@ Release push (Dec 2026), one PR per fix, Caleb merges:
 ## Waiting on Caleb
 
 - Store choices in `docs/STORE_RELEASE.md`: final app ID, support contact, iPad on or off, a relay server for online play.
-- OK to run `npm install` and commit `package-lock.json`.
 
 - Which unmerged branches to keep (listed in the repo-standard PR).
 
