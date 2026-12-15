@@ -25,6 +25,9 @@ jobs:
           # The qa/ probes load Playwright from the path the dev container uses.
           sudo mkdir -p /opt/node22/lib/node_modules
           sudo ln -s "$PWD/node_modules/playwright" /opt/node22/lib/node_modules/playwright
+          # ...and some of them name the browser by the dev container's path.
+          sudo ln -s "$HOME/.cache/ms-playwright" /opt/pw-browsers
+          python3 -m pip install --quiet pillow
       - name: Take the pictures
         run: |
           npx --yes http-server -p 8129 -s -c-1 . &
@@ -39,7 +42,7 @@ jobs:
         # are printed there too, between markers, as base64.
         run: |
           for f in qa/shot-*.png; do
-            convert "$f" -resize '1100x1100>' -quality 78 "/tmp/$(basename "$f" .png).jpg"
+            python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((1100,1100)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-BEGIN $(basename "$f" .png)"
             base64 -w 3000 "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-END"
