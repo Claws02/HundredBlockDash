@@ -18,11 +18,20 @@ const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
 
 // Camera poses worth having: straight down reads the topology, the low angles
 // read as what a player actually sees.
-const VIEWS = [
-    { name: 'top',    pos: [0, 235, 0.1],  look: [0, 0, 0] },
-    { name: 'raised', pos: [0, 120, 130],  look: [0, 0, 0] },
-    { name: 'street', pos: [50, 16, 78],   look: [8, 0, 20] },
-];
+// The Hundred Block Dash board is about a quarter the City's size, so its
+// poses are pulled in to match (the City ones framed it as a speck).
+const VIEWS_BY_MAP = {
+    city_circuit: [
+        { name: 'top',    pos: [0, 235, 0.1],  look: [0, 0, 0] },
+        { name: 'raised', pos: [0, 120, 130],  look: [0, 0, 0] },
+        { name: 'street', pos: [50, 16, 78],   look: [8, 0, 20] },
+    ],
+    hundred_block_dash: [
+        { name: 'top',    pos: [0, 75, 0.1],   look: [0, 0, 0] },
+        { name: 'raised', pos: [0, 40, 45],    look: [0, 0, 0] },
+        { name: 'street', pos: [18, 7, 28],    look: [2, 0, 6] },
+    ],
+};
 
 (async () => {
     const mapId = process.argv[2] || 'city_circuit';
@@ -50,6 +59,10 @@ const VIEWS = [
             const go = document.getElementById('btn-cb-start');
             const ov = document.getElementById('city-briefing');
             if (go && ov && getComputedStyle(ov).display !== 'none' && !go.disabled) go.click();
+            // Hundred Block Dash opens on its story card instead.
+            const hb = document.getElementById('btn-hbd-story-begin');
+            const hov = document.getElementById('hbd-story-overlay');
+            if (hb && hov && getComputedStyle(hov).display !== 'none') hb.click();
         }).catch(() => {});
         const gs = await page.evaluate(() => window.__QA.snapshot().gameState);
         if (gs && gs !== 'INIT') break;
@@ -63,7 +76,26 @@ const VIEWS = [
             .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     });
 
-    for (const v of VIEWS) {
+    // First, the shot a player actually sees: the live follow camera, as the
+    // game left it, once the opening flyover hands over.
+    const followBy = Date.now() + 60000;
+    while (Date.now() < followBy) {
+        const cs = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.cameraState);
+        if (cs === 'FOLLOW') break;
+        await page.waitForTimeout(1000);
+    }
+    await page.waitForTimeout(2500);
+    {
+        const out = path.join(__dirname, `shot-map-${mapId}-play.png`);
+        await page.screenshot({ path: out });
+        const fit = await page.evaluate(async () => {
+            const R = await import('/src/engine/Renderer.js');
+            return R.getShadowFit ? R.getShadowFit() : null;
+        });
+        console.log('wrote', path.basename(out), fit ? `shadow box half ${fit.half}` : '');
+    }
+
+    for (const v of (VIEWS_BY_MAP[mapId] || VIEWS_BY_MAP.city_circuit)) {
         await page.evaluate(async view => {
             const R = await import('/src/engine/Renderer.js');
             const S = (await import('/src/core/GameState.js')).state;
