@@ -11,7 +11,6 @@
     "tokens": "node --no-warnings qa/tokens.mjs",
     "loadveil": "node --no-warnings qa/loadveil.mjs",
     "names": "node --no-warnings qa/names.mjs",
-    "shadowfit": "node --no-warnings qa/shadowfit.mjs",
     "art": "node scripts/render-store-art.js",
     "new:3d": "node scripts/new-3d-minigame.js",
     "cap:assets": "npx @capacitor/assets generate --iconBackgroundColor '#1a0b2e' --splashBackgroundColor '#1a0b2e'",
