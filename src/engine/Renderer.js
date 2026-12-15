@@ -391,13 +391,18 @@ function _buildHBDScene() {
         (realmGroups[key] ||= []).push(i);
     }
 
-    // 1) Dark base ground under everything (fills gaps beyond the ribbons).
+    // 1) Dark base ground far under everything, and the island's rock sides.
     _buildHBDBase();
+    _buildHBDSkirt(cfg.finish);
 
     // 2) Per-realm layers: ground ribbon, ambient motes, accent light, landmark.
     Object.entries(realmGroups).forEach(([key, idxs], order) => {
         const ext = [idxs[0] - 1, ...idxs, idxs[idxs.length - 1] + 1].filter(i => i >= 0 && i <= cfg.finish);
-        _buildHBDRibbon(ext, key, order);
+        // The ground runs on past the start and past the Crown and rounds
+        // off, so neither end tile sits on a ruler-straight cliff edge.
+        if (ext[0] === 0) for (let k = 1; k <= HBD_END_PAD; k++) ext.unshift(-k);
+        if (ext[ext.length - 1] === cfg.finish) for (let k = 1; k <= HBD_END_PAD; k++) ext.push(cfg.finish + k);
+        _buildHBDRibbon(ext, key, order, cfg.finish);
         _buildRealmParticles(idxs, key);
         _buildRealmAccentLight(idxs, key);
         if (!laid) _buildRealmLandmark(idxs, key);
@@ -446,7 +451,11 @@ function _buildHBDBase() {
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h),
         new THREE.MeshStandardMaterial({ color: 0x05060f, roughness: 1.0, metalness: 0.0 }));
     plane.rotation.x = -Math.PI / 2;
-    plane.position.set(b.cx, GROUND_Y - 0.9, b.cz);
+    // Well below the island, so its rock sides (_buildHBDSkirt) show and the
+    // realm reads as land floating in the sky rather than a painted sheet.
+    // At 0.9 under the ground it cut the sides off and caught stray shadows
+    // just past the start tile.
+    plane.position.set(b.cx, GROUND_Y - 18, b.cz);
     plane.receiveShadow = true;
     boardGrp.add(plane);
 }
@@ -541,36 +550,124 @@ function _buildGroundScatter(cfg) {
     }
 }
 
-// Build a flat tinted ground strip following the given block indices.
-// Each realm's strip is padded one block into its neighbours so there is no
-// seam, which puts two differently tinted strips over the same two blocks. At
-// the same height they fought for those pixels and flickered as the camera
-// moved (qa/zfight.js); each realm now sits one GROUND_STEP above the last.
-function _buildHBDRibbon(indices, key, order = 0) {
+// THE REALM GROUND. Each realm's strip is padded one block into its
+// neighbours so there is no seam, which puts two differently tinted strips
+// over the same two blocks. At the same height they fought for those pixels
+// and flickered as the camera moved (qa/zfight.js); each realm now sits one
+// GROUND_STEP above the last.
+//
+// It used to be one flat colour, two vertices wide, ending in a straight cut
+// right at the start tile: from the play camera a sheet of green paper with
+// the first space on its edge. Now the edges wander a little (_hbdHalf), the
+// ends run on past the start and the Crown and round off (_hbdRow), the
+// colour drifts gently across the ground, and _buildHBDSkirt gives the land
+// rock sides. The tint is the realm's own colour on average, so the realms
+// look like themselves, only less flat.
+const HBD_HALF = 26;          // half-width of the realm ground
+const HBD_END_PAD = 4;        // blocks of ground past the start and the Crown
+const HBD_COLS = 6;           // strips across, for the colour drift
+
+// Centre, sideways direction and end taper for row i of the ground. Rows
+// before 0 or after the Crown run straight on along the path's end direction.
+function _hbdRow(i, last) {
+    if (i >= 0 && i <= last) return { p: getPos(i).clone(), n: _pathNormal(i / _hbdMax), taper: 1 };
+    const end  = i < 0 ? 0 : last;
+    const tan  = boardCurve.getTangent(Math.max(0.001, Math.min(end / _hbdMax, 0.999))).setY(0).normalize();
+    const over = i < 0 ? -i : i - last;
+    const step = getPos(0).distanceTo(getPos(1)) || 4;
+    const p = getPos(end).clone().addScaledVector(tan, (i < 0 ? -1 : 1) * over * step);
+    const n = new THREE.Vector3(0, 1, 0).cross(tan).normalize();
+    const taper = Math.sqrt(Math.max(0, 1 - Math.pow(over / (HBD_END_PAD + 0.15), 2)));
+    return { p, n, taper };
+}
+// Half-width on one side of row i: two slow waves, so the edge wanders rather
+// than zig-zagging. side is +1 or -1.
+function _hbdHalf(i, side) {
+    return HBD_HALF * (1 + 0.08 * Math.sin(i * 0.37 + side * 1.3) + 0.05 * Math.sin(i * 0.91 + side * 2.1));
+}
+// Gentle light-and-dark drift over the ground, from world position, so two
+// realms' strips agree where they overlap.
+function _hbdShade(x, z, u) {
+    const wave = Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.17 - x * 0.09);
+    return (0.9 + 0.2 * (0.5 + 0.5 * wave)) * (1 - 0.14 * u * u);
+}
+
+function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax) {
     const st = HBD_REALM_STYLE[key] || HBD_REALM_STYLE.woods;
-    const HALF = 26;
     const y = GROUND_Y + order * GROUND_STEP;
-    const verts = [], idx = [];
+    const base = new THREE.Color(st.ground);
+    const verts = [], cols = [], idx = [];
+    const W = HBD_COLS + 1;
     indices.forEach((blockI, k) => {
-        const t = blockI / _hbdMax;
-        const p = getPos(blockI).clone();
-        const n = _pathNormal(t);
-        const L = p.clone().addScaledVector(n,  HALF);
-        const R = p.clone().addScaledVector(n, -HALF);
-        verts.push(L.x, y, L.z, R.x, y, R.z);
+        const r = _hbdRow(blockI, last);
+        const hl = _hbdHalf(blockI, 1) * r.taper, hr = _hbdHalf(blockI, -1) * r.taper;
+        for (let c = 0; c <= HBD_COLS; c++) {
+            const u = -1 + 2 * c / HBD_COLS;                     // -1 left .. +1 right
+            const off = u < 0 ? -u * hl : -u * hr;               // +n is the left side
+            const x = r.p.x + r.n.x * off, z = r.p.z + r.n.z * off;
+            verts.push(x, y, z);
+            const f = _hbdShade(x, z, u);
+            cols.push(base.r * f, base.g * f, base.b * f);
+        }
         if (k > 0) {
-            const a = (k - 1) * 2, b = a + 1, c = a + 2, d = a + 3;
-            idx.push(a, b, c, b, d, c);
+            const a0 = (k - 1) * W, b0 = k * W;
+            for (let c = 0; c < HBD_COLS; c++) idx.push(a0 + c, a0 + c + 1, b0 + c, a0 + c + 1, b0 + c + 1, b0 + c);
         }
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: st.ground, roughness: 0.95, metalness: 0.0,
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0.0,
         emissive: st.ground2, emissiveIntensity: 0.25, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
+    boardGrp.add(mesh);
+}
+
+// THE ISLAND'S SIDES. One rock wall all the way round the realm ground, from
+// its edge down a few units and slightly inward, dark at the top and fading
+// toward the void at the bottom, so the board reads as solid land floating in
+// the sky. One mesh for the whole run: per-realm walls would overlap on the
+// padded blocks and flicker, the same way the ground strips did.
+function _buildHBDSkirt(last) {
+    const rows = [];
+    for (let i = -HBD_END_PAD; i <= last + HBD_END_PAD; i++) rows.push(i);
+    const top = GROUND_Y - 0.02, verts = [], cols = [], idx = [];
+    const tint = (i) => {
+        const key = getBiomeForSpace(Math.max(0, Math.min(i, last))).key;
+        const st = HBD_REALM_STYLE[key] || HBD_REALM_STYLE.woods;
+        return new THREE.Color(st.ground2);
+    };
+    // Per row: left-top, left-bottom, right-top, right-bottom.
+    rows.forEach((i, k) => {
+        const r = _hbdRow(i, last);
+        const c = tint(i);
+        [1, -1].forEach(side => {
+            const h = _hbdHalf(i, side) * r.taper;
+            const depth = 3.2 + 1.6 * (0.5 + 0.5 * Math.sin(i * 1.07 + side * 0.8));
+            const inset = Math.min(h, 1.8);
+            const tx = r.p.x + r.n.x * side * h, tz = r.p.z + r.n.z * side * h;
+            const bx = r.p.x + r.n.x * side * (h - inset), bz = r.p.z + r.n.z * side * (h - inset);
+            verts.push(tx, top, tz, bx, top - depth, bz);
+            cols.push(c.r * 1.6, c.g * 1.6, c.b * 1.6, c.r * 0.35, c.g * 0.35, c.b * 0.35);
+        });
+        if (k > 0) {
+            const a = (k - 1) * 4, b = k * 4;
+            idx.push(a, a + 1, b, a + 1, b + 1, b);                  // left wall
+            idx.push(a + 2, b + 2, a + 3, a + 3, b + 2, b + 3);      // right wall
+        }
+    });
+    const n = rows.length * 4;
+    idx.push(0, 2, 1, 1, 2, 3);                                      // start cap
+    idx.push(n - 4, n - 3, n - 2, n - 3, n - 1, n - 2);              // end cap
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
     boardGrp.add(mesh);
 }
 
