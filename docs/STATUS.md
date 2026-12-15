@@ -27,7 +27,6 @@ Release push (Dec 2026), one PR per fix, Caleb merges:
 
 ## Waiting on Caleb
 
-
 - Which unmerged branches to keep (listed in the repo-standard PR).
 
 ## Known issues
