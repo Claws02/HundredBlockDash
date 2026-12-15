@@ -13,6 +13,7 @@ import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
 import { TILE_HEIGHT, TILE_TOP, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
+import { iconLift, easeLift } from './IconClear.js';
 export { createCharacterMesh };
 import { layoutFor } from '../config/layouts/index.js';
 
@@ -1221,7 +1222,11 @@ function _buildFloatingIcon(pos, spc, b) {
     iconMesh.position.copy(pos); iconMesh.position.y += 2.0;
     iconMesh.castShadow = true;
     boardGrp.add(iconMesh);
-    _pushTileIcon({ mesh: iconMesh, baseY: 2.0, speed: 1.4 + Math.random() * 0.6, phase: Math.random() * Math.PI * 2 });
+    // spot + half: the loop lifts the icon clear of anyone standing here (IconClear.js).
+    const g = GEOS[spc.geo];
+    if (!g.boundingBox) g.computeBoundingBox();
+    _pushTileIcon({ mesh: iconMesh, baseY: 2.0, speed: 1.4 + Math.random() * 0.6, phase: Math.random() * Math.PI * 2,
+                    spot: { x: pos.x, z: pos.z }, half: (g.boundingBox.max.y - g.boundingBox.min.y) / 2, lift: 0 });
 }
 
 // Character meshes live in claw-core/engine/CharacterModels.js (shared with CLAWGames).
@@ -2461,6 +2466,27 @@ function _watchContext(canvas) {
 // camera moving at constant speed judders by exactly that jitter, which is
 // most visible on 120 Hz iPhones.
 let _lastFrameTs = 0, _elapsed = 0;
+
+// Where every token stands and how tall it is, for the space icons to clear.
+// A figure's height is measured once and kept on its mesh.
+const _occBox = new THREE.Box3();
+const _occList = [];
+function _iconOccupants() {
+    _occList.length = 0;
+    state.players.forEach(p => {
+        const m = p && p.mesh;
+        if (!m || !m.visible) return;
+        // Measured at full size only: a token popping in (scaled up from
+        // nothing) would otherwise be remembered as a few centimetres tall.
+        if (m.userData._iconH === undefined && Math.abs(m.scale.y - 1) < 0.01) {
+            _occBox.setFromObject(m);
+            if (isFinite(_occBox.max.y)) m.userData._iconH = Math.max(0.5, _occBox.max.y - m.position.y);
+        }
+        _occList.push({ x: m.position.x, y: m.position.y, z: m.position.z, h: m.userData._iconH ?? 2.5 });
+    });
+    return _occList;
+}
+
 function _loop(ts) {
     requestAnimationFrame(_loop);
     if (!clock || _boardPaused) { _lastFrameTs = 0; return; }
@@ -2471,11 +2497,16 @@ function _loop(ts) {
     _elapsed  += raw;
     const time = _elapsed;
 
+    const occupants = _iconOccupants();
     floatingIcons.forEach(f => {
         const grp = f.group || null;
         const ref = grp ? grp.position : f.mesh.position;
         f.mesh.position.y = (grp ? f.baseY : f.mesh.position.y = f.baseY) + Math.sin(time * f.speed + (f.phase || 0)) * 0.35;
         if (!grp) f.mesh.position.y = f.baseY + Math.sin(time * f.speed + (f.phase || 0)) * 0.35;
+        if (f.spot) {
+            f.lift = easeLift(f.lift || 0, iconLift(f.spot, occupants, f.baseY, f.half || 0.8), dt);
+            f.mesh.position.y += f.lift;
+        }
         f.mesh.rotation.y += 1.4 * dt * f.speed;
     });
 
