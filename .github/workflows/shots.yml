@@ -32,10 +32,13 @@ jobs:
         run: |
           npx --yes http-server -p 8129 -s -c-1 . &
           npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
+          # Old pictures are kept in the repo; clear them so the log only has this run's.
+          rm -f qa/shot-*.png
           node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
           node qa/mapshot.js city_circuit       || echo "mapshot city failed"
           node qa/charshots.js                  || echo "charshots failed"
           node qa/cityview.js                   || echo "cityview failed"
+          node qa/districts.js                  || echo "districts failed"
       - name: Print small copies into the log
         # Artifact downloads come from a storage host some sessions can't
         # reach; the job log comes from GitHub's own API, so small JPEG copies
