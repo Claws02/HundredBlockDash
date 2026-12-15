@@ -340,7 +340,7 @@ special cases.
                   maybeTriggerMinigame()
                             │
         ┌───────────────────┴───────────────────┐
-        │ every MINIGAME_EVERY_N_TURNS:         │
+        │ every turnsPerRound(players) turns:   │
         │   City: round++, round-end scoring,   │
         │         last round → win screen       │
         │   ⏱ PRE_MINIGAME 1100 ms → minigame   │
@@ -348,6 +348,18 @@ special cases.
         │   ⏱ TURN_HANDOFF 600 ms → proceedTurn │
         └───────────────────────────────────────┘
 ```
+
+A round is `turnsPerRound(players)` board turns (`GameConfig.js`): four at two
+seats (two each), and one each at three and four seats. Until 2026-12-15 it was
+a flat four, which at three seats gave one player two turns in a round.
+
+A forced move (shortcut, LAUNCH, PULLED BACK, Anchor) lands on a space that
+resolves normally, but only one forced move happens per roll. A second one shows
+its card and leaves the token where it is. Without that cap a LAUNCH ten spaces
+before a PULLED BACK bounced a token between them forever.
+
+`node --no-warnings qa/turnsim.mjs` plays whole matches through this flow with
+bots and fails on any skipped, doubled or uneven turn.
 
 ---
 

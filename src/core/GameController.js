@@ -6,7 +6,7 @@ import {
     GATE_NUM_DICE, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT, DUEL_STAKE,
     MAX_INV, MAX_ALLIES, ALLY_TURNS, ALLY_SPAWN_DELAY_TURNS, BUDDY_MAP_ROUNDS,
     BUDDY_NEAR_STEPS, BUDDY_MAX_STEPS,
-    MINIGAME_EVERY_N_TURNS, ITEMS, SPACE_META, SPACE_DESCS,
+    turnsPerRound, ITEMS, SPACE_META, SPACE_DESCS,
     DISTRICT_HQ_FIRST_BONUS, DISTRICT_HQ_REVISIT_BONUS,
     FULL_CIRCUIT_BONUSES,
     ALLIES, BA_DISCOUNT, GRAND_MALL_DISCOUNT,
@@ -55,6 +55,13 @@ let _pendingStepsAfterGate = 0;
 // gate should end the turn or hand the player their roll — see closeGate().
 let _gateFromTurnStart = false;
 let _rollAgainActive = false;
+// Forced moves (shortcut, launch, pull-back, anchor) taken since this turn
+// began. A forced move lands on a space that resolves normally, and that
+// space can be another forced move: on the Hundred Block board a LAUNCH ten
+// spaces before a PULLED BACK bounced a token between the two forever, so
+// the match never moved on. One forced move per roll; a second one shows its
+// card but leaves the token where it is.
+let _forcedMovesThisTurn = 0;
 let _skipStory = false;   // rematch fast-path skips the HBD story intro
 
 // ============================================================
@@ -534,6 +541,7 @@ function _atClosedGate(p) {
 }
 
 export function startPreRoll() {
+    _forcedMovesThisTurn = 0;
     // SAFETY NETS FIRST, before either of the two branches below can return.
     //
     // Every full-screen scene parks the camera in its own mode and is
@@ -928,7 +936,13 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
             _noteShopVisit(player);
             Director.hold('PASSTHROUGH', () => {
                 if (state.gameState !== 'SHOP') { next(); return; }
-                _botShop(player);
+                // Buy only. This used to call _botShop(), the LANDING shop, which
+                // also ends the turn: its finishTurn() and this `next` were both
+                // queued for the same moment, so the turn passed to the next seat
+                // and then the rest of this bot's walk carried on under them —
+                // landing, resolving and ending the turn a second time. One seat
+                // lost its turn every time a bot walked past a City shop.
+                _botBuy(player);
                 Director.wait(BOT_THINK.SHOP, next);
             });
             return;
@@ -1052,7 +1066,7 @@ function _movePlayerHBD(p, steps, isForced = false) {
                 if (p.isBot) {
                     // Inline buy — must NOT call openShop/finishTurn mid-movement
                     if (Bot.shopPassThrough()) _botPassThroughBuy(p);
-                    setTimeout(hopNext, 300);
+                    Director.wait(300, hopNext);   // Director, so pause and reset cover it
                 } else {
                     _passThroughResumeHop = hopNext;
                     state.pendingShopDistrict = hbdShopKey(curr);
@@ -1243,6 +1257,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
         }
         case 'shortcut': {
             _checkContract(p, 'land_type', 'shortcut');
+            if (!_canForceMove()) return _FORCE_SPENT;
             const skip = 3 + Math.floor(Math.random() * 6);
             state.pendingForcedMove = skip;
             return `🌀 A shortcut! Skipping ahead ${skip} spaces.`;
@@ -1250,10 +1265,12 @@ export function resolveSpaceEffect(p, spaceType, space) {
         // These two used to return null, which meant no notification at all —
         // you were silently moved 10 spaces and only saw wherever you ended up.
         case 'cfwd': {
+            if (!_canForceMove()) return _FORCE_SPENT;
             state.pendingForcedMove = 10;
             return '🚀 LAUNCH! Blasted 10 spaces forward.';
         }
         case 'cbwd': {
+            if (!_canForceMove()) return _FORCE_SPENT;
             state.pendingForcedMove = -10;
             return '🌑 PULLED BACK! Dragged 10 spaces backward.';
         }
@@ -1283,6 +1300,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
                 // handle: being dragged backwards. Spending a charge here is
                 // what makes the card honest.
                 if (_spendBodyguard(p, 'Anchor')) return `🦺 Bodyguard holds you steady — the Anchor slides off.`;
+                if (!_canForceMove()) return _FORCE_SPENT;
                 state.pendingForcedMove = -5;
                 // Springing it BEFORE the drag is the point: without this the
                 // token simply appears five spaces earlier and it is genuinely
@@ -1467,6 +1485,9 @@ function _playSwap(p, opp, message) {
 
 // ---- Forced movement helpers (graph-aware) ----
 
+const _FORCE_SPENT = '💫 Still spinning from the last jump, so this space has no pull on you this time.';
+function _canForceMove() { return _forcedMovesThisTurn < 1; }
+
 function _skipForward(p, steps) {
     if (ActiveMap.isLinear()) { _movePlayerHBD(p, steps, true); return; }
     let cur = p.pos;
@@ -1529,6 +1550,7 @@ export function resolveMsgModal() {
         const steps = state.pendingForcedMove;
         state.pendingForcedMove = 0;
         const mover = state.players[state.activePlayer];
+        _forcedMovesThisTurn++;
         Director.hold('POST_RESULT', () => {
             state.msgModalResolving = false;
             if (steps >= 0) _skipForward(mover, steps);
@@ -1588,7 +1610,7 @@ export function finishTurn() {
 }
 
 export function maybeTriggerMinigame() {
-    if (state.totalTurns > 0 && state.totalTurns % MINIGAME_EVERY_N_TURNS === 0) {
+    if (state.totalTurns > 0 && state.totalTurns % turnsPerRound(playerCount()) === 0) {
         if (ActiveMap.has('roundLimit')) {
             state.currentRound++;
             _onRoundEnd();
@@ -2233,7 +2255,10 @@ function _noteShopVisit(p) {
     _checkContract(p, 'visit_shops', null, p.shopsVisitedThisLap);
 }
 
-function _botShop(p) {
+// A bot's purchase at the shop it is standing in. Buys at most one item and
+// touches nothing else: no state change, no turn end. Shared by the landing
+// shop (which then ends the turn) and the pass-through shop (which walks on).
+function _botBuy(p) {
     const distKey = state.pendingShopDistrict || 'ring';
     const disc    = state.pendingShopDiscount || 1.0;
     const pick    = Bot.shopBuy(p, distKey, disc);
@@ -2241,7 +2266,13 @@ function _botShop(p) {
         p.coins -= Math.ceil(ITEMS[pick].price * disc);
         p.inv.push(pick);
         UIManager.toast(`${p.name} bought ${ITEMS[pick].name}!`, '#a855f7');
+        UIManager.updateUI();
     }
+}
+
+// A bot LANDED on a shop: buy, then the turn is over.
+function _botShop(p) {
+    _botBuy(p);
     state.gameState = 'ACKNOWLEDGE';
     Director.wait(BOT_THINK.SHOP, () => { if (state.gameState === 'ACKNOWLEDGE') finishTurn(); });
 }

@@ -1,13 +1,16 @@
 # Status: HundredBlockDash
 
-**Updated:** 2026-12-12 · **State:** Active
+**Updated:** 2026-12-15 · **State:** Active
 **One line:** A 2 to 4 player party board game for phones (city board, dice, contracts, Stars) with minigames from claw-core.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
 
-Nothing open.
+Release push (Dec 2026), one PR per fix, Caleb merges:
+1. Bots skipping turns: fixed in `claude/fix-bot-turn-skips`, guarded by `npm run turns`.
+2. Characters sinking into the board: next.
+3. Map load-in polish, then a release-bar audit ranked by what's left.
 
 ## Next up (ranked)
 
