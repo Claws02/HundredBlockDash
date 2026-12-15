@@ -33,6 +33,17 @@ jobs:
           node qa/mapshot.js city_circuit       || echo "mapshot city failed"
           node qa/charshots.js                  || echo "charshots failed"
           node qa/cityview.js                   || echo "cityview failed"
+      - name: Print small copies into the log
+        # Artifact downloads come from a storage host some sessions can't
+        # reach; the job log comes from GitHub's own API, so small JPEG copies
+        # are printed there too, between markers, as base64.
+        run: |
+          for f in qa/shot-*.png; do
+            convert "$f" -resize '1100x1100>' -quality 78 "/tmp/$(basename "$f" .png).jpg"
+            echo "@@SHOT-BEGIN $(basename "$f" .png)"
+            base64 -w 3000 "/tmp/$(basename "$f" .png).jpg"
+            echo "@@SHOT-END"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: shots
