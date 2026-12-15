@@ -86,6 +86,14 @@ export const MINIGAME_PLACE_COINS = {
     4: [10, 5, 2, 0],
 };
 export const MINIGAME_EVERY_N_TURNS = 4;
+// Board turns in one round. It used to be MINIGAME_EVERY_N_TURNS for every
+// table, which at three seats meant one player got two turns in a round and
+// the others got one, and the next round started with somebody else: from
+// the couch that reads as a skipped turn. Two seats keep four turns (two
+// each); three and four seats get exactly one turn each.
+export function turnsPerRound(players) {
+    return players === 2 ? MINIGAME_EVERY_N_TURNS : Math.max(1, players | 0);
+}
 
 // City Circuit scoring.
 // A "round" is MINIGAME_EVERY_N_TURNS board turns plus one head-to-head

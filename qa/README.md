@@ -14,6 +14,44 @@ that repo first, then a bump of the submodule pointer here — and since
 CLAWGames runs the same files, run both apps' probes before moving either
 pointer.
 
+`node --no-warnings qa/turnsim.mjs [matches]` (or `npm run turns`) needs no
+browser and no server. It plays whole matches through the real turn engine
+(`src/core`) on a virtual clock, with the renderer, UI, physics and minigames
+stubbed out (`qa/sim/`), on both maps at 2, 3 and 4 seats, with one human and
+with bots only. It fails on any skipped or doubled turn, uneven turns in a
+round, a roll by the wrong seat, a stall or a turn that never ends. Each match
+runs in its own process, so module state can't leak between them. Twelve
+setups of 8 matches take about 20 seconds. `SIM_SEED=n` replays a run,
+`SIM_ONLY=hundred_block_dash:3:0` runs one setup (last field: humans, 0 or 1),
+`SIM_TRACE=1` prints every state change. It checks turn order and timing only,
+not what anything looks like.
+
+`node --no-warnings qa/tokens.mjs` (or `npm run tokens`), also no browser,
+checks where tokens stand: every figure in the cast, on a tile, a gate and a
+City Office, at 1 to 4 seats, has its feet on the surface (not in it, not
+floating), stays on its space and doesn't share a spot with another seat. It
+also fails if any code sets a token to y = 0 or snaps it to a bare node centre
+again. Positions come from `src/engine/TokenRest.js`; the picture itself is a
+phone check.
+
+`node --no-warnings qa/loadveil.mjs` (or `npm run loadveil`), no browser,
+checks the board load-in: the cover that hides the board while it is built
+(fade, callbacks, reduce motion, re-show) against a small fake DOM, and that
+`startGame` puts it up before the menus go, warms the GPU before the flyover
+and never leaves it over an error or a quit.
+
+`node --no-warnings qa/names.mjs` (or `npm run names`) checks that player names
+from other phones are cleaned of markup where they arrive
+(`src/net/PlayerName.js`), since several HUD rows are built with innerHTML.
+The release-bar record is `GAME_BASELINE.md` at the repo root.
+
+`node --no-warnings qa/iconclear.mjs` (or `npm run iconclear`), no browser,
+checks that a space's floating icon rises clear of every figure on its space
+(`src/engine/IconClear.js`). To see the board without a local browser, run the
+Screenshots workflow (`.github/workflows/shots.yml`, also on any push to a
+`claude/visual-*` branch): it prints small copies of every shot into the job
+log between `@@SHOT-BEGIN` and `@@SHOT-END` lines.
+
 `bash qa/parsecheck.sh` is the fast one — no browser, four static gates: every
 module parses, no dead local references, the command bus agrees with itself, and
 every mirrored scene is classified.
@@ -83,6 +121,11 @@ wrong causes were asserted in one session before anybody actually ran it.
 | Probe | Drives |
 |---|---|
 | `parsecheck.sh` | Static gates. Run this first; it takes a second. |
+| `turnsim.mjs` | Turn order with bots: whole matches on a virtual clock, no browser. |
+| `tokens.mjs` | Where tokens stand: feet on the surface, own seat, never inside a tile, column or each other. |
+| `loadveil.mjs` | Board load-in: the cover goes up before the menus go, the GPU warms before the flyover, nothing half-built shows. |
+| `names.mjs` | Names typed on other phones are cleaned of markup before any screen shows them. |
+| `iconclear.mjs` | Space icons float clear of the heads of tokens standing on their space. |
 | `surfaces.js` | The three surfaces derived from four authored properties, held to a hand-written audit. No browser, one second. |
 | `rounds.js` | Everybody plays: a whole relay and a whole bracket at four seats, the standings rail, and that a three-leg round still pays one reward. |
 | `seats.js` | The front door: that 3 and 4 players can be *asked for*. Every mode's seat picker, bots filling the empty seats, and a lone bot landing in the slot `isBot` describes. |

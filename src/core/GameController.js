@@ -6,7 +6,7 @@ import {
     GATE_NUM_DICE, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT, DUEL_STAKE,
     MAX_INV, MAX_ALLIES, ALLY_TURNS, ALLY_SPAWN_DELAY_TURNS, BUDDY_MAP_ROUNDS,
     BUDDY_NEAR_STEPS, BUDDY_MAX_STEPS,
-    MINIGAME_EVERY_N_TURNS, ITEMS, SPACE_META, SPACE_DESCS,
+    turnsPerRound, ITEMS, SPACE_META, SPACE_DESCS,
     DISTRICT_HQ_FIRST_BONUS, DISTRICT_HQ_REVISIT_BONUS,
     FULL_CIRCUIT_BONUSES,
     ALLIES, BA_DISCOUNT, GRAND_MALL_DISCOUNT,
@@ -32,6 +32,7 @@ import * as SetPieces from '../engine/SetPieces.js';
 import * as Fx from '../engine/Fx.js';
 import * as Physics from '../engine/Physics.js';
 import * as UIManager from '../ui/UIManager.js';
+import * as LoadVeil from '../ui/LoadVeil.js';
 import * as ModalManager from '../ui/ModalManager.js';
 import * as MinigameManager from '../claw-core/minigames/MinigameManager.js';
 import * as MinigameLayout from '../claw-core/config/MinigameLayout.js';
@@ -55,6 +56,13 @@ let _pendingStepsAfterGate = 0;
 // gate should end the turn or hand the player their roll — see closeGate().
 let _gateFromTurnStart = false;
 let _rollAgainActive = false;
+// Forced moves (shortcut, launch, pull-back, anchor) taken since this turn
+// began. A forced move lands on a space that resolves normally, and that
+// space can be another forced move: on the Hundred Block board a LAUNCH ten
+// spaces before a PULLED BACK bounced a token between the two forever, so
+// the match never moved on. One forced move per roll; a second one shows its
+// card but leaves the token where it is.
+let _forcedMovesThisTurn = 0;
 let _skipStory = false;   // rematch fast-path skips the HBD story intro
 
 // ============================================================
@@ -407,6 +415,9 @@ export function startGame(resume = null) {
     window.CITY_GRAPH_REF = ActiveMap.graph();   // the QA harness boots off this
     _savePrefs();
     if (state.playStyle === 'tabletop') document.body.classList.add('tabletop-mode');
+    // Cover first, then take the menus down: nothing half-built is ever on
+    // screen (src/ui/LoadVeil.js).
+    LoadVeil.show(ActiveMap.id().replace(/_/g, ' ').toUpperCase());
     document.getElementById('splash').style.display      = 'none';
     document.getElementById('char-select').style.display  = 'none';
     document.getElementById('map-select').style.display   = 'none';
@@ -414,7 +425,7 @@ export function startGame(resume = null) {
     document.body.classList.add('board-on');   // the rotate-upright card only applies from here
     setMusicMood('board');
     setTimeout(() => {
-        if (!state.gameStarted) return;
+        if (!state.gameStarted) { LoadVeil.hide(); return; }
         UIManager.setPlayerNames();
         UIManager.resetTurnAnnouncer();   // a new match announces its first turn
         if (resume) {
@@ -437,7 +448,9 @@ export function startGame(resume = null) {
             // location is never hidden, and "not yet decided" is hidden.
             Stars.initStars();
         }
-        Renderer.init(document.getElementById('game-container'));
+        // A board that fails to build must not leave the veil over the error.
+        try { Renderer.init(document.getElementById('game-container')); }
+        catch (e) { LoadVeil.hide(); throw e; }
         UIManager.initCoinDisplays();
         UIManager.updateUI();
         if (resume) {
@@ -451,57 +464,66 @@ export function startGame(resume = null) {
             state.gameState = 'INIT';
             state.cameraState = 'FOLLOW';
             Renderer.snapCameraToActive();
-            PauseMenu.armBackButton();
-            UIManager.toast(`Welcome back — ${state.players[state.activePlayer].name} to play.`, PLAYER_SLOTS[state.activePlayer].hex);
-            Director.wait(600, proceedTurn);
+            Renderer.warmUp(() => LoadVeil.hide(() => {
+                if (!state.gameStarted) return;
+                PauseMenu.armBackButton();
+                UIManager.toast(`Welcome back — ${state.players[state.activePlayer].name} to play.`, PLAYER_SLOTS[state.activePlayer].hex);
+                Director.wait(600, proceedTurn);
+            }), { keepCamera: true });
             return;
         }
         // A tap anywhere during the opening flyover jumps to its end. It was
         // 9 s you could not get out of, every match (RELEASE_AUDIT UX-02).
         const skipFly = () => Renderer.skipFlyover();
-        document.addEventListener('pointerdown', skipFly);
-        Renderer.startFlyover(() => {
-            document.removeEventListener('pointerdown', skipFly);
-            document.getElementById('ui-layer').style.display = 'block';
-            state.cameraState = 'FOLLOW';
-            const begin = () => {
-                PauseMenu.armBackButton();
-                UIManager.toast(`${state.players[state.activePlayer].name} goes first!`,
-                    PLAYER_SLOTS[state.activePlayer].hex);
-                // A networked client is a replica: it draws the match but never
-                // advances it. This is the ONE place the turn engine is
-                // entered, so not entering it here is what keeps a client's
-                // copy of GameController inert for the whole match — no bot
-                // timers, no dice, no turn hand-over, nothing to fight the
-                // snapshots with.
-                if (state.netReplica) { UIManager.updateUI(); return; }
-                proceedTurn();
-            };
-            if (ActiveMap.isGraph()) {
-                if (ActiveMap.has('buddies'))  _scheduleAllySpawn(1);
-                if (ActiveMap.has('bounties')) initContracts();
-                // City Circuit is the only board where the player routes
-                // themselves. Show them the shape of it — and offer the map —
-                // before the first junction springs the decision on them.
-                // A rematch has already seen it.
-                if (_skipStory) { _skipStory = false; begin(); }
-                else {
-                    document.getElementById('ui-layer').style.display = 'none';
-                    state.cameraState = 'INIT';
-                    UIManager.showCityBriefing(() => {
-                        document.getElementById('ui-layer').style.display = 'block';
-                        state.cameraState = 'FOLLOW';
-                        Renderer.snapCameraToActive();
-                        begin();
-                    });
+        Renderer.warmUp(() => {
+            if (!state.gameStarted) { LoadVeil.hide(); return; }
+            // The sweep starts moving as the veil starts to fade, so the board
+            // is revealed already in motion.
+            LoadVeil.hide();
+            document.addEventListener('pointerdown', skipFly);
+            Renderer.startFlyover(() => {
+                document.removeEventListener('pointerdown', skipFly);
+                document.getElementById('ui-layer').style.display = 'block';
+                state.cameraState = 'FOLLOW';
+                const begin = () => {
+                    PauseMenu.armBackButton();
+                    UIManager.toast(`${state.players[state.activePlayer].name} goes first!`,
+                        PLAYER_SLOTS[state.activePlayer].hex);
+                    // A networked client is a replica: it draws the match but never
+                    // advances it. This is the ONE place the turn engine is
+                    // entered, so not entering it here is what keeps a client's
+                    // copy of GameController inert for the whole match — no bot
+                    // timers, no dice, no turn hand-over, nothing to fight the
+                    // snapshots with.
+                    if (state.netReplica) { UIManager.updateUI(); return; }
+                    proceedTurn();
+                };
+                if (ActiveMap.isGraph()) {
+                    if (ActiveMap.has('buddies'))  _scheduleAllySpawn(1);
+                    if (ActiveMap.has('bounties')) initContracts();
+                    // City Circuit is the only board where the player routes
+                    // themselves. Show them the shape of it — and offer the map —
+                    // before the first junction springs the decision on them.
+                    // A rematch has already seen it.
+                    if (_skipStory) { _skipStory = false; begin(); }
+                    else {
+                        document.getElementById('ui-layer').style.display = 'none';
+                        state.cameraState = 'INIT';
+                        UIManager.showCityBriefing(() => {
+                            document.getElementById('ui-layer').style.display = 'block';
+                            state.cameraState = 'FOLLOW';
+                            Renderer.snapCameraToActive();
+                            begin();
+                        });
+                    }
+                } else if (_skipStory) {
+                    _skipStory = false;
+                    begin();
+                } else {
+                    // Story intro sets the scene before the first roll.
+                    UIManager.showHbdStory(begin);
                 }
-            } else if (_skipStory) {
-                _skipStory = false;
-                begin();
-            } else {
-                // Story intro sets the scene before the first roll.
-                UIManager.showHbdStory(begin);
-            }
+            });
         });
     }, 100);
 }
@@ -534,6 +556,7 @@ function _atClosedGate(p) {
 }
 
 export function startPreRoll() {
+    _forcedMovesThisTurn = 0;
     // SAFETY NETS FIRST, before either of the two branches below can return.
     //
     // Every full-screen scene parks the camera in its own mode and is
@@ -928,7 +951,13 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
             _noteShopVisit(player);
             Director.hold('PASSTHROUGH', () => {
                 if (state.gameState !== 'SHOP') { next(); return; }
-                _botShop(player);
+                // Buy only. This used to call _botShop(), the LANDING shop, which
+                // also ends the turn: its finishTurn() and this `next` were both
+                // queued for the same moment, so the turn passed to the next seat
+                // and then the rest of this bot's walk carried on under them —
+                // landing, resolving and ending the turn a second time. One seat
+                // lost its turn every time a bot walked past a City shop.
+                _botBuy(player);
                 Director.wait(BOT_THINK.SHOP, next);
             });
             return;
@@ -1052,7 +1081,7 @@ function _movePlayerHBD(p, steps, isForced = false) {
                 if (p.isBot) {
                     // Inline buy — must NOT call openShop/finishTurn mid-movement
                     if (Bot.shopPassThrough()) _botPassThroughBuy(p);
-                    setTimeout(hopNext, 300);
+                    Director.wait(300, hopNext);   // Director, so pause and reset cover it
                 } else {
                     _passThroughResumeHop = hopNext;
                     state.pendingShopDistrict = hbdShopKey(curr);
@@ -1243,6 +1272,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
         }
         case 'shortcut': {
             _checkContract(p, 'land_type', 'shortcut');
+            if (!_canForceMove()) return _FORCE_SPENT;
             const skip = 3 + Math.floor(Math.random() * 6);
             state.pendingForcedMove = skip;
             return `🌀 A shortcut! Skipping ahead ${skip} spaces.`;
@@ -1250,10 +1280,12 @@ export function resolveSpaceEffect(p, spaceType, space) {
         // These two used to return null, which meant no notification at all —
         // you were silently moved 10 spaces and only saw wherever you ended up.
         case 'cfwd': {
+            if (!_canForceMove()) return _FORCE_SPENT;
             state.pendingForcedMove = 10;
             return '🚀 LAUNCH! Blasted 10 spaces forward.';
         }
         case 'cbwd': {
+            if (!_canForceMove()) return _FORCE_SPENT;
             state.pendingForcedMove = -10;
             return '🌑 PULLED BACK! Dragged 10 spaces backward.';
         }
@@ -1283,6 +1315,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
                 // handle: being dragged backwards. Spending a charge here is
                 // what makes the card honest.
                 if (_spendBodyguard(p, 'Anchor')) return `🦺 Bodyguard holds you steady — the Anchor slides off.`;
+                if (!_canForceMove()) return _FORCE_SPENT;
                 state.pendingForcedMove = -5;
                 // Springing it BEFORE the drag is the point: without this the
                 // token simply appears five spaces earlier and it is genuinely
@@ -1449,9 +1482,11 @@ function _playSetPiece(run, title, message, p, tier) {
 function _playSwap(p, opp, message) {
     Fx.play('swap', { a: p.id, b: opp.id }, () => {
         // Belt and braces: whatever the animation did, the tokens end on their
-        // nodes. An interrupted cinematic must not leave the board lying.
-        if (p.mesh)   p.mesh.position.copy(Renderer.getPos(p.pos));
-        if (opp.mesh) opp.mesh.position.copy(Renderer.getPos(opp.pos));
+        // own seats on their new spaces. An interrupted cinematic must not
+        // leave the board lying. (This used to copy the bare node centre:
+        // both tokens at y 0, inside the tile, and on top of anyone else there.)
+        Renderer.placeToken(p, p.pos);
+        Renderer.placeToken(opp, opp.pos);
         Renderer.snapCameraToActive();
         UIManager.updateUI();
         if (state.gameState !== 'ACKNOWLEDGE') return;
@@ -1466,6 +1501,9 @@ function _playSwap(p, opp, message) {
 }
 
 // ---- Forced movement helpers (graph-aware) ----
+
+const _FORCE_SPENT = '💫 Still spinning from the last jump, so this space has no pull on you this time.';
+function _canForceMove() { return _forcedMovesThisTurn < 1; }
 
 function _skipForward(p, steps) {
     if (ActiveMap.isLinear()) { _movePlayerHBD(p, steps, true); return; }
@@ -1483,7 +1521,7 @@ function _skipForward(p, steps) {
         left--;
     }
     p.pos = cur;
-    if (p.mesh) p.mesh.position.copy(Renderer.getPos(cur));
+    Renderer.placeToken(p, cur);
     resolveSpace(p);
 }
 
@@ -1493,7 +1531,7 @@ function _skipBackward(p, steps) {
     if (idx < 0) idx = 0;
     idx = ((idx - steps) % ActiveMap.ordered().length + ActiveMap.ordered().length) % ActiveMap.ordered().length;
     p.pos = ActiveMap.ordered()[idx];
-    if (p.mesh) p.mesh.position.copy(Renderer.getPos(p.pos));
+    Renderer.placeToken(p, p.pos);
     resolveSpace(p);
 }
 
@@ -1529,6 +1567,7 @@ export function resolveMsgModal() {
         const steps = state.pendingForcedMove;
         state.pendingForcedMove = 0;
         const mover = state.players[state.activePlayer];
+        _forcedMovesThisTurn++;
         Director.hold('POST_RESULT', () => {
             state.msgModalResolving = false;
             if (steps >= 0) _skipForward(mover, steps);
@@ -1588,7 +1627,7 @@ export function finishTurn() {
 }
 
 export function maybeTriggerMinigame() {
-    if (state.totalTurns > 0 && state.totalTurns % MINIGAME_EVERY_N_TURNS === 0) {
+    if (state.totalTurns > 0 && state.totalTurns % turnsPerRound(playerCount()) === 0) {
         if (ActiveMap.has('roundLimit')) {
             state.currentRound++;
             _onRoundEnd();
@@ -2233,7 +2272,10 @@ function _noteShopVisit(p) {
     _checkContract(p, 'visit_shops', null, p.shopsVisitedThisLap);
 }
 
-function _botShop(p) {
+// A bot's purchase at the shop it is standing in. Buys at most one item and
+// touches nothing else: no state change, no turn end. Shared by the landing
+// shop (which then ends the turn) and the pass-through shop (which walks on).
+function _botBuy(p) {
     const distKey = state.pendingShopDistrict || 'ring';
     const disc    = state.pendingShopDiscount || 1.0;
     const pick    = Bot.shopBuy(p, distKey, disc);
@@ -2241,7 +2283,13 @@ function _botShop(p) {
         p.coins -= Math.ceil(ITEMS[pick].price * disc);
         p.inv.push(pick);
         UIManager.toast(`${p.name} bought ${ITEMS[pick].name}!`, '#a855f7');
+        UIManager.updateUI();
     }
+}
+
+// A bot LANDED on a shop: buy, then the turn is over.
+function _botShop(p) {
+    _botBuy(p);
     state.gameState = 'ACKNOWLEDGE';
     Director.wait(BOT_THINK.SHOP, () => { if (state.gameState === 'ACKNOWLEDGE') finishTurn(); });
 }
@@ -2559,8 +2607,8 @@ function _applyItemEffect(p, itemId, isBot, override) {
         UIManager.hideSwipeZone();
         ModalManager.closeAllModals();
         Fx.play('swap', { a: p.id, b: opp.id }, () => {
-            if (p.mesh)   p.mesh.position.copy(Renderer.getPos(p.pos));
-            if (opp.mesh) opp.mesh.position.copy(Renderer.getPos(opp.pos));
+            Renderer.placeToken(p, p.pos);
+            Renderer.placeToken(opp, opp.pos);
             Renderer.snapCameraToActive();
             state.gameState = resume;
             UIManager.updateUI();
@@ -2841,7 +2889,7 @@ export function activateCabbie(playerIdx) {
         // position during the hop found a space that cannot resolve.
         const firstNode = ActiveMap.graph()[junctionId]?.next?.find(n => !ActiveMap.isJunction(n));
         if (firstNode) {
-            if (p.mesh) p.mesh.position.copy(Renderer.getPos(junctionId));
+            Renderer.placeToken(p, junctionId);
             p.pos = firstNode;
             Renderer.animatePlayerHop(p, firstNode, () => UIManager.updateUI());
         }
@@ -2854,7 +2902,7 @@ function activateCabbie_bot(p) {
     const pick = Bot.cabbieJunction(p);
     p.cabbieUsedThisRound = true;
     const firstNode = ActiveMap.graph()[pick]?.next?.find(n => !ActiveMap.isJunction(n));
-    if (firstNode) { p.pos = firstNode; if (p.mesh) p.mesh.position.copy(Renderer.getPos(firstNode)); }
+    if (firstNode) { p.pos = firstNode; Renderer.placeToken(p, firstNode); }
     UIManager.toast(`${p.name}'s Cabbie teleports them!`, '#fbbf24');
 }
 

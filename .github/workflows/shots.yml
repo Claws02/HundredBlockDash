@@ -1,0 +1,57 @@
+name: Screenshots
+
+# Renders the boards and the cast in a real (software) browser and uploads the
+# pictures, so visual changes can be judged by looking, from a session with no
+# browser of its own. Runs on visual-work branches and on demand.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/visual-*']
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+          # The qa/ probes load Playwright from the path the dev container uses.
+          sudo mkdir -p /opt/node22/lib/node_modules
+          sudo ln -s "$PWD/node_modules/playwright" /opt/node22/lib/node_modules/playwright
+          # ...and some of them name the browser by the dev container's path.
+          sudo ln -s "$HOME/.cache/ms-playwright" /opt/pw-browsers
+          python3 -m pip install --quiet pillow
+      - name: Take the pictures
+        run: |
+          npx --yes http-server -p 8129 -s -c-1 . &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
+          # Old pictures are kept in the repo; clear them so the log only has this run's.
+          rm -f qa/shot-*.png
+          node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
+          node qa/mapshot.js city_circuit       || echo "mapshot city failed"
+          node qa/charshots.js                  || echo "charshots failed"
+          node qa/cityview.js                   || echo "cityview failed"
+          node qa/districts.js                  || echo "districts failed"
+      - name: Print small copies into the log
+        # Artifact downloads come from a storage host some sessions can't
+        # reach; the job log comes from GitHub's own API, so small JPEG copies
+        # are printed there too, between markers, as base64.
+        run: |
+          for f in qa/shot-*.png; do
+            python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((1100,1100)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
+            echo "@@SHOT-BEGIN $(basename "$f" .png)"
+            base64 -w 3000 "/tmp/$(basename "$f" .png).jpg"
+            echo "@@SHOT-END"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: qa/shot-*.png
+          retention-days: 14

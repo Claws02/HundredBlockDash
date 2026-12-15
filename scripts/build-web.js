@@ -8,7 +8,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'www');
-const SHIP = ['index.html', 'privacy.html', 'css', 'src', 'vendor', 'assets'];
+const SHIP = ['index.html', 'privacy.html', 'support.html', 'css', 'src', 'vendor', 'assets'];
 const SKIP = [/\/archived(\/|$)/, /\/\./, /\.md$/];
 
 // The minigames are a git submodule; an un-initialised one is an empty folder
