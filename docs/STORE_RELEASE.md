@@ -22,19 +22,19 @@ Then, before every build: `npm run cap:sync`, and open the native project with
 
 | Setting | Where | Current value |
 |---|---|---|
-| App ID / bundle ID | `capacitor.config.json` → `appId` | `com.hundredblockdash.game` (placeholder; it can never change after the first upload) |
+| App ID / bundle ID | `capacitor.config.json` → `appId` | `com.clawengineering.hundredblockdash` (Caleb's pick, 2026-12-15; every CLAW game uses `com.clawengineering.<game>`; it can never change after the first upload) |
 | Version | `package.json` and `src/config/Release.js` | `1.0.0` |
 | Build number | Xcode (`CURRENT_PROJECT_VERSION`) and `android/app/build.gradle` (`versionCode`) | set per upload |
-| iPad support | Xcode → Deployment Info | The UI now scales on tablets (UX-10). If iPad stays on, App Store Connect needs 13″ iPad screenshots |
+| iPad support | Xcode → Deployment Info | On (Caleb's pick, 2026-12-15). The UI scales on tablets (UX-10); App Store Connect needs 13″ iPad screenshots |
 | Orientation | Xcode / `AndroidManifest.xml` | Allow all. The board asks landscape phones to turn upright; side-on minigames need landscape |
-| Support contact | `privacy.html` → `#contact`, and both store listings | not set |
+| Support contact | `support.html` (Apple's Support URL; the privacy page links to it) and the CLAW Engineering email (Google Play contact) | Caleb's pick, 2026-12-15. The email still goes in `support.html` → `#support-email` |
 
 ## 2. Optional services
 
 | Service | Where | Notes |
 |---|---|---|
 | Crash reporting | `src/config/Release.js` → `sentryDsn` | Off while empty. If you set it, update the "Crash reports" section of `privacy.html` and the data-safety answers below (crash logs, diagnostics, not linked to identity) |
-| TURN relay for online play | `src/config/Release.js` → `turnServers` | Without it, about one network in ten cannot connect phone-to-phone; the lobby now says so after 15 s. Use short-lived credentials if you run your own (coturn), or a hosted TURN service |
+| TURN relay for online play | `src/config/Release.js` → `turnServers` | None at launch (Caleb's pick, 2026-12-15). Without it, about one network in ten cannot connect phone-to-phone; the lobby now says so after 15 s. Use short-lived credentials if you run your own (coturn), or a hosted TURN service |
 
 ## 3. Store privacy answers (as the code stands, no Sentry DSN)
 
