@@ -1,0 +1,54 @@
+name: CLAWGames probe
+
+# claw-core is shared with CLAWGames. Before this repo's claw-core pointer moves,
+# CLAWGames has to pass its own smoke run on the same claw-core commit. This
+# checks out CLAWGames main, swaps in the claw-core this branch points at, and
+# plays every eligible game end to end through CLAWGames' arcade.
+on:
+  workflow_dispatch:
+    inputs:
+      all:
+        description: 'Play every eligible game (1) or the five-game sample (blank)'
+        required: false
+        default: '1'
+  push:
+    branches: ['claude/mg-*']
+    paths: ['src/claw-core', '.github/workflows/clawgames-probe.yml']
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          path: hbd
+      - uses: actions/checkout@v4
+        with:
+          repository: Claws02/CLAWGames
+          path: cg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Use this branch's claw-core inside CLAWGames
+        run: |
+          rm -rf cg/src/claw-core
+          cp -r hbd/src/claw-core cg/src/claw-core
+          echo "claw-core under test: $(git -C hbd/src/claw-core rev-parse HEAD)"
+      - name: Install Playwright Chromium
+        run: |
+          cd cg
+          npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+      - name: Serve CLAWGames
+        run: |
+          cd cg
+          nohup npx --yes http-server -p 8140 -s -c-1 . > /tmp/http.log 2>&1 &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8140/index.html
+      - name: Rules (no browser)
+        run: cd cg && node qa/party-points.mjs
+      - name: Smoke — games end to end
+        env:
+          QA_ALL: ${{ github.event_name == 'push' && '1' || github.event.inputs.all }}
+          CHROMIUM_PATH: ''
+        run: cd cg && node qa/smoke.js
