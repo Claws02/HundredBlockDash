@@ -392,6 +392,7 @@ function _hbdLaid(cfg) {
 function _buildHBDScene() {
     _trackClearLog.length = 0; _kerbLog.length = 0;
     _hbdGround.length = 0;
+    for (const k in _hbdRealmY) delete _hbdRealmY[k];
     const cfg     = state.hbd || HBD_DEFAULT_CONFIG;
     const laid    = _hbdLaid(cfg);
     const realmGroups = {};   // key → list of block indices
@@ -412,6 +413,7 @@ function _buildHBDScene() {
         if (ext[0] === 0) for (const o of _hbdPadSteps()) ext.unshift(-o);
         if (ext[ext.length - 1] === cfg.finish) for (const o of _hbdPadSteps()) ext.push(cfg.finish + o);
         _buildHBDRibbon(ext, key, order, cfg.finish);
+        _hbdRealmY[key] = GROUND_Y + order * GROUND_STEP;
         _buildRealmParticles(idxs, key);
         _buildRealmAccentLight(idxs, key);
         if (!laid) _buildRealmLandmark(idxs, key);
@@ -656,6 +658,7 @@ function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax) {
     _hbdGround.push(mesh);
 }
 const _hbdGround = [];        // the realm ground meshes, for standing scenery on
+const _hbdRealmY = {};        // each realm's ground height
 
 // THE ISLAND'S SIDES. One rock wall all the way round the realm ground, from
 // its edge down a few units and slightly inward, dark at the top and fading
@@ -3967,9 +3970,11 @@ function _separateScenery(placed, parent, segs) {
 // the sky past the island's edge, the tree's trunk ending in mid-air. And every
 // piece stood at one height while each realm's ground sits a step above the
 // last, so a lava pool could lie exactly level with the next realm's ground.
-// Now a piece that reaches past the edge slides in toward the path until it is
-// on the ground, every piece stands on the ground actually under it, and a
-// landmark clears its own plot of smaller scenery. Pieces that hover by design
+// Now a landmark gets a spur of ground of its own (_landmarkPlot; pulled in to
+// the island it was 9 from the path, a volcano 26 across hid the path), other
+// pieces that reach past the edge slide in toward the path until they are on
+// the ground, every piece stands on the ground actually under it, and a
+// landmark clears its plot of smaller scenery. Pieces that hover by design
 // (the Void's planet and shards) are left where they are.
 const ISLAND_EDGE = 1.2;      // how far inside the ground's edge a piece keeps
 
@@ -4016,7 +4021,9 @@ function _keepOnIsland(g, parent, segs) {
     _ctBox.getCenter(_ctC);
     const n0 = _nearTrack(_ctC.x, _ctC.z, segs);
     const near = n0 && n0.d + Math.hypot(_ctBox.max.x - _ctBox.min.x, _ctBox.max.z - _ctBox.min.z) / 2 < 12;
-    if (!hovers && !near) {
+    const isLandmark = CityKit.MODELS[model]?.cat === 'landmark';
+    if (isLandmark && !hovers) _landmarkPlot(g, parent, segs);
+    else if (!hovers && !near) {
         const from = [g.position.x, g.position.z];
         let moved = false;
         for (let pass = 0; pass < 4; pass++) {
@@ -4032,6 +4039,85 @@ function _keepOnIsland(g, parent, segs) {
     // Stand it on the ground under it (each realm's ground is a step above the last).
     const gy = _hbdGroundAt(g.position.x, g.position.z);
     if (gy !== null) { g.position.y = gy; g.updateMatrixWorld(true); }
+}
+
+// A landmark stands well out from the path, as the scenery was drawn, on a
+// spur of its own realm's ground that juts out past the island's edge: a disc
+// a little wider than the landmark, with the island's rock sides under it. It
+// sits half a ground step under its realm's ground, so where the two overlap
+// the island's ground is drawn and they never fight for the same depth. A
+// landmark so far out that its spur would not reach the island is first moved
+// in until it does.
+const PLOT_PAD = 3, PLOT_JOIN = 3;
+function _landmarkPlot(g, parent, segs) {
+    const model = g.userData.kit.model, key = model.replace(/^lm-/, '');
+    const st = HBD_REALM_STYLE[key];
+    if (!st || _hbdRealmY[key] === undefined) return;
+    // How far the landmark reaches from its centre, seen from above.
+    let reach = 0;
+    g.traverse(o => {
+        if (!o.isMesh || !o.geometry?.attributes?.position) return;
+        const pos = o.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            _ctV.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+            reach = Math.max(reach, Math.hypot(_ctV.x - g.position.x, _ctV.z - g.position.z));
+        }
+    });
+    const r = reach + PLOT_PAD;
+    const n = _nearTrack(g.position.x, g.position.z, segs);
+    if (n) {
+        const block = n.t < 0.5 ? n.k : n.k + 1;
+        const nrm = _pathNormal(block / _hbdMax);
+        const side = (g.position.x - n.px) * nrm.x + (g.position.z - n.pz) * nrm.z >= 0 ? 1 : -1;
+        const over = n.d - (_hbdHalf(block, side) + r - PLOT_JOIN);
+        if (over > 0) {
+            const from = [g.position.x, g.position.z];
+            g.position.x += (n.px - g.position.x) / n.d * over;
+            g.position.z += (n.pz - g.position.z) / n.d * over;
+            g.updateMatrixWorld(true);
+            _trackClearLog.push({ model, from, to: [g.position.x, g.position.z], why: 'island' });
+        }
+    }
+    const y = _hbdRealmY[key] - GROUND_STEP / 2, cx = g.position.x, cz = g.position.z;
+    const N = 40, ring = [];
+    for (let k = 0; k < N; k++) {
+        const a = k / N * Math.PI * 2;
+        const rk = r * (1 + 0.06 * Math.sin(a * 3 + cx) + 0.04 * Math.sin(a * 5 + cz));
+        ring.push([cx + Math.cos(a) * rk, cz + Math.sin(a) * rk, rk]);
+    }
+    // The top: a fan, tinted like the island's edge.
+    const base = new THREE.Color(st.ground);
+    const verts = [cx, y, cz], cols = [], idx = [];
+    const tint = (x, z) => { const f = _hbdShade(x, z, 1); cols.push(base.r * f, base.g * f, base.b * f); };
+    tint(cx, cz);
+    ring.forEach(([x, z]) => { verts.push(x, y, z); tint(x, z); });
+    for (let k = 0; k < N; k++) idx.push(0, 1 + (k + 1) % N, 1 + k);
+    const top = new THREE.BufferGeometry();
+    top.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    top.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    top.setIndex(idx);
+    top.computeVertexNormals();
+    const disc = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0.0,
+        emissive: st.ground2, emissiveIntensity: 0.25, side: THREE.DoubleSide }));
+    disc.receiveShadow = true;
+    parent.add(disc);
+    _hbdGround.push(disc);
+    // The rock under it, as _buildHBDSkirt draws the island's.
+    const c2 = new THREE.Color(st.ground2), sv = [], sc = [], si = [];
+    ring.forEach(([x, z, rk], k) => {
+        const depth = 5 + 2 * Math.sin(k * 1.3);
+        const ix = cx + (x - cx) * 0.6, iz = cz + (z - cz) * 0.6;
+        sv.push(x, y - 0.02, z, ix, y - depth, iz);
+        sc.push(c2.r * 1.6, c2.g * 1.6, c2.b * 1.6, c2.r * 0.35, c2.g * 0.35, c2.b * 0.35);
+        const a = k * 2, b = ((k + 1) % N) * 2;
+        si.push(a, a + 1, b, a + 1, b + 1, b);
+    });
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(sv, 3));
+    sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+    sg.setIndex(si);
+    sg.computeVertexNormals();
+    parent.add(new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 }
 
 // A landmark's plot: the smaller scenery whose footprint runs into the
