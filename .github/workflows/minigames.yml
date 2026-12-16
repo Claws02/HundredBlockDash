@@ -1,0 +1,58 @@
+name: Minigame sweep
+
+# Plays every minigame from the arcade in a real (software) browser and checks
+# each one ends on the FINAL SCORE screen and then the coins screen. Pictures of
+# the first dozen FINAL SCORE screens are printed into the log (base64, between
+# markers), because artifact downloads are not reachable from every session.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Comma-separated game ids (blank = all)'
+        required: false
+        default: ''
+      seconds:
+        description: 'Budget per game'
+        required: false
+        default: '75'
+  push:
+    branches: ['claude/mg-*']
+
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+          sudo mkdir -p /opt/node22/lib/node_modules
+          sudo ln -s "$PWD/node_modules/playwright" /opt/node22/lib/node_modules/playwright
+          sudo ln -s "$HOME/.cache/ms-playwright" /opt/pw-browsers
+          python3 -m pip install --quiet pillow
+      - name: Final score is reported by every game
+        run: node src/claw-core/minigames/tools/finalscore.test.mjs
+      - name: Play every game from the arcade
+        env:
+          QA_ONLY: ${{ github.event.inputs.only }}
+        run: |
+          npx --yes http-server -p 8129 -s -c-1 . &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
+          rm -f qa/shot-*.png
+          node qa/arcade.js "${{ github.event.inputs.seconds || '75' }}"
+      - name: Print small copies into the log
+        if: always()
+        run: |
+          for f in qa/shot-final-*.png; do
+            [ -f "$f" ] || continue
+            python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((900,900)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
+            echo "@@SHOT-BEGIN $(basename "$f" .png)"
+            base64 -w 3000 "/tmp/$(basename "$f" .png).jpg"
+            echo "@@SHOT-END"
+          done

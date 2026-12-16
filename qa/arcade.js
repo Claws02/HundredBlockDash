@@ -56,6 +56,7 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
     const budgetFor = t => Math.max(PER_GAME, Math.round((watchdogs[t] || 0) / 1000));
 
     const results = [];
+    let shotCount = 0;
     for (const type of types) {
         current = type;
         const perGame = budgetFor(type);
@@ -63,7 +64,7 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
         // Arcade is reached from the splash; triggerStandalone drives it directly.
         await page.evaluate(t => window.__QA.launchArcade(t), type);
 
-        let resolved = false, sawActive = false, lastNeutral = '';
+        let resolved = false, sawActive = false, lastNeutral = '', finalText = '', coinsAfter = false;
         let leftoverOverlays = -1, mgActiveAfter = null;
         while ((Date.now() - t0) / 1000 < perGame) {
             const st = await page.evaluate(() => {
@@ -74,10 +75,19 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
                              neutral: (document.getElementById('mg-neutral') || {}).textContent,
                              layerVisible: getComputedStyle(document.getElementById('minigame-layer')).display !== 'none',
                              selVisible: getComputedStyle(document.getElementById('mg-select-overlay')).display !== 'none',
-                             idless: [...document.getElementById('minigame-layer').children].filter(e => !e.id).length };
+                             idless: [...document.getElementById('minigame-layer').children].filter(e => !e.id).length,
+                             // The FINAL SCORE screen, then the coins: what each was showing.
+                             final: (document.querySelector('.mg-final-screen .mg-sc-bottom') || {}).innerText || '',
+                             coins: !!document.querySelector('.mg-score-screen:not(.mg-final-screen)') };
                 } catch (e) { return { r: 'ERR:' + e.message }; }
             });
             if (st.mgActive) sawActive = true;
+            if (st.final && !finalText) {
+                finalText = st.final.replace(/\s+/g, ' ').trim();
+                // A picture of the first few, for the PR and the phone check.
+                if (shotCount < 12) { shotCount++; await page.waitForTimeout(350); await page.screenshot({ path: path.join(__dirname, `shot-final-${type}.png`) }); }
+            }
+            if (finalText && st.coins && !st.final) coinsAfter = true;
             if (st.neutral) lastNeutral = st.neutral;
             // Standalone completion returns to the arcade selector.
             if (sawActive && st.selVisible && !st.layerVisible) {
@@ -89,13 +99,14 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
         const census = await page.evaluate(() => window.__QA.sceneCensus());
         results.push({
             type, resolved, sawActive, seconds: Math.round((Date.now() - t0) / 1000),
-            lastNeutral, leftoverOverlays, mgActiveAfter,
+            lastNeutral, leftoverOverlays, mgActiveAfter, finalText, coinsAfter,
             errors: errsByGame[type] ? [...new Set(errsByGame[type])] : [],
             census,
         });
         console.log(`${resolved ? 'OK  ' : 'FAIL'} ${type.padEnd(12)} ${String(Math.round((Date.now() - t0) / 1000)).padStart(3)}s ` +
                     `active=${sawActive} leftoverOverlays=${leftoverOverlays} errs=${(errsByGame[type] || []).length} ` +
                     `| ${(lastNeutral || '').slice(0, 42)}`);
+        console.log(`     final score: ${finalText ? finalText.slice(0, 110) : 'NONE'}${finalText ? (coinsAfter ? ' → coins' : ' → NO COINS SCREEN') : ''}`);
 
         // If it never resolved, force back to a clean arcade state so the next game can run.
         if (!resolved) {
@@ -126,6 +137,10 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
         console.log('random play cannot finish (by design):', excused.join(', '), '— covered by qa/memorymatch.js');
     }
     console.log('with errors:', withErrs.length ? withErrs.join(', ') : 'none');
+    const noFinal = results.filter(r => r.resolved && !r.finalText).map(r => r.type);
+    const noCoins = results.filter(r => r.finalText && !r.coinsAfter).map(r => r.type);
+    console.log('resolved without a FINAL SCORE screen:', noFinal.length ? noFinal.join(', ') : 'none');
+    console.log('FINAL SCORE not followed by coins:', noCoins.length ? noCoins.join(', ') : 'none');
     console.log('mesh count drift:', results.map(r => r.type + '=' + r.census.meshes).join(' '));
     await browser.close();
 })();
