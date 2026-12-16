@@ -217,7 +217,7 @@ async function boot(page) {
         // ---- Off the ground ----
         const designed = p => /^lm-void/.test(p.model) || (p.model === 'decor-void' && p.minY > p.ground + 0.5);
         const hovering = pieces.filter(designed).map(p => `${p.label}@${p.at}`);
-        const offIsland = pieces.filter(p => !p.onGround || p.overSky > p.edgePts * 0.3)
+        const offIsland = pieces.filter(p => !designed(p) && (!p.onGround || p.overSky > p.edgePts * 0.3))
             .map(p => ({ item: `${p.label}@${p.at}`, near: p.near, dist: p.dist, overSky: `${p.overSky}/${p.edgePts}` }));
         const floating = pieces.filter(p => p.onGround && !designed(p) && p.minY > p.ground + 0.12)
             .map(p => ({ item: `${p.label}@${p.at}`, near: p.near, bottom: +p.minY.toFixed(2), ground: +p.ground.toFixed(2) }));
@@ -235,15 +235,18 @@ async function boot(page) {
         const folds = [];
         ribbons.forEach((rb, ri) => {
             const pos = rb.geometry.attributes.position, ix = rb.geometry.index.array;
-            let pos0 = 0, neg = [];
+            const pos0 = [], neg = [];
             for (let t = 0; t < ix.length; t += 3) {
                 const a = ix[t], b = ix[t + 1], c = ix[t + 2];
                 const ax = pos.getX(a), az = pos.getZ(a), bx = pos.getX(b), bz = pos.getZ(b), cx = pos.getX(c), cz = pos.getZ(c);
                 const s = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
-                if (s > 1e-4) pos0++; else if (s < -1e-4) neg.push([(ax + bx + cx) / 3, (az + bz + cz) / 3]);
+                const mid = [(ax + bx + cx) / 3, (az + bz + cz) / 3];
+                if (s > 1e-4) pos0.push(mid); else if (s < -1e-4) neg.push(mid);
             }
-            const flipped = neg.length < pos0 ? neg : null;
-            if (flipped && flipped.length) folds.push({ ribbon: ri, y: +pos.getY(0).toFixed(3), triangles: flipped.length,
+            // The ribbon's own winding is whichever most triangles have; the
+            // rest are folded back over their neighbours.
+            const flipped = neg.length < pos0.length ? neg : pos0;
+            if (flipped.length) folds.push({ ribbon: ri, y: +pos.getY(0).toFixed(3), triangles: flipped.length,
                 near: [...new Set(flipped.map(q => nearest(q[0], q[1]).i))].sort((x, y) => x - y) });
         });
 
@@ -279,8 +282,8 @@ async function boot(page) {
     L(`GROUND FOLDS: ${result.folds.length} ribbons fold over themselves`);
     result.folds.forEach(f => L(`  ribbon ${f.ribbon} (y ${f.y}) ${f.triangles} triangles near blocks ${f.near.join(',')}`));
     L(`solid pieces by distance from the path: ${JSON.stringify(result.bands)}`);
-    L(`CLEARANCE PASS: ${result.cleared.length} pieces slid off the path`);
-    result.cleared.forEach(c => L(`  ${c.model.padEnd(16)} from ${JSON.stringify(c.from.map(n => +n.toFixed(1)))} ${c.removed ? 'REMOVED' : 'to ' + JSON.stringify(c.to.map(n => +n.toFixed(1)))}`));
+    L(`PLACEMENT PASS: ${result.cleared.length} pieces moved or taken out (path: off the path, island: onto the ground, plot: inside a landmark)`);
+    result.cleared.forEach(c => L(`  ${(c.why || 'path').padEnd(7)} ${c.model.padEnd(16)} from ${JSON.stringify(c.from.map(n => +n.toFixed(1)))} ${c.removed ? 'REMOVED' : 'to ' + JSON.stringify(c.to.map(n => +n.toFixed(1)))}`));
     const bad = result.hits.length + result.overlaps.length + result.floating.length + result.offIsland.length;
     const out = path.join(__dirname, `result-hbdaudit-${LEN}.json`);
     if (!TOUR) {
