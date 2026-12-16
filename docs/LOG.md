@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-16 · Minigames: a cover after GO! (claw-core bump)
+
+- **Did:** Moved `src/claw-core` to the load-cover change: the game's file is fetched while its intro card is up, and a cover with its name sits over the build after GO! until the game has drawn. `qa/arcade.js` now reports any game whose cover is still up 3 s in.
+- **Verified:** The minigame sweep workflow on this branch.
+- **Left:** Phone check: first play of a 3D minigame after a fresh install.
+
 ## 2026-12-15 · Hundred Block Dash ground, space icons, board pictures from CI
 
 - **Did:** Got pictures of the board without a local browser: a new `Screenshots` workflow (`.github/workflows/shots.yml`, on demand or on a push to a `claude/visual-*` branch) runs the map, cast, city-view and district probes and prints small copies of every shot into the job log. Fixed `qa/mapshot.js` for Hundred Block Dash (it never got past the story card, so it photographed the menu) and gave it framing for the smaller board, a live play-camera shot and an upright-phone shot. The pictures showed the Hundred Block Dash realm ground was one flat colour, ending in a straight cut right at the start tile, with a dark plane just under it catching stray shadows: from the play camera, a sheet of green paper with the first space on its edge. Now the ground runs on past the start and the Crown and rounds off, its edges wander a little, its colour drifts gently (same average tint per realm), one rock wall runs round it, dark at the top and fading below, and the dark plane sits well under it, so the realm reads as land floating in the sky. Space icons floated at a fixed 2 units, straight through the head of anyone standing on the space (the active player's own space, every turn); they now rise clear of the tallest token on their space and settle back after (`src/engine/IconClear.js`). Added `qa/iconclear.mjs` and `npm run iconclear`. Tried aiming the City sun's shadow map at what the camera sees, with a softer filter: before and after pictures looked the same, so it was taken back.

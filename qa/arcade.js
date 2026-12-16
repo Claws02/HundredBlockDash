@@ -66,6 +66,7 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
 
         let resolved = false, sawActive = false, lastNeutral = '', finalText = '', coinsAfter = false;
         let leftoverOverlays = -1, mgActiveAfter = null;
+        let activeAt = 0, coverStuck = false;
         while ((Date.now() - t0) / 1000 < perGame) {
             const st = await page.evaluate(() => {
                 try {
@@ -78,10 +79,15 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
                              idless: [...document.getElementById('minigame-layer').children].filter(e => !e.id).length,
                              // The FINAL SCORE screen, then the coins: what each was showing.
                              final: (document.querySelector('.mg-final-screen .mg-sc-bottom') || {}).innerText || '',
-                             coins: !!document.querySelector('.mg-score-screen:not(.mg-final-screen)') };
+                             coins: !!document.querySelector('.mg-score-screen:not(.mg-final-screen)'),
+                             // The cover over the build after GO! (claw-core _launchGame).
+                             cover: (() => { const c = document.getElementById('mg-load-cover');
+                                             return !!c && getComputedStyle(c).display !== 'none' && c.style.opacity !== '0'; })() };
                 } catch (e) { return { r: 'ERR:' + e.message }; }
             });
-            if (st.mgActive) sawActive = true;
+            if (st.mgActive) { sawActive = true; if (!activeAt) activeAt = Date.now(); }
+            // The cover comes down once the game has drawn; 3 s in, it never should still be up.
+            if (activeAt && st.cover && st.mgActive && Date.now() - activeAt > 3000) coverStuck = true;
             if (st.final && !finalText) {
                 finalText = st.final.replace(/\s+/g, ' ').trim();
                 // A picture of the first few, for the PR and the phone check.
@@ -99,7 +105,7 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
         const census = await page.evaluate(() => window.__QA.sceneCensus());
         results.push({
             type, resolved, sawActive, seconds: Math.round((Date.now() - t0) / 1000),
-            lastNeutral, leftoverOverlays, mgActiveAfter, finalText, coinsAfter,
+            lastNeutral, leftoverOverlays, mgActiveAfter, finalText, coinsAfter, coverStuck,
             errors: errsByGame[type] ? [...new Set(errsByGame[type])] : [],
             census,
         });
@@ -137,6 +143,8 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
         console.log('random play cannot finish (by design):', excused.join(', '), '— covered by qa/memorymatch.js');
     }
     console.log('with errors:', withErrs.length ? withErrs.join(', ') : 'none');
+    const stuck = results.filter(r => r.coverStuck).map(r => r.type);
+    console.log('load cover still up 3 s into the game:', stuck.length ? stuck.join(', ') : 'none');
     const noFinal = results.filter(r => r.resolved && !r.finalText).map(r => r.type);
     const noCoins = results.filter(r => r.finalText && !r.coinsAfter).map(r => r.type);
     console.log('resolved without a FINAL SCORE screen:', noFinal.length ? noFinal.join(', ') : 'none');
