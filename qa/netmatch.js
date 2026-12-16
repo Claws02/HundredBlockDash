@@ -65,6 +65,37 @@ async function newPage(ctx, label, errors) {
     await page.waitForFunction(() => !!window.__QA, null, { timeout: 20000 });
     await page.waitForFunction(() => !!window.CITY_GRAPH_REF, null, { timeout: 30000 });
     await page.evaluate(() => window.__QA.bind());
+    // Two things this probe cannot get by polling from outside, because one
+    // poll of two software-GL pages takes seconds:
+    //   • the round's screens, sampled every 100 ms and OR-ed until read, so a
+    //     3.8 s scoreboard cannot fall between two polls;
+    //   • a game clock: the renderer steps every animation (set pieces, hops,
+    //     flyovers) by min(frame time, 0.1 s), so at the 2-3 fps of software GL
+    //     a 6 s set piece takes 25 s of wall time. A freeze is measured in this
+    //     clock, which is what a phone drawing at full rate would sit through.
+    await page.evaluate(() => {
+        const vis = id => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
+        window.__soloAcc = { card: false, board: false, play: false, title: '', winRow: -1 };
+        setInterval(() => {
+            const a = window.__soloAcc;
+            const layer = vis('solo-layer');
+            if (layer && vis('solo-card')) {
+                a.card = true;
+                a.title = (document.getElementById('solo-title') || {}).textContent || a.title;
+            }
+            if (layer && vis('solo-board')) {
+                a.board = true;
+                // Rows are in seat order (NetMinigame builds the table from the seats).
+                const w = [...document.querySelectorAll('#solo-rows .solo-row')].findIndex(r => r.classList.contains('is-win'));
+                if (w >= 0) a.winRow = w;
+            }
+            if (vis('minigame-layer') && document.querySelector('#minigame-layer canvas')) a.play = true;
+        }, 100);
+        window.__gclock = 0;
+        let last = performance.now();
+        const tick = now => { window.__gclock += Math.min((now - last) / 1000, 0.1); last = now; requestAnimationFrame(tick); };
+        requestAnimationFrame(tick);
+    });
     return page;
 }
 
@@ -83,15 +114,16 @@ const look = page => page.evaluate(async () => {
     const layer = vis('solo-layer');
     const go = document.getElementById('btn-solo-go');
     const mgLayer = vis('minigame-layer');
+    const acc = window.__soloAcc || {};
+    window.__soloAcc = { card: false, board: false, play: false, title: '', winRow: -1 };
     return {
+        acc, gclock: window.__gclock || 0, ctx: S.mgContext || null,
         gs: S.gameState, ap: S.activePlayer, turns: S.totalTurns, round: S.currentRound,
         rounds: S.cityRounds, seat: S.localSeat,
         p: S.players.map(p => ({ pos: p.pos, coins: p.coins })),
         soloCard: layer && vis('solo-card'),
         soloBoard: layer && vis('solo-board'),
         soloTitle: (document.getElementById('solo-title') || {}).textContent || '',
-        // Rows are in seat order (NetMinigame builds the table from the seats).
-        winRow: [...document.querySelectorAll('#solo-rows .solo-row')].findIndex(r => r.classList.contains('is-win')),
         goReady: layer && !!go && getComputedStyle(go).display !== 'none' && !go.disabled,
         playing: SA.isSolo() || (mgLayer && !!document.querySelector('#minigame-layer canvas')),
         win: vis('win-screen'),
@@ -190,7 +222,7 @@ const diag = page => page.evaluate(async () => {
         const turnsBySeat = [0, 0];
         let rollsFromGuest = 0;
         let lastTurns = null, lastAp = null, lastChecked = -1;
-        let sig = '', sigSince = Date.now(), longest = { ms: 0, where: '' };
+        let sig = '', sigSince = Date.now(), sigClock = 0, longest = { ms: 0, where: '' };
         const stalls = [];
         let skipped = false;
         // Per minigame round, what each page showed.
@@ -224,24 +256,34 @@ const diag = page => page.evaluate(async () => {
 
             // Minigame rounds: one entry per card that goes up.
             const anySolo = s.some(x => x.soloCard || x.soloBoard || x.playing);
-            if (anySolo && !cur) {
-                cur = { start: Date.now(), round: h.round, turns: h.turns, title: ['', ''], card: [false, false],
+            const seenSolo = s.some(x => x.acc.card || x.acc.board || x.acc.play);
+            if ((anySolo || seenSolo) && !cur) {
+                // The round-end contest runs with no context; a duel or a buddy
+                // fight sets one, and only the round-end one hands the turn to
+                // its winner.
+                cur = { start: Date.now(), round: h.round, turns: h.turns, kind: h.ctx || 'round',
+                        title: ['', ''], card: [false, false],
                         played: [false, false], board: [false, false], down: [false, false], end: null,
                         winner: null, next: null };
                 rounds.push(cur);
-                log(`minigame round opens (board round ${h.round})`);
+                log(`minigame (${cur.kind}) opens, board round ${h.round}, turn ${h.turns}`);
             }
             if (cur) {
                 s.forEach((x, i) => {
-                    if (x.soloCard) { cur.card[i] = true; if (x.soloTitle) cur.title[i] = x.soloTitle; }
-                    if (x.playing) cur.played[i] = true;
-                    if (x.soloBoard) cur.board[i] = true;
-                    if (x.soloBoard && i === 0 && x.winRow >= 0) cur.winner = x.winRow;
+                    if (x.soloCard || x.acc.card) cur.card[i] = true;
+                    const t = x.acc.title || (x.soloCard && x.soloTitle);
+                    if (t) cur.title[i] = t;
+                    if (x.playing || x.acc.play) cur.played[i] = true;
+                    if (x.soloBoard || x.acc.board) cur.board[i] = true;
+                    if (i === 0 && x.acc.winRow >= 0) cur.winner = x.acc.winRow;
                 });
-                if (!anySolo) {
+                // Two quiet polls, so the gap between the card coming down and
+                // the game loading is not read as the round ending.
+                cur.quiet = (!anySolo && !seenSolo) ? (cur.quiet || 0) + 1 : 0;
+                if (cur.quiet >= 2) {
                     cur.down = [true, true];
                     cur.end = Date.now();
-                    log(`minigame round closes after ${Math.round((cur.end - cur.start) / 1000)}s: ${JSON.stringify({ t: cur.title, card: cur.card, played: cur.played, board: cur.board })}`);
+                    log(`minigame (${cur.kind}) closes after ${Math.round((cur.end - cur.start) / 1000)}s: ${JSON.stringify({ t: cur.title, card: cur.card, played: cur.played, board: cur.board, winner: cur.winner })}`);
                     cur = null;
                 }
             }
@@ -255,16 +297,18 @@ const diag = page => page.evaluate(async () => {
             }
 
             // Stall watch: a signature of everything that moves, outside minigames.
-            const nsig = JSON.stringify([h.gs, h.ap, h.turns, h.round, h.p, s.map(x => x.modals), anySolo]);
-            if (nsig !== sig || anySolo) { sig = nsig; sigSince = Date.now(); }
+            const nsig = JSON.stringify([h.gs, h.ap, h.turns, h.round, h.p, s.map(x => x.modals), s.map(x => x.over), anySolo]);
+            if (nsig !== sig || anySolo || seenSolo) { sig = nsig; sigSince = Date.now(); sigClock = h.gclock; }
             else {
-                const frozen = Date.now() - sigSince;
-                const where = `${h.gs} seat ${h.ap} turn ${h.turns} modals ${JSON.stringify(s.map(x => x.modals))} overlays ${JSON.stringify(s.map(x => x.over))}`;
+                // Game seconds: what a phone at full frame rate would sit through.
+                const frozen = (h.gclock - sigClock) * 1000;
+                const wall = Math.round((Date.now() - sigSince) / 1000);
+                const where = `${h.gs} seat ${h.ap} turn ${h.turns} (${wall}s wall) modals ${JSON.stringify(s.map(x => x.modals))} overlays ${JSON.stringify(s.map(x => x.over))}`;
                 if (frozen > longest.ms) longest = { ms: frozen, where };
                 if (frozen > STALL_MS && !stalls.some(x => x.since === sigSince)) {
                     const d = await Promise.all(pages.map(p => diag(p).catch(e => String(e))));
                     stalls.push({ since: sigSince, where, diag: d });
-                    log(`STALL >20s at ${where} · ${JSON.stringify(d)}`);
+                    log(`STALL >20 game-s at ${where} · ${JSON.stringify(d)}`);
                 }
             }
 
@@ -318,7 +362,7 @@ const diag = page => page.evaluate(async () => {
         const fin = await Promise.all(pages.map(look));
         const secs = Math.round((Date.now() - t0) / 1000);
         notes.push(`played ${fin[0].turns} turns, ${rounds.length} minigame rounds, in ${secs}s; seat turns ${JSON.stringify(turnsBySeat)}`);
-        notes.push(`longest freeze outside a minigame: ${Math.round(longest.ms / 1000)}s at ${longest.where}`);
+        notes.push(`longest freeze outside a minigame: ${Math.round(longest.ms / 1000)} game-s at ${longest.where}`);
 
         ok('both pages agree on positions, coins, turn and round at every turn boundary',
             disagreements.length === 0,
@@ -327,21 +371,24 @@ const diag = page => page.evaluate(async () => {
         ok('both seats take turns, the guest rolling from its own page',
             turnsBySeat[0] > 0 && turnsBySeat[1] > 0 && rollsFromGuest > 0,
             `seat turns ${JSON.stringify(turnsBySeat)}, guest rolls ${rollsFromGuest}`);
-        ok('nothing stalls for over 20 s outside a minigame', stalls.length === 0,
+        ok('nothing stalls for over 20 s (game clock) outside a minigame', stalls.length === 0,
             stalls.map(x => x.where).slice(0, 3).join(' | '));
         const fullRounds = rounds.filter(r => r.card.every(Boolean) && r.played.every(Boolean)
             && r.board.every(Boolean) && r.end);
+        ok('every minigame round shows card, game and scoreboard on both pages',
+            rounds.length > 0 && fullRounds.length === rounds.length,
+            `${fullRounds.length}/${rounds.length} complete on both`);
         ok('a minigame round starts and ends on both pages', fullRounds.length >= 1,
-            JSON.stringify(rounds.map(r => ({ t: r.title, card: r.card, played: r.played, board: r.board, closed: !!r.end }))).slice(0, 400));
+            JSON.stringify(rounds.map(r => ({ k: r.kind, t: r.title[0], card: r.card, played: r.played, board: r.board, closed: !!r.end }))).slice(0, 500));
         ok('every minigame round names the same game on both pages',
             rounds.every(r => r.title[0] === r.title[1]),
             JSON.stringify(rounds.map(r => r.title)));
         ok('every minigame round that opened also closed', rounds.every(r => r.end),
             `${rounds.filter(r => !r.end).length} left open`);
-        const after = rounds.filter(r => r.next);
+        const after = rounds.filter(r => r.next && r.kind === 'round');
         ok('after a minigame round no turn is spent and the winner goes first',
             after.length > 0 && after.every(r => r.next.turns === r.turns && r.next.ap === r.winner),
-            JSON.stringify(after.map(r => ({ opened: r.turns, winner: r.winner, next: r.next }))));
+            JSON.stringify(rounds.map(r => ({ kind: r.kind, opened: r.turns, winner: r.winner, next: r.next }))));
         const last = rounds[rounds.length - 1];
         ok('no turn starts after the final round',
             !!last && winSeen.every(Boolean) && fin[0].turns === last.turns && fin[0].gs !== 'PRE_ROLL',

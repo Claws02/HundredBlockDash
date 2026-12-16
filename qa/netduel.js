@@ -137,7 +137,10 @@ const snap = page => page.evaluate(async () => {
         const seen = new Set();
         const sawWager = new Set();
         const t0 = Date.now();
-        while (Date.now() - t0 < 40000) {
+        // An online duel is a real parallel minigame now (it used to be a
+        // draw), so the beat lasts as long as a round: both players vote
+        // READY, play, and read the scoreboard. Golf can run four minutes.
+        while (Date.now() - t0 < 300000) {
             for (let i = 0; i < pages.length; i++) {
                 const s = await snap(pages[i]);
                 s.modal.forEach(m => seen.add(m));
@@ -150,10 +153,23 @@ const snap = page => page.evaluate(async () => {
                 if (btn && box && getComputedStyle(box).display !== 'none') btn.click();
                 const skip = document.getElementById('btn-duel-skip');
                 if (skip && getComputedStyle(skip).display !== 'none') skip.click();
+                const go = document.getElementById('btn-solo-go');
+                const layer = document.getElementById('solo-layer');
+                if (go && layer && getComputedStyle(layer).display !== 'none'
+                    && getComputedStyle(go).display !== 'none' && !go.disabled) go.click();
                 const cont = document.getElementById('btn-msg-continue');
                 const msg = document.getElementById('msg-modal');
                 if (cont && msg && getComputedStyle(msg).display !== 'none') cont.click();
             }).catch(() => {})));
+            // Tap about in the game on both pages while one is running.
+            await Promise.all(pages.map(async (pg, i) => {
+                const playing = await pg.evaluate(() => !!document.querySelector('#minigame-layer canvas')).catch(() => false);
+                if (!playing) return;
+                const a = Date.now() / 400 + i;
+                await pg.mouse.move(206 + Math.sin(a) * 90, 446 + Math.cos(a) * 160).catch(() => {});
+                await pg.mouse.down().catch(() => {});
+                await pg.mouse.up().catch(() => {});
+            }));
             const gs = await host.evaluate(async () =>
                 (await import('/src/core/GameState.js')).state.gameState);
             if (gs === 'PRE_ROLL' && Date.now() - t0 > 6000) break;
