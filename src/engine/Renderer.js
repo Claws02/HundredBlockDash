@@ -392,6 +392,7 @@ function _hbdLaid(cfg) {
 function _buildHBDScene() {
     _trackClearLog.length = 0;
     _hbdGround.length = 0;
+    _hbdCapCache.clear();
     for (const k in _hbdRealmY) delete _hbdRealmY[k];
     const cfg     = state.hbd || HBD_DEFAULT_CONFIG;
     const laid    = _hbdLaid(cfg);
@@ -599,13 +600,32 @@ function _hbdRow(i, last) {
 // wider than that and the next row's edge lands behind this one's, so the
 // ground folds back over itself (two surfaces at one height, flickering, with
 // a hole beside them) and one realm's ground sweeps over its neighbour's in a
-// hard-edged slab. qa/hbdaudit.js counts folds.
+// hard-edged slab. The limit eases off with distance from the bend, so the
+// inside of a tight bend is a rounded cove in the island's edge rather than a
+// crack. qa/hbdaudit.js counts folds.
 function _hbdHalf(i, side) {
     const h = HBD_HALF * (1 + 0.08 * Math.sin(i * 0.37 + side * 1.3) + 0.05 * Math.sin(i * 0.91 + side * 2.1));
     if (!(i >= 0 && i <= _hbdMax) || i !== Math.floor(i)) return h;
-    return Math.min(h, HBD_BEND_FILL * Math.min(_hbdInnerRadius(i - 1, side), _hbdInnerRadius(i, side)));
+    return Math.min(h, _hbdBendCap(i, side));
 }
-const HBD_BEND_FILL = 0.9;    // share of a bend's radius the inside ground may reach
+const HBD_BEND_FILL  = 0.85;  // share of a bend's radius the inside ground may reach
+const HBD_BEND_EASE  = 1.0;   // how fast the limit eases off away from the bend
+const HBD_BEND_REACH = 36;    // how far along the path a bend's limit is felt
+const _hbdCapCache = new Map();
+function _hbdBendCap(i, side) {
+    const key = i * 2 + (side > 0 ? 1 : 0);
+    let c = _hbdCapCache.get(key);
+    if (c !== undefined) return c;
+    const step = getPos(0).distanceTo(getPos(1)) || 4;
+    const K = Math.ceil(HBD_BEND_REACH / step);
+    c = Infinity;
+    for (let j = i - K; j <= i + K; j++) {
+        const r = Math.min(_hbdInnerRadius(j - 1, side), _hbdInnerRadius(j, side));
+        if (r < Infinity) c = Math.min(c, Math.hypot(HBD_BEND_FILL * r, HBD_BEND_EASE * Math.abs(i - j) * step));
+    }
+    _hbdCapCache.set(key, c);
+    return c;
+}
 // Radius of the turn from block j to j + 1, if `side` is its inside; else Infinity.
 function _hbdInnerRadius(j, side) {
     if (j < 0 || j + 1 > _hbdMax) return Infinity;
@@ -3871,8 +3891,8 @@ function _keepOnIsland(g, parent, segs) {
 // a little wider than the landmark, with the island's rock sides under it. It
 // sits half a ground step under its realm's ground, so where the two overlap
 // the island's ground is drawn and they never fight for the same depth. A
-// landmark so far out that its spur would not reach the island is first moved
-// in until it does.
+// landmark so far out that its spur would only just touch the island, or not
+// at all, is first moved in until the spur runs PLOT_JOIN onto it.
 const PLOT_PAD = 3, PLOT_JOIN = 3;
 function _landmarkPlot(g, parent, segs) {
     const model = g.userData.kit.model, key = model.replace(/^lm-/, '');
@@ -3889,16 +3909,17 @@ function _landmarkPlot(g, parent, segs) {
         }
     });
     const r = reach + PLOT_PAD;
+    // Its spur has to reach well onto the island: step it in toward the path
+    // until the ground is under the spur's near side.
     const n = _nearTrack(g.position.x, g.position.z, segs);
-    if (n) {
-        const block = n.t < 0.5 ? n.k : n.k + 1;
-        const nrm = _pathNormal(block / _hbdMax);
-        const side = (g.position.x - n.px) * nrm.x + (g.position.z - n.pz) * nrm.z >= 0 ? 1 : -1;
-        const over = n.d - (_hbdHalf(block, side) + r - PLOT_JOIN);
-        if (over > 0) {
-            const from = [g.position.x, g.position.z];
-            g.position.x += (n.px - g.position.x) / n.d * over;
-            g.position.z += (n.pz - g.position.z) / n.d * over;
+    if (n && n.d > 1e-3) {
+        const dx = (n.px - g.position.x) / n.d, dz = (n.pz - g.position.z) / n.d;
+        const from = [g.position.x, g.position.z];
+        let moved = 0;
+        while (moved < 30 && _hbdGroundAt(g.position.x + dx * (r - PLOT_JOIN), g.position.z + dz * (r - PLOT_JOIN)) === null) {
+            g.position.x += dx * 0.5; g.position.z += dz * 0.5; moved += 0.5;
+        }
+        if (moved) {
             g.updateMatrixWorld(true);
             _trackClearLog.push({ model, from, to: [g.position.x, g.position.z], why: 'island' });
         }
