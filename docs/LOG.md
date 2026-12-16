@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-16 · City Circuit: buildings no longer stand in each other, neon signs on posts
+
+- **Did:** After the clearance pass, `_placeItems` now runs a separation pass (`_separateScenery` in `src/engine/Renderer.js`): it takes each solid item's true footprint (an oriented box from its meshes, ignoring steam and glow), finds pairs that overlap, and moves the lesser item out (a prop before a building, a building before an HQ; landmarks never move), then checks the moved item is still clear of the road. Lamps, trees, benches, signs, cars, spans and other things meant to stand close are left alone. The two Back Alley neon signs were hanging 2.1 units above the pavement with nothing holding them; each now stands on a post (`src/engine/CityKit.js`). `qa/cityaudit.js` now reports true-footprint overlaps and fails on any (the old world-aligned box count stays as a hint).
+- **Verified:** `cityaudit` in CI: 0 true-footprint overlaps, 2 buildings moved apart (both in the Financial District), 0 floating or sunken items, no page errors. The 6 box overlaps it used to report are rotated boxes that don't actually touch. cityview 9/9, charshots 8/8, z-fighting 3 pass. `qa/districts.js` still shows its two old failures (see 2026-12-15).
+- **Left:** One steam puff drifts 2.3 units from the road line (not solid). Phone check: the Financial District and Back Alley from the play camera.
+
 ## 2026-12-16 · City Circuit: scenery cleared off the road, map audit probe
 
 - **Did:** Added `qa/cityaudit.js`, a probe that walks City Circuit and reports scenery standing in the track, buildings overlapping each other, signs floating off the ground and surfaces fighting for the same depth, then takes an upright-phone picture tour of every district. The first run found 14 props in or over the road (hedges, parked cars, a bench and bin, bollards, crates, steam vents, a kiosk, cones, containers), 6 building overlaps and 2 floating neon signs. Scenery placement (`_placeItems` in `src/engine/Renderer.js`) now checks every prop against the road; one that reaches into it slides sideways until it is clear, and is dropped only if it can't be moved clear (none were). Bridges and other road-spanning models are left alone. The same check runs on the Hundred Block Dash board along its path. The `Screenshots` workflow can now run a chosen set of probes.
