@@ -10,7 +10,8 @@ on:
     branches: ['claude/net-*']
 
 jobs:
-  online:
+  # Its own job, so its log can be read as soon as it finishes.
+  match:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -31,8 +32,27 @@ jobs:
           nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
           npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
       - name: Whole match on two phones (netmatch)
-        if: always()
-        run: '[ ! -f qa/netmatch.js ] || node qa/netmatch.js'
+        run: node qa/netmatch.js
+  probes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+          sudo mkdir -p /opt/node22/lib/node_modules
+          sudo ln -s "$PWD/node_modules/playwright" /opt/node22/lib/node_modules/playwright
+          sudo ln -s "$HOME/.cache/ms-playwright" /opt/pw-browsers
+      - name: Serve the game
+        run: |
+          nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
       - name: Lobby (lobby)
         if: always()
         run: node qa/lobby.js
