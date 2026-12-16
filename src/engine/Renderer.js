@@ -3090,77 +3090,78 @@ function _cityBlockTexture() {
     // spread of tones rather than two, and the occasional park and reservoir
     // so the eye has something to land on. Still one 256px canvas, still
     // multiplied by nothing, still costs one texture.
-    const S = 256;
+    // Drawn again (2026-12-16) because from the map view it still read as
+    // tiles: thirty-six equal squares per texture, the texture repeated four
+    // times, a regular lattice right across the disc. A city has streets at
+    // uneven spacing, a few wide avenues, blocks split into lots of different
+    // sizes, and rooftops that catch the light differently. So: one bigger
+    // texture repeated twice, street lines at uneven gaps (the one at 0 doubles
+    // as the one at the edge, so the texture still wraps), every block cut
+    // into two to four lots, each lot a roof with a lit edge and a shadow
+    // edge, and the odd roof unit. Still background: dark, low contrast.
+    const S = 512;
     const c = document.createElement('canvas');
     c.width = c.height = S;
     const g = c.getContext('2d');
+    g.fillStyle = '#262b38'; g.fillRect(0, 0, S, S);           // the streets
 
-    // Asphalt underneath — everything else is a block sitting on it.
-    g.fillStyle = '#2a2f3d'; g.fillRect(0, 0, S, S);
-
-    // Six blocks per tile rather than four, and the texture repeated four
-    // times rather than six: the same block size on the ground, but the
-    // REPEAT is much less frequent, which is what stops a lattice appearing.
-    const N = 6, CELL = S / N;
-    for (let bx = 0; bx < N; bx++) {
-        for (let by = 0; by < N; by++) {
-            const n = _sr(bx * 31 + by * 17);
-            const pad = 5 + n * 4;
-            const x = bx * CELL + pad, y = by * CELL + pad;
-            const w = CELL - pad * 2, h = CELL - pad * 2;
-            // The first draft of this made one block in six a park and one in
-            // eight a reservoir, at full saturation. Tiled six times across the
-            // disc that is thirty-six bright green squares in a regular lattice
-            // — the ground stopped reading as a city and started reading as a
-            // quilt, and at street level the parks sat in the roadway like
-            // pasted-on lawn. They are BACKGROUND. One of each per texture at
-            // most, and close enough in tone to the blocks that they read as
-            // variation rather than as decoration.
-            if (n > 0.955) {
-                // A reservoir — the only cool note down there.
-                g.fillStyle = '#2c3a4a'; g.fillRect(x, y, w, h);
-                g.fillStyle = 'rgba(150,190,225,.10)';
-                for (let k = 0; k < 3; k++) g.fillRect(x + 3, y + 5 + k * 7, w - 6, 1.5);
-            } else if (n > 0.90) {
-                // A park.
-                g.fillStyle = '#36423a'; g.fillRect(x, y, w, h);
-                g.fillStyle = 'rgba(120,160,110,.16)';
-                for (let k = 0; k < 4; k++) {
-                    const tx = x + 4 + _sr(bx * 7 + by * 13 + k) * (w - 8);
-                    const ty = y + 4 + _sr(bx * 11 + by * 5 + k) * (h - 8);
-                    g.beginPath(); g.arc(tx, ty, 2.2, 0, Math.PI * 2); g.fill();
-                }
-            } else {
-                // An ordinary block. Four tones rather than two, and a couple
-                // of rooftop marks so it is not a plain rectangle from above.
-                const tone = ['#333a4d', '#2f3646', '#39415670', '#353d51'][Math.floor(n * 4) % 4];
-                g.fillStyle = tone; g.fillRect(x, y, w, h);
-                g.fillStyle = 'rgba(255,255,255,.045)';
-                g.fillRect(x + 2, y + 2, w - 4, 3);
-                if (n > 0.45) g.fillRect(x + w * 0.55, y + 6, w * 0.3, h * 0.35);
+    // Street lines at uneven gaps; every third one an avenue.
+    const lines = []; let at = 0, k = 0;
+    while (at < S - 40) { lines.push({ at, w: k % 3 === 0 ? 14 : 8 }); at += 58 + Math.floor(_sr(k * 41 + 7) * 54); k++; }
+    const xs = lines, ys = lines.map((l, i) => ({ at: (l.at + (i ? Math.floor(_sr(i * 19) * 20) - 10 : 0)), w: l.w }));
+    const ROOF = ['#323949', '#2e3544', '#363d4f', '#2b3140', '#3a4153', '#30374a'];
+    for (let i = 0; i < xs.length; i++) {
+        for (let j = 0; j < ys.length; j++) {
+            const x0 = xs[i].at + xs[i].w / 2, x1 = (i + 1 < xs.length ? xs[i + 1].at : S) - (i + 1 < xs.length ? xs[i + 1].w : xs[0].w) / 2;
+            const y0 = ys[j].at + ys[j].w / 2, y1 = (j + 1 < ys.length ? ys[j + 1].at : S) - (j + 1 < ys.length ? ys[j + 1].w : ys[0].w) / 2;
+            const seed = i * 97 + j * 31;
+            // Pavement round the block.
+            g.fillStyle = '#3b4150'; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+            const bx0 = x0 + 3, by0 = y0 + 3, bx1 = x1 - 3, by1 = y1 - 3;
+            if (_sr(seed) > 0.93) {
+                // A small park: grass, paths, trees.
+                g.fillStyle = '#34463a'; g.fillRect(bx0, by0, bx1 - bx0, by1 - by0);
+                g.strokeStyle = 'rgba(200,190,160,.18)'; g.lineWidth = 2;
+                g.beginPath(); g.moveTo(bx0, by0); g.lineTo(bx1, by1); g.moveTo(bx1, by0); g.lineTo(bx0, by1); g.stroke();
+                g.fillStyle = 'rgba(90,140,90,.45)';
+                for (let t = 0; t < 7; t++) { g.beginPath(); g.arc(bx0 + _sr(seed + t) * (bx1 - bx0), by0 + _sr(seed + t * 3 + 1) * (by1 - by0), 3 + _sr(seed + t * 5) * 2, 0, Math.PI * 2); g.fill(); }
+                continue;
             }
+            // Cut the block into lots: split the long side once or twice.
+            const lots = [[bx0, by0, bx1, by1]];
+            const cuts = 1 + Math.floor(_sr(seed + 3) * 3);
+            for (let q = 0; q < cuts; q++) {
+                const [lx0, ly0, lx1, ly1] = lots.shift();
+                const f = 0.35 + _sr(seed + q * 7) * 0.3;
+                if (lx1 - lx0 > ly1 - ly0) { const m = lx0 + (lx1 - lx0) * f; lots.push([lx0, ly0, m - 1, ly1], [m + 1, ly0, lx1, ly1]); }
+                else { const m = ly0 + (ly1 - ly0) * f; lots.push([lx0, ly0, lx1, m - 1], [lx0, m + 1, lx1, ly1]); }
+            }
+            lots.forEach(([lx0, ly0, lx1, ly1], n) => {
+                const w = lx1 - lx0, h = ly1 - ly0;
+                g.fillStyle = ROOF[Math.floor(_sr(seed + n * 13) * ROOF.length)];
+                g.fillRect(lx0, ly0, w, h);
+                // Lit edge (top, left) and shadow edge (bottom, right).
+                g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(lx0, ly0, w, 2); g.fillRect(lx0, ly0, 2, h);
+                g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(lx0, ly1 - 3, w, 3); g.fillRect(lx1 - 3, ly0, 3, h);
+                // A roof unit or a skylight now and then.
+                if (_sr(seed + n * 29) > 0.45 && w > 14 && h > 14) {
+                    g.fillStyle = 'rgba(200,210,225,.10)';
+                    g.fillRect(lx0 + w * (0.2 + _sr(seed + n) * 0.4), ly0 + h * (0.2 + _sr(seed + n * 2) * 0.4), 6, 5);
+                }
+            });
         }
     }
-
-    // Street centre lines, down the middle of every road the blocks left. This
-    // is the detail that makes it read as STREETS rather than as gaps.
-    g.strokeStyle = 'rgba(214,224,240,.20)';
-    g.lineWidth = 1;
-    g.setLineDash([6, 7]);
-    for (let i = 0; i < N; i++) {
-        const at = i * CELL;
-        g.beginPath(); g.moveTo(at, 0); g.lineTo(at, S); g.stroke();
-        g.beginPath(); g.moveTo(0, at); g.lineTo(S, at); g.stroke();
-    }
+    // Centre dashes down the avenues only; side streets are plain.
+    g.strokeStyle = 'rgba(214,224,240,.18)'; g.lineWidth = 1; g.setLineDash([7, 8]);
+    xs.forEach(l => { if (l.w > 10) { g.beginPath(); g.moveTo(l.at, 0); g.lineTo(l.at, S); g.stroke(); } });
+    ys.forEach(l => { if (l.w > 10) { g.beginPath(); g.moveTo(0, l.at); g.lineTo(S, l.at); g.stroke(); } });
     g.setLineDash([]);
 
     _blockTex = new THREE.CanvasTexture(c);
     _blockTex.wrapS = _blockTex.wrapT = THREE.RepeatWrapping;
-    // Fewer repeats than the old 9×: at 9 the grid was finer than the roads
-    // the board itself is made of, which made it read as wallpaper; at 6 the
-    // tile itself became legible and read as a quilt. Four, with more blocks
-    // inside each tile, is the size where it is a city.
-    _blockTex.repeat.set(4, 4);
+    // Twice across the disc: each copy is 130 units, wider than a district,
+    // so no repeat lines up with anything the eye follows.
+    _blockTex.repeat.set(2, 2);
     _blockTex.anisotropy = 4;
     return _blockTex;
 }
