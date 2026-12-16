@@ -130,7 +130,11 @@ async function boot(page) {
         const hits = new Map();        // label@x,z -> info
         const boxes = [];
         const vert = [];
+        // Drifting motes (dust, sparks, leaves) are air, not scenery: they move
+        // through everything by design.
+        const isMote = it => !it.userData?.kit && it.isMesh && it.material && it.material.transparent && it.material.depthWrite === false;
         env.children.forEach((item, idx) => {
+            if (isMote(item)) return;
             item.updateMatrixWorld(true);
             const label = labelOf(item);
             const key = `${label}@${item.position.x.toFixed(1)},${item.position.z.toFixed(1)}`;
@@ -179,6 +183,7 @@ async function boot(page) {
             hits: [...hits.values()].sort((a, b) => b.verts - a.verts),
             overlaps: overlaps.sort((a, b) => b.area - a.area), off, routes, nodes,
             labels: [...new Set(boxes.map(b => b.label.replace(/#.*/, '')))],
+            cleared: R.trackClearReport ? R.trackClearReport() : [],
         };
     });
 
@@ -190,6 +195,13 @@ async function boot(page) {
     console.log(`FLOATING/SUNKEN: ${result.off.length}`);
     result.off.forEach(o => console.log(`  ${o.item} bottom ${o.bottom} top ${o.top}`));
     console.log('labels:', result.labels.join(', '));
+    console.log(`CLEARANCE PASS: ${result.cleared.length} items slid off the road`);
+    result.cleared.forEach(c => console.log(`  ${c.model.padEnd(26)} from ${JSON.stringify(c.from.map(n => +n.toFixed(1)))} ${c.removed ? 'REMOVED' : 'to ' + JSON.stringify(c.to.map(n => +n.toFixed(1)))}`));
+    if (process.env.AUDIT_TOUR === '0') {
+        fs.writeFileSync(path.join(__dirname, 'result-cityaudit.json'), JSON.stringify({ ...result, errors }, null, 1));
+        await browser.close();
+        process.exit(result.hits.length ? 1 : 0);
+    }
 
     // ---- The picture tour --------------------------------------------------
     const shots = [];

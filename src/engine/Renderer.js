@@ -384,6 +384,7 @@ function _hbdLaid(cfg) {
 }
 
 function _buildHBDScene() {
+    _trackClearLog.length = 0;
     const cfg     = state.hbd || HBD_DEFAULT_CONFIG;
     const laid    = _hbdLaid(cfg);
     const realmGroups = {};   // key → list of block indices
@@ -413,7 +414,7 @@ function _buildHBDScene() {
     _buildHBDPath();
 
     // 4) Scenery lining both sides of every block: the layout's, or automatic.
-    if (laid) _placeItems(laid, boardGrp, GROUND_Y, { float: _float });
+    if (laid) _placeItems(laid, boardGrp, GROUND_Y, { float: _float, clear: 'path' });
     else for (let i = 1; i < cfg.finish; i++) {
         const key = getBiomeForSpace(i).key;
         const t   = i / _hbdMax;
@@ -3606,9 +3607,10 @@ const _PLOT_BUILDER = {
 
 // A hand-made layout (the map editor's) places every building and landmark
 // itself; see src/config/layouts.
-function _placeLayout(layout) { _placeItems(layout.items, _cityEnvGroup, 0, { live: _kitLive }); }
+function _placeLayout(layout) { _placeItems(layout.items, _cityEnvGroup, 0, { live: _kitLive, clear: 'graph' }); }
 
 function _placeItems(items, parent, y, opts) {
+    const segs = opts.clear ? _trackSegments(opts.clear === 'path' ? hbdPositions : null) : null;
     items.forEach(it => {
         const M = CityKit.MODELS[it.model];
         const g = CityKit.buildModel(it, opts);
@@ -3621,7 +3623,133 @@ function _placeItems(items, parent, y, opts) {
         // landmarks stand far enough back that they never did.
         if (M.occlude) _canOcclude(g, M.half * (it.hq ? 1.35 : 1) * scale);
         parent.add(g);
+        if (segs) _clearOfTrack(g, parent, segs);
     });
+}
+
+// ---- Track clearance ----
+//
+// The layouts come out of the map editor, and the editor lets a prop sit
+// wherever it was dropped. Seventeen of them ended up on the road itself: a
+// kiosk, a stack of crates, cones and bollards standing where a token walks, a
+// market table a token stood inside. The audit (qa/cityaudit.js) found them;
+// this keeps them out for every layout, including the next one somebody draws.
+//
+// The road is a corridor: CLEAR_RAD either side of every edge of the board
+// graph (a tile is 1.6 across, plus the room the seats spread into), from just
+// above the tile to CLEAR_HEAD (the tallest token). A piece of scenery with any
+// part inside it is slid straight out, away from the nearest edge, until it is
+// clear. One that cannot be cleared in a few slides (caught between two roads)
+// is taken out rather than left in somebody's way. Spans are left alone: they
+// cross the road by design, legs either side and the deck overhead.
+const CLEAR_RAD = 2.3, CLEAR_HEAD = 3.2, CLEAR_FOOT = 0.35;
+const _trackClearLog = [];
+/** What the clearance pass moved or removed on the board now standing (QA). */
+export function trackClearReport() { return _trackClearLog.slice(); }
+
+function _trackSegments(points) {
+    const segs = [];
+    if (points) {
+        for (let i = 1; i < points.length; i++) {
+            const a = points[i - 1], b = points[i];
+            segs.push([a.x, a.y, a.z, b.x, b.y, b.z]);
+        }
+        return segs;
+    }
+    const g = ActiveMap.graph() || {};
+    Object.values(g).forEach(n => (n.next || []).forEach(m => {
+        if (!nodePositions.has(n.id) || !nodePositions.has(m)) return;
+        const a = getPos(n.id), b = getPos(m);
+        segs.push([a.x, a.y, a.z, b.x, b.y, b.z]);
+    }));
+    return segs;
+}
+
+// Nearest point of the road to (x, z), and the road's height there.
+function _nearTrack(x, z, segs) {
+    let best = null;
+    for (const s of segs) {
+        const dx = s[3] - s[0], dz = s[5] - s[2];
+        const L2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[2]) * dz) / L2));
+        const px = s[0] + dx * t, pz = s[2] + dz * t;
+        const d = Math.hypot(x - px, z - pz);
+        if (!best || d < best.d) best = { d, px, pz, py: s[1] + (s[4] - s[1]) * t };
+    }
+    return best;
+}
+
+const _ctV = new THREE.Vector3(), _ctInv = new THREE.Matrix4(), _ctM = new THREE.Matrix4(),
+      _ctI = new THREE.Matrix4(), _ctBox = new THREE.Box3(), _ctC = new THREE.Vector3();
+
+// How far the item reaches into the corridor, and which way is out.
+function _trackIntrusion(g, parent, segs) {
+    parent.updateMatrixWorld(true);
+    _ctInv.copy(parent.matrixWorld).invert();
+    let worst = 0, ox = 0, oz = 0;
+    const test = () => {
+        _ctV.applyMatrix4(_ctInv);
+        const n = _nearTrack(_ctV.x, _ctV.z, segs);
+        if (!n || n.d >= CLEAR_RAD) return;
+        if (_ctV.y < n.py + CLEAR_FOOT || _ctV.y > n.py + CLEAR_HEAD) return;
+        const depth = CLEAR_RAD - n.d;
+        if (depth <= worst) return;
+        worst = depth;
+        // Straight away from the road. A point right on the centre line has
+        // no "away": use the side the item's own origin is on.
+        let ax = _ctV.x - n.px, az = _ctV.z - n.pz;
+        if (Math.hypot(ax, az) < 1e-3) { ax = g.position.x - n.px; az = g.position.z - n.pz; }
+        if (Math.hypot(ax, az) < 1e-3) { ax = g.position.x; az = g.position.z; }
+        const L = Math.hypot(ax, az) || 1;
+        ox = ax / L; oz = az / L;
+    };
+    g.traverse(o => {
+        if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+        const pos = o.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(pos.count / 240));
+        const count = o.isInstancedMesh ? Math.min(o.count, 64) : 1;
+        for (let k = 0; k < count; k++) {
+            if (o.isInstancedMesh) { o.getMatrixAt(k, _ctI); _ctM.multiplyMatrices(o.matrixWorld, _ctI); }
+            else _ctM.copy(o.matrixWorld);
+            for (let i = 0; i < pos.count; i += step) {
+                _ctV.fromBufferAttribute(pos, i).applyMatrix4(_ctM);
+                test();
+            }
+        }
+    });
+    return worst > 0 ? { depth: worst, ox, oz } : null;
+}
+
+function _clearOfTrack(g, parent, segs) {
+    const model = g.userData.kit?.model || '';
+    if (model.startsWith('span-')) return;
+    g.updateMatrixWorld(true);
+    // Cheap first: an item whose whole box is well off the road needs nothing.
+    _ctBox.setFromObject(g);
+    if (_ctBox.isEmpty()) return;
+    _ctBox.getCenter(_ctC);
+    const reach = Math.hypot(_ctBox.max.x - _ctBox.min.x, _ctBox.max.z - _ctBox.min.z) / 2;
+    _ctC.applyMatrix4(_ctInv.copy(parent.matrixWorld).invert());
+    const n0 = _nearTrack(_ctC.x, _ctC.z, segs);
+    if (!n0 || n0.d > CLEAR_RAD + reach) return;
+
+    const from = [g.position.x, g.position.z];
+    for (let pass = 0; pass < 5; pass++) {
+        const hit = _trackIntrusion(g, parent, segs);
+        if (!hit) {
+            if (pass) _trackClearLog.push({ model, from, to: [g.position.x, g.position.z] });
+            return;
+        }
+        g.position.x += hit.ox * (hit.depth + 0.15);
+        g.position.z += hit.oz * (hit.depth + 0.15);
+        g.updateMatrixWorld(true);
+    }
+    if (!_trackIntrusion(g, parent, segs)) {
+        _trackClearLog.push({ model, from, to: [g.position.x, g.position.z] });
+        return;
+    }
+    _trackClearLog.push({ model, from, removed: true });
+    parent.remove(g);
 }
 
 function _buildAllDistrictBuildings() {
@@ -3679,6 +3807,7 @@ function _buildAllDistrictBuildings() {
 // ---- Main entry ----
 
 function _buildCityScene() {
+    _trackClearLog.length = 0;
     if (_cityEnvGroup) { scene.remove(_cityEnvGroup); _cityEnvGroup = null; }
     // The per-building material clones belong to the city that is going away.
     _disposeOccluderMaterials();
