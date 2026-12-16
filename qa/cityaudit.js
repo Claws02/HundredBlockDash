@@ -184,6 +184,7 @@ async function boot(page) {
             overlaps: overlaps.sort((a, b) => b.area - a.area), off, routes, nodes,
             labels: [...new Set(boxes.map(b => b.label.replace(/#.*/, '')))],
             cleared: R.trackClearReport ? R.trackClearReport() : [],
+            kerb: R.kerbReport ? R.kerbReport() : [],
             // The true (rotated) footprints, as the separation pass sees them.
             // The boxes above are world-aligned, so a rotated building throws a
             // bigger box than it stands in: those are kept only as a hint.
@@ -206,6 +207,8 @@ async function boot(page) {
     console.log(`FLOATING/SUNKEN: ${result.off.length}`);
     result.off.forEach(o => console.log(`  ${o.item} bottom ${o.bottom} top ${o.top}`));
     console.log('labels:', result.labels.join(', '));
+    console.log(`KERBSIDE TIDY: ${result.kerb.length} street props turned square to the road and set on the kerb line`);
+    result.kerb.forEach(c => console.log(`  ${c.model.padEnd(26)} ${JSON.stringify(c.from)} -> ${JSON.stringify(c.to)}`));
     console.log(`CLEARANCE PASS: ${result.cleared.length} items slid off the road`);
     result.cleared.forEach(c => console.log(`  ${c.model.padEnd(26)} from ${JSON.stringify(c.from.map(n => +n.toFixed(1)))} ${c.removed ? 'REMOVED' : 'to ' + JSON.stringify(c.to.map(n => +n.toFixed(1)))}`));
     if (process.env.AUDIT_TOUR === '0') {
@@ -216,14 +219,21 @@ async function boot(page) {
 
     // ---- The picture tour --------------------------------------------------
     const shots = [];
-    async function shoot(name, pos, look) {
-        await page.evaluate(async ({ pos, look }) => {
+    // The active token stands on the space being looked at, as it would in
+    // play, so the occluder fade (anything between the lens and the token goes
+    // see-through) runs for the picture. Without it, every wall between the
+    // camera and an empty space looked like a blocked shot that play never shows.
+    async function shoot(name, pos, look, token) {
+        await page.evaluate(async ({ pos, look, token }) => {
             const R = await import('/src/engine/Renderer.js');
+            const S = (await import('/src/core/GameState.js')).state;
+            const p = S.players[S.activePlayer];
+            if (token && p && p.mesh) p.mesh.position.set(token[0], p.mesh.position.y, token[2]);
             const cam = R.getCamera();
             cam.position.set(pos[0], pos[1], pos[2]);
             cam.lookAt(look[0], look[1], look[2]);
-        }, { pos, look });
-        await page.waitForTimeout(450);
+        }, { pos, look, token: token || null });
+        await page.waitForTimeout(token ? 900 : 450);
         const out = path.join(__dirname, `tour-${name}.png`);
         await page.screenshot({ path: out });
         shots.push({ name, file: out });
@@ -235,7 +245,7 @@ async function boot(page) {
             let dx = b[0] - a[0], dz = b[2] - a[2]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
             if (L < 0.01) { dx = -a[0]; dz = -a[2]; const l2 = Math.hypot(dx, dz) || 1; dx /= l2; dz /= l2; }
             // The play camera: 19 back, 26 up, looking 7 ahead.
-            await shoot(`${district}-${ids[i]}`, [a[0] - dx * 19, 26, a[2] - dz * 19], [a[0] + dx * 7, 1.2, a[2] + dz * 7]);
+            await shoot(`${district}-${ids[i]}`, [a[0] - dx * 19, 26, a[2] - dz * 19], [a[0] + dx * 7, 1.2, a[2] + dz * 7], a);
             // Street level, beside the track, looking along it.
             if (i % 4 === 0) await shoot(`${district}-${ids[i]}-street`, [a[0] - dx * 6 - dz * 4, 3.5, a[2] - dz * 6 + dx * 4], [a[0] + dx * 10, 1.5, a[2] + dz * 10]);
         }
