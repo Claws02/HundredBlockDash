@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-16 · Tokens queue at a closed gate instead of standing in each other
+
+- **Did:** Three or four players waiting at a closed gate stood in one straight row 0.95 apart, but the figures are 1.2 to 1.7 wide, so they stood inside each other. They now wait in two staggered rows in front of the bars (`restPoint` in `src/engine/TokenRest.js`): with three, two at the bars and one behind between them; with four, the outside two at the bars and the inside two behind. One or two players are unchanged.
+- **Verified:** `qa/tokens.mjs` (17 figures, every seat count) passes, with the gate's minimum gap between seats raised from 0.9 to 1.1; `qa/parsecheck.sh src` and `qa/turnsim.mjs 8` pass.
+- **Left:** Phone check with four players at the City gate.
+
 ## 2026-12-15 · Hundred Block Dash ground, space icons, board pictures from CI
 
 - **Did:** Got pictures of the board without a local browser: a new `Screenshots` workflow (`.github/workflows/shots.yml`, on demand or on a push to a `claude/visual-*` branch) runs the map, cast, city-view and district probes and prints small copies of every shot into the job log. Fixed `qa/mapshot.js` for Hundred Block Dash (it never got past the story card, so it photographed the menu) and gave it framing for the smaller board, a live play-camera shot and an upright-phone shot. The pictures showed the Hundred Block Dash realm ground was one flat colour, ending in a straight cut right at the start tile, with a dark plane just under it catching stray shadows: from the play camera, a sheet of green paper with the first space on its edge. Now the ground runs on past the start and the Crown and rounds off, its edges wander a little, its colour drifts gently (same average tint per realm), one rock wall runs round it, dark at the top and fading below, and the dark plane sits well under it, so the realm reads as land floating in the sky. Space icons floated at a fixed 2 units, straight through the head of anyone standing on the space (the active player's own space, every turn); they now rise clear of the tallest token on their space and settle back after (`src/engine/IconClear.js`). Added `qa/iconclear.mjs` and `npm run iconclear`. Tried aiming the City sun's shadow map at what the camera sees, with a softer filter: before and after pictures looked the same, so it was taken back.
