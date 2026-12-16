@@ -55,6 +55,7 @@ import * as Commands from '../core/Commands.js';
 import * as SoloArena from '../claw-core/minigames/SoloArena.js';
 import * as SoloRound from '../ui/SoloRound.js';
 import * as RoundBoard from '../ui/RoundBoard.js';
+import { placeCoins } from '../claw-core/minigames/MinigameManager.js';
 import { MG_INFO, MG_NET, MG_PARALLEL, MG_PAYOUT, soloRoundMs, soloGraceMs } from '../claw-core/config/MinigameRegistry.js';
 
 // How long the host will keep waiting after the last expected score fails to
@@ -67,7 +68,9 @@ const ROUND_CAP_MS = 90000;
 // How long the scoreboard holds before the board carries on. It is the first
 // time anybody sees how they did against the rest, which is the thing that
 // makes four solitaires into a round — pulling it away immediately wastes it.
-const BOARD_HOLD_MS = 3800;
+// The scores come first, then the coins they earned, each on its own screen
+// (SoloRound flips from one to the other on SCORE_MS), so the hold covers both.
+const BOARD_HOLD_MS = SoloRound.SCORE_MS + SoloRound.COINS_MS;
 
 let _round = null;     // host: the round in progress
 let _localSeats = [];  // every device: the seats this beat is being played by
@@ -90,10 +93,10 @@ export function pickGame(seedish) {
  * Host only. Every other device reaches the same game through the announced
  * scene below.
  */
-export function hostRun(type, seats, done) {
+export function hostRun(type, seats, done, award = true) {
     const seed = (Math.random() * 0x7fffffff) | 0;
     _round = {
-        type, seats: seats.slice(), seed, done,
+        type, seats: seats.slice(), seed, done, award,
         scores: {}, timer: null, settled: false,
     };
     // Everybody hears about it, including the phones not playing: a spectator
@@ -238,9 +241,19 @@ function _settle() {
         });
     }
 
+    // The coins each seat takes away, shown on the screen after the scores. The
+    // place ladder is the one GameController pays from the same table once the
+    // board closes, so the screen and the purse always agree.
+    const place = r.award ? placeCoins(table.map(t => t.score)) : table.map(() => 0);
+    const coins = table.map((t, i) => ({
+        seat: t.seat,
+        coins: (place[i] || 0) + ((paid.find(p => p.seat === t.seat) || {}).coins || 0),
+    }));
+
     const payload = {
         game: r.type,
         paid,
+        coins,
         table: table.map(t => ({ seat: t.seat, score: t.score, name: state.players[t.seat]?.name || `Player ${t.seat + 1}` })),
         winner,
         tied: tied.length > 1,
@@ -343,7 +356,7 @@ export function showResults(payload) {
     // a good run, cut off because the round was decided elsewhere, did not
     // score nothing.
     SoloArena.forceEnd();
-    SoloRound.showResults(payload.game, payload.table, payload.winner, payload.tied, payload.paid);
+    SoloRound.showResults(payload.game, payload.table, payload.winner, payload.tied, payload.paid, payload.coins);
 }
 
 function _startTicking(seat) {

@@ -38,18 +38,23 @@ jobs:
           python3 -m pip install --quiet pillow
       - name: Final score is reported by every game
         run: node src/claw-core/minigames/tools/finalscore.test.mjs
+      - name: Serve the game
+        run: |
+          rm -f qa/shot-*.png
+          nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
+      - name: Online round on two phones (final score, then coins)
+        run: node qa/netmg.js
       - name: Play every game from the arcade
+        if: always()
         env:
           QA_ONLY: ${{ github.event.inputs.only }}
         run: |
-          npx --yes http-server -p 8129 -s -c-1 . &
-          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
-          rm -f qa/shot-*.png
           node qa/arcade.js "${{ github.event.inputs.seconds || '75' }}"
       - name: Print small copies into the log
         if: always()
         run: |
-          for f in qa/shot-final-*.png; do
+          for f in qa/shot-netmg-*.png qa/shot-final-*.png; do
             [ -f "$f" ] || continue
             python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((900,900)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-BEGIN $(basename "$f" .png)"

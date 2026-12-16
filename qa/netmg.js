@@ -60,6 +60,8 @@ const look = page => page.evaluate(() => {
         card:  layer && vis('solo-card'),
         board: layer && vis('solo-board'),
         title: (document.getElementById('solo-title') || {}).textContent || '',
+        kicker: (document.getElementById('solo-board-kicker') || {}).textContent || '',
+        margin: (document.getElementById('solo-board-margin') || {}).textContent || '',
         rows:  [...document.querySelectorAll('#solo-rows .solo-row')].map(r => ({
             name: (r.querySelector('.sr-name') || {}).textContent || '',
             score: (r.querySelector('.sr-score') || {}).textContent || '',
@@ -231,8 +233,23 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
 
         await host.screenshot({ path: path.join(__dirname, 'shot-netmg-board.png') });
 
+        // ---- the final score says by how much, then the coins follow ------------
+        notes.push(`margin: ${JSON.stringify(boards.map(b => b.margin))}`);
+        ok('the final score screen comes first, with the winning margin',
+            boards.every(b => b.kicker === 'FINAL SCORE' && b.margin.length > 0),
+            JSON.stringify(boards.map(b => [b.kicker, b.margin])));
+        await Promise.all(pages.map(p => p.waitForFunction(
+            () => (document.getElementById('solo-board-kicker') || {}).textContent === 'COINS', null, { timeout: 8000 })
+            .catch(() => {})));
+        const coinBoards = await Promise.all(pages.map(look));
+        notes.push(`coins: ${JSON.stringify(coinBoards.map(b => b.rows.map(r => r.score)))}`);
+        ok('a coins screen follows on both devices',
+            coinBoards.every(b => b.layer && b.kicker === 'COINS' && b.rows.length === 2 && b.rows.some(r => /🪙/.test(r.score))),
+            JSON.stringify(coinBoards.map(b => [b.kicker, b.rows.map(r => r.score)])));
+        await host.screenshot({ path: path.join(__dirname, 'shot-netmg-coins.png') });
+
         // ---- and the round LETS GO ------------------------------------------
-        await host.waitForTimeout(6000);
+        await host.waitForTimeout(5000);
         const after = await Promise.all(pages.map(look));
         ok('the scoreboard comes down on both devices', after.every(a => !a.layer),
             `host ${after[0].layer}, client ${after[1].layer}`);
