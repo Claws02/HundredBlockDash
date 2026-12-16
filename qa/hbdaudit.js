@@ -255,6 +255,7 @@ async function boot(page) {
         solid.forEach(p => { const d = p.dist; bands[d < 4 ? '<4' : d < 7 ? '4-7' : d < 10 ? '7-10' : '10+']++; });
         const ribbonY = ribbons.map(r => +r.geometry.attributes.position.getY(0).toFixed(3));
         return {
+            landmarks: pieces.filter(p => p.model.startsWith('lm-')).map(p => ({ model: p.model, c: p.c })),
             length: cfg.length, items: items.length, solid: solid.length, scatter: scat.length, ribbons: ribbonY,
             hits, overlaps: overlaps.sort((a, b) => b.area - a.area), scatterInside, scatterInsideAt: scatterInsideAt.slice(0, 20),
             offIsland, floating, sunken, flatFight, hovering, folds, bands,
@@ -336,6 +337,22 @@ async function boot(page) {
         }, { pos: [a[0] - dx * 30 - dz * 30, 34, a[2] - dz * 30 + dx * 30], look: [a[0] + dx * 8, 0, a[2] + dz * 8] });
         await page.waitForTimeout(900);
         await snap(`realm-b${i}`);
+    }
+    // Straight down on each realm boundary and each landmark: the ground's
+    // seams and edges read best from above.
+    const tops = [];
+    for (let r = 25; r < result.length; r += 25) tops.push([`seam-b${r}`, N[r]]);
+    result.landmarks.forEach(l => tops.push([`top-${l.model}`, [l.c[0], 0, l.c[1]]]));
+    for (const [name, at] of tops) {
+        await page.evaluate(async at => {
+            const R = await import('/src/engine/Renderer.js');
+            const S = (await import('/src/core/GameState.js')).state;
+            S.cameraState = 'MINIGAME';
+            const cam = R.getCamera();
+            cam.position.set(at[0], 95, at[2] + 0.1); cam.lookAt(at[0], 0, at[2]);
+        }, at);
+        await page.waitForTimeout(700);
+        await snap(name);
     }
     fs.writeFileSync(out, JSON.stringify({ ...result, shots: shots.map(s => s.name), errors }, null, 1));
     L(`tour: ${shots.length} pictures`);
