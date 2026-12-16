@@ -5,13 +5,17 @@ name: Screenshots
 # browser of its own. Runs on visual-work branches and on demand.
 on:
   workflow_dispatch:
+    inputs:
+      probes:
+        description: 'Which picture probes to run (space separated), or all'
+        default: all
   push:
     branches: ['claude/visual-*']
 
 jobs:
   shots:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,11 +38,15 @@ jobs:
           npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
           # Old pictures are kept in the repo; clear them so the log only has this run's.
           rm -f qa/shot-*.png
-          node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
-          node qa/mapshot.js city_circuit       || echo "mapshot city failed"
-          node qa/charshots.js                  || echo "charshots failed"
-          node qa/cityview.js                   || echo "cityview failed"
-          node qa/districts.js                  || echo "districts failed"
+          P="${{ github.event.inputs.probes || 'all' }}"
+          want() { [ "$P" = all ] || [[ " $P " == *" $1 "* ]]; }
+          want cityaudit && { node qa/cityaudit.js          || echo "cityaudit failed"; }
+          want zfight    && { node qa/zfight.js city_circuit || echo "zfight failed"; }
+          want mapshot   && { node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
+                              node qa/mapshot.js city_circuit       || echo "mapshot city failed"; }
+          want charshots && { node qa/charshots.js           || echo "charshots failed"; }
+          want cityview  && { node qa/cityview.js            || echo "cityview failed"; }
+          want districts && { node qa/districts.js           || echo "districts failed"; }
       - name: Print small copies into the log
         # Artifact downloads come from a storage host some sessions can't
         # reach; the job log comes from GitHub's own API, so small JPEG copies
