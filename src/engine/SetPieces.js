@@ -762,6 +762,9 @@ function _takeCameraPath(a, b, dur) {
 // takes a half-played gag off the board like any other set piece.
 
 const _GAG_MS = 1.8;
+// The standing gags are drawn a third larger than life so they read from the
+// play camera, which sits a dozen units behind the fork.
+const GAG_SCALE = 1.3;
 
 function _gagFrame(junctionId, chosenId) {
     const J = getPos(junctionId), C = getPos(chosenId);
@@ -771,8 +774,11 @@ function _gagFrame(junctionId, chosenId) {
     const side = new THREE.Vector3(-dir.z, 0, dir.x);
     // The gag stands a little past the fork, where the camera is looking as the
     // token turns down the road and before the first space of the district.
-    const at = J.clone().lerp(C, 0.55);
-    at.y = J.y + (C.y - J.y) * 0.55;          // road level; tiles stand TILE_TOP above it
+    // Close to the fork rather than halfway down a long road: the play camera
+    // sits behind the fork, so a gag at the far end read as a speck.
+    const t = Math.min(0.55, 5 / len);
+    const at = J.clone().lerp(C, t);
+    at.y = J.y + (C.y - J.y) * t;             // road level; tiles stand TILE_TOP above it
     return { J, C, dir, side, len, at, yaw: Math.atan2(dir.x, dir.z) };
 }
 
@@ -828,9 +834,9 @@ function _gagCarpet(f) {
     const trimMat = _lit(0xf5c842, { metal: 0.6, rough: 0.35 });
     const trimL = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 1), trimMat);
     const trimR = trimL.clone();
-    [trimL, trimR].forEach((t, i) => { t.rotation.x = -Math.PI / 2; t.position.set(i ? 1.06 : -1.06, 0.005, 0); });
+    [trimL, trimR].forEach((t, i) => { t.rotation.x = -Math.PI / 2; t.position.set(i ? 1.36 : -1.36, 0.005, 0); });
     const body = new THREE.Group(); body.add(carpet, trimL, trimR); grp.add(body);
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.3, 14), _lit(0x8f0e24, { rough: 0.9 }));
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.9, 14), _lit(0x8f0e24, { rough: 0.9 }));
     roll.rotation.z = Math.PI / 2; roll.position.y = 0.22; grp.add(roll);
     let popped = false;
     _beat(_GAG_MS, pr => {
@@ -852,6 +858,7 @@ function _gagCarpet(f) {
 function _gagManhole(f) {
     const grp = _add(new THREE.Group());
     grp.position.copy(f.at).setY(f.at.y + 0.04);
+    grp.scale.setScalar(GAG_SCALE);
     const rim = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.98, 24), _basic(0x1c1f24));
     rim.rotation.x = -Math.PI / 2; grp.add(rim);
     const hole = new THREE.Mesh(new THREE.CircleGeometry(0.78, 24), _basic(0x050607));
@@ -889,6 +896,7 @@ function _gagManhole(f) {
 function _gagBalloons(f) {
     const grp = _add(new THREE.Group());
     grp.position.copy(f.at);
+    grp.scale.setScalar(GAG_SCALE);
     grp.rotation.y = f.yaw;
     const cols = [0xff6b9d, 0xffd45f, 0x6ba7ff, 0x5fd68a, 0xc084fc];
     const N = 15, span = 2.7, rise = 3.6;
@@ -923,6 +931,7 @@ function _gagBarrier(f, opts) {
     const grp = _add(new THREE.Group());
     // The post stands on the right of the road as you drive in.
     grp.position.copy(f.at).addScaledVector(f.side, 2.9);
+    grp.scale.setScalar(GAG_SCALE);
     grp.rotation.y = f.yaw;
     const postMat = _lit(0x3a3f47, { metal: 0.5 });
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 0.4), postMat);
@@ -932,7 +941,8 @@ function _gagBarrier(f, opts) {
     beacon.position.y = 1.55; grp.add(beacon);
     const pivot = new THREE.Group(); pivot.position.set(0, 1.15, 0); grp.add(pivot);
     // Striped arm across the road: alternating blocks, not a texture.
-    const L = 5.6, n = 8;
+    // Long enough, once scaled, to reach the far kerb (as far left as the post is right).
+    const L = 5.8 / GAG_SCALE, n = 8;
     for (let i = 0; i < n; i++) {
         const seg = new THREE.Mesh(new THREE.BoxGeometry(L / n, 0.16, 0.12),
             _lit(i % 2 ? 0xffffff : opts.stripe, { rough: 0.5 }));

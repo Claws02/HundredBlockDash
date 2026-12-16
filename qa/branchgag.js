@@ -69,6 +69,20 @@ async function boot(page) {
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'warning' && /\[gag\]/.test(m.text())) errors.push(m.text()); });
     try {
+        // A map shelved for this release has no card on the map screen, so a
+        // match can't be started on it: say so and stop, rather than failing.
+        await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+        const shelf = await page.evaluate(async m => {
+            const R = await import('/src/config/MapRegistry.js');
+            const list = Object.values(R).find(v => Array.isArray(v) && v.some(x => x && x.id)) || [];
+            const d = list.find(x => x.id === m);
+            return d ? !!d.archived : null;
+        }, MAP);
+        if (shelf) {
+            console.log(`=== BRANCH GAGS · ${MAP} ===\n  SKIP  ${MAP} is shelved for this release (no map card)`);
+            await browser.close();
+            process.exit(0);
+        }
         await boot(page);
         // Every road off the hub into a district, one per district.
         const roads = await page.evaluate(async () => {
