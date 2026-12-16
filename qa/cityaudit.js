@@ -69,7 +69,7 @@ async function boot(page) {
 (async () => {
     const browser = await chromium.launch({
         executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome', args: GL });
-    const ctx = await browser.newContext({ viewport: { width: 640, height: 480 } });
+    const ctx = await browser.newContext({ viewport: { width: 450, height: 800 } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -222,19 +222,19 @@ async function boot(page) {
     console.log('errors:', errors.length ? errors.slice(0, 3) : 'none');
     await browser.close();
 
-    // Contact sheets: 3 x 3 per sheet, labelled.
+    // Contact sheets: 4 x 2 per sheet, labelled.
     const { execFileSync } = require('child_process');
     const py = `
 import sys, json, os
 from PIL import Image, ImageDraw
 files = json.loads(sys.argv[1]); out = sys.argv[2]
-W, H = 640, 480; per = 9
+W, H = 450, 800; per = 8
 for s in range(0, len(files), per):
-    sheet = Image.new('RGB', (W * 3, H * 3), (0, 0, 0))
+    sheet = Image.new('RGB', (W * 4, H * 2), (0, 0, 0))
     d = ImageDraw.Draw(sheet)
     for k, (name, f) in enumerate(files[s:s + per]):
         im = Image.open(f).convert('RGB').resize((W, H))
-        x, y = (k % 3) * W, (k // 3) * H
+        x, y = (k % 4) * W, (k // 4) * H
         sheet.paste(im, (x, y))
         d.rectangle([x, y, x + 8 * len(name) + 10, y + 18], fill=(0, 0, 0))
         d.text((x + 5, y + 3), name, fill=(255, 255, 0))
