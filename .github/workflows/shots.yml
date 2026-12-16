@@ -40,20 +40,20 @@ jobs:
           rm -f qa/shot-*.png
           P="${{ github.event.inputs.probes || 'all' }}"
           want() { [ "$P" = all ] || [[ " $P " == *" $1 "* ]]; }
-          want cityaudit && { node qa/cityaudit.js          || echo "cityaudit failed"; }
-          want zfight    && { node qa/zfight.js city_circuit || echo "zfight failed"; }
-          want mapshot   && { node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
-                              node qa/mapshot.js city_circuit       || echo "mapshot city failed"; }
-          want charshots && { node qa/charshots.js           || echo "charshots failed"; }
-          want cityview  && { node qa/cityview.js            || echo "cityview failed"; }
-          want districts && { node qa/districts.js           || echo "districts failed"; }
+          if want cityaudit; then node qa/cityaudit.js          || echo "cityaudit failed"; fi
+          if want zfight;    then node qa/zfight.js city_circuit || echo "zfight failed"; fi
+          if want mapshot;   then node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
+                                  node qa/mapshot.js city_circuit       || echo "mapshot city failed"; fi
+          if want charshots; then node qa/charshots.js           || echo "charshots failed"; fi
+          if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
+          if want districts; then node qa/districts.js           || echo "districts failed"; fi
       - name: Print small copies into the log
         # Artifact downloads come from a storage host some sessions can't
         # reach; the job log comes from GitHub's own API, so small JPEG copies
         # are printed there too, between markers, as base64.
         run: |
           for f in qa/shot-*.png; do
-            python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((1100,1100)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
+            python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((1500,1500)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-BEGIN $(basename "$f" .png)"
             base64 -w 3000 "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-END"
