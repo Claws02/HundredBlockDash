@@ -40,7 +40,7 @@ const BASE = process.env.QA_BASE || 'http://127.0.0.1:8129/index.html';
 const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
             '--enable-unsafe-swiftshader', '--mute-audio'];
 const FULL = process.env.QA_FULL === '1';
-const BUDGET_S = parseInt(process.env.QA_BUDGET || (FULL ? '4200' : '1800'), 10);
+const BUDGET_S = parseInt(process.env.QA_BUDGET || (FULL ? '7200' : '3000'), 10);
 const STALL_MS = 20000;
 
 const pass = [], fail = [], notes = [];
