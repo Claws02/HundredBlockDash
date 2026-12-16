@@ -10,7 +10,8 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 Map polish push (Dec 16, 2026), one PR per fix, Caleb merges. Ranked from the City Circuit audit (`qa/cityaudit.js`):
 1. Props in the road: cleared in `claude/visual-track-clear`.
 2. Final score screen, then coins, after every minigame: claw-core `claude/final-score-screen`, pointer bump in `claude/mg-final-score`.
-3. Next: building overlaps (6) and floating neon (2), clutter beside the road and low gantries, real city ground in place of slabs, a gag at each branch entry, gate crowding, minigame load cover, an online play test.
+3. Hundred Block Dash ground folds and landmarks over the sky: fixed in `claude/visual-hbd-audit` (`qa/hbdaudit.js`); soft realm seams and the Crown pillar in the last views are next for that map.
+4. Next: building overlaps (6) and floating neon (2), clutter beside the road and low gantries, real city ground in place of slabs, a gag at each branch entry, gate crowding, minigame load cover, an online play test.
 
 ## Next up (ranked)
 
