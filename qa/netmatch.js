@@ -90,9 +90,13 @@ const look = page => page.evaluate(async () => {
         soloCard: layer && vis('solo-card'),
         soloBoard: layer && vis('solo-board'),
         soloTitle: (document.getElementById('solo-title') || {}).textContent || '',
+        // Rows are in seat order (NetMinigame builds the table from the seats).
+        winRow: [...document.querySelectorAll('#solo-rows .solo-row')].findIndex(r => r.classList.contains('is-win')),
         goReady: layer && !!go && getComputedStyle(go).display !== 'none' && !go.disabled,
         playing: SA.isSolo() || (mgLayer && !!document.querySelector('#minigame-layer canvas')),
         win: vis('win-screen'),
+        over: ['ally-arrival', 'gate-overlay', 'junction-layer', 'branch-choice-overlay', 'city-briefing',
+               'mg-intro-overlay', 'minigame-layer', 'map-ui', 'pass-modal'].filter(vis),
         modals: [...document.querySelectorAll('.modal-box, .modal')].filter(m => {
             const cs = getComputedStyle(m); return cs.display !== 'none' && m.getBoundingClientRect().width > 0;
         }).map(m => m.id).filter(Boolean),
@@ -102,6 +106,20 @@ const look = page => page.evaluate(async () => {
 const sameGame = (a, b) => a.ap === b.ap && a.turns === b.turns && a.round === b.round
     && a.p.length === b.p.length
     && a.p.every((q, k) => q.pos === b.p[k].pos && q.coins === b.p[k].coins);
+
+// What a page is doing while the game looks frozen: the Director's pending
+// beats, the camera, a forced move in flight, and how fast it is drawing.
+const diag = page => page.evaluate(async () => {
+    const S = (await import('/src/core/GameState.js')).state;
+    const D = await import('/src/core/Director.js');
+    const fps = await new Promise(res => {
+        let n = 0; const t = performance.now();
+        const f = () => { n++; if (performance.now() - t < 1000) requestAnimationFrame(f); else res(n); };
+        requestAnimationFrame(f);
+    });
+    return { gs: S.gameState, cam: S.cameraState, forced: S.pendingForcedMove || 0,
+             dir: D.debugState(), fps };
+});
 
 (async () => {
     const errors = [];
@@ -187,7 +205,13 @@ const sameGame = (a, b) => a.ap === b.ap && a.turns === b.turns && a.round === b
             // The end.
             s.forEach((x, i) => { if (x.win) winSeen[i] = true; });
             if (h.gs === 'GAME_OVER' && !hostOverAt) { hostOverAt = Date.now(); log('host GAME_OVER'); }
-            if (winSeen.every(Boolean)) { winAt = Date.now(); break; }
+            if (winSeen.every(Boolean) && !winAt) {
+                winAt = Date.now();
+                log(`win screen on both pages; host ${h.gs}, turn ${h.turns}`);
+            }
+            // Keep driving for a few seconds past the win screen: a CONTINUE
+            // pressed in the beat before it must not start another turn.
+            if (winAt && Date.now() - winAt > 8000) break;
             if (hostOverAt && Date.now() - hostOverAt > 60000) break;
 
             // Turn bookkeeping on the host.
@@ -201,8 +225,9 @@ const sameGame = (a, b) => a.ap === b.ap && a.turns === b.turns && a.round === b
             // Minigame rounds: one entry per card that goes up.
             const anySolo = s.some(x => x.soloCard || x.soloBoard || x.playing);
             if (anySolo && !cur) {
-                cur = { start: Date.now(), round: h.round, title: ['', ''], card: [false, false],
-                        played: [false, false], board: [false, false], down: [false, false], end: null };
+                cur = { start: Date.now(), round: h.round, turns: h.turns, title: ['', ''], card: [false, false],
+                        played: [false, false], board: [false, false], down: [false, false], end: null,
+                        winner: null, next: null };
                 rounds.push(cur);
                 log(`minigame round opens (board round ${h.round})`);
             }
@@ -211,6 +236,7 @@ const sameGame = (a, b) => a.ap === b.ap && a.turns === b.turns && a.round === b
                     if (x.soloCard) { cur.card[i] = true; if (x.soloTitle) cur.title[i] = x.soloTitle; }
                     if (x.playing) cur.played[i] = true;
                     if (x.soloBoard) cur.board[i] = true;
+                    if (x.soloBoard && i === 0 && x.winRow >= 0) cur.winner = x.winRow;
                 });
                 if (!anySolo) {
                     cur.down = [true, true];
@@ -220,15 +246,25 @@ const sameGame = (a, b) => a.ap === b.ap && a.turns === b.turns && a.round === b
                 }
             }
 
+            // The first turn after a round: the card said the winner goes
+            // first, and a round is not a turn, so the counter must not move.
+            const lastRound = rounds[rounds.length - 1];
+            if (lastRound && lastRound.end && !lastRound.next && h.gs === 'PRE_ROLL') {
+                lastRound.next = { turns: h.turns, ap: h.ap };
+                log(`after the round: turn ${h.turns}, seat ${h.ap} up (winner ${lastRound.winner}, round opened at turn ${lastRound.turns})`);
+            }
+
             // Stall watch: a signature of everything that moves, outside minigames.
             const nsig = JSON.stringify([h.gs, h.ap, h.turns, h.round, h.p, s.map(x => x.modals), anySolo]);
             if (nsig !== sig || anySolo) { sig = nsig; sigSince = Date.now(); }
             else {
                 const frozen = Date.now() - sigSince;
-                if (frozen > longest.ms) longest = { ms: frozen, where: `${h.gs} seat ${h.ap} turn ${h.turns} modals ${JSON.stringify(s.map(x => x.modals))}` };
+                const where = `${h.gs} seat ${h.ap} turn ${h.turns} modals ${JSON.stringify(s.map(x => x.modals))} overlays ${JSON.stringify(s.map(x => x.over))}`;
+                if (frozen > longest.ms) longest = { ms: frozen, where };
                 if (frozen > STALL_MS && !stalls.some(x => x.since === sigSince)) {
-                    stalls.push({ since: sigSince, where: longest.where });
-                    log(`STALL >20s at ${longest.where}`);
+                    const d = await Promise.all(pages.map(p => diag(p).catch(e => String(e))));
+                    stalls.push({ since: sigSince, where, diag: d });
+                    log(`STALL >20s at ${where} · ${JSON.stringify(d)}`);
                 }
             }
 
@@ -302,6 +338,14 @@ const sameGame = (a, b) => a.ap === b.ap && a.turns === b.turns && a.round === b
             JSON.stringify(rounds.map(r => r.title)));
         ok('every minigame round that opened also closed', rounds.every(r => r.end),
             `${rounds.filter(r => !r.end).length} left open`);
+        const after = rounds.filter(r => r.next);
+        ok('after a minigame round no turn is spent and the winner goes first',
+            after.length > 0 && after.every(r => r.next.turns === r.turns && r.next.ap === r.winner),
+            JSON.stringify(after.map(r => ({ opened: r.turns, winner: r.winner, next: r.next }))));
+        const last = rounds[rounds.length - 1];
+        ok('no turn starts after the final round',
+            !!last && winSeen.every(Boolean) && fin[0].turns === last.turns && fin[0].gs !== 'PRE_ROLL',
+            last ? `final round opened at turn ${last.turns}; host now turn ${fin[0].turns}, ${fin[0].gs}` : 'no round');
         ok('the host reaches the end of the match', !!hostOverAt || fin[0].gs === 'GAME_OVER',
             `host ${fin[0].gs}, round ${fin[0].round}/${fin[0].rounds}`);
         ok('the match-end screen appears on both pages', winSeen.every(Boolean),
@@ -314,7 +358,12 @@ const sameGame = (a, b) => a.ap === b.ap && a.turns === b.turns && a.round === b
             ok('both end screens agree on final coins', sameGame({ ...fin[0], ap: 0, turns: 0 }, { ...fin[1], ap: 0, turns: 0 }),
                 `host ${JSON.stringify(fin[0].p)}, guest ${JSON.stringify(fin[1].p)}`);
         }
-        ok('no page errors', errors.length === 0, errors.slice(0, 4).join(' | '));
+        // The solo watchdog ending a round is a backstop working, not an
+        // error: blind taps rarely sink a putt, and golf has no clock of its own.
+        const watchdog = errors.filter(e => /watchdog fired/.test(e));
+        if (watchdog.length) notes.push(`solo watchdog ended a round: ${watchdog.join(' | ')}`);
+        const real = errors.filter(e => !/watchdog fired/.test(e));
+        ok('no page errors', real.length === 0, real.slice(0, 4).join(' | '));
         for (let i = 0; i < pages.length; i++) {
             await pages[i].screenshot({ path: path.join(__dirname, `shot-netmatch-seat${i}.png`) }).catch(() => {});
         }
