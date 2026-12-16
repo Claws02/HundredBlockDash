@@ -3611,6 +3611,7 @@ function _placeLayout(layout) { _placeItems(layout.items, _cityEnvGroup, 0, { li
 
 function _placeItems(items, parent, y, opts) {
     const segs = opts.clear ? _trackSegments(opts.clear === 'path' ? hbdPositions : null) : null;
+    const placed = [];
     items.forEach(it => {
         const M = CityKit.MODELS[it.model];
         const g = CityKit.buildModel(it, opts);
@@ -3624,7 +3625,9 @@ function _placeItems(items, parent, y, opts) {
         if (M.occlude) _canOcclude(g, M.half * (it.hq ? 1.35 : 1) * scale);
         parent.add(g);
         if (segs) _clearOfTrack(g, parent, segs);
+        placed.push(g);
     });
+    if (opts.clear) _separateScenery(placed, parent, segs);
 }
 
 // ---- Track clearance ----
@@ -3750,6 +3753,131 @@ function _clearOfTrack(g, parent, segs) {
     }
     _trackClearLog.push({ model, from, removed: true });
     parent.remove(g);
+}
+
+// ---- Scenery that stands inside other scenery ----
+//
+// The same editor let buildings be dropped into each other: on City Circuit two
+// Promenade shops shared a wall's worth of floor and one of them ran into the
+// arcade landmark, two Back Alley blocks did the same, and a market stall and a
+// kiosk stood half inside a shop. From the street that reads as a building with
+// a second one growing out of it, which is the "incomplete structure" look.
+//
+// Each solid item gets its true footprint (an oriented rectangle, not the box a
+// rotated building throws), and any two that overlap are pushed apart along the
+// shortest way out. The less important one moves: a prop before a building, a
+// building before an HQ, nothing moves a landmark. A moved item is then held to
+// the road again, so separating two shops never pushes one into the track.
+const _SOLID_SKIP = /lamp|tree|bench|span-|sign|car|ring|decor-|scatter-|fountain/;
+const _sepLog = [];
+/** What the separation pass moved on the board now standing (QA). */
+export function separationReport() { return _sepLog.slice(); }
+const _fpV = new THREE.Vector3(), _fpM = new THREE.Matrix4(), _fpInv = new THREE.Matrix4();
+
+function _rank(model, hq) {
+    if (model.startsWith('lm-')) return 3;
+    if (hq) return 2;
+    return model.startsWith('prop-') ? 0 : 1;
+}
+
+// The item's footprint in its own unrotated frame, in parent units.
+function _footprint(g, parent) {
+    parent.updateMatrixWorld(true);
+    _fpInv.copy(parent.matrixWorld).invert();
+    const r = g.rotation.y, c = Math.cos(r), sn = Math.sin(r);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    g.traverse(o => {
+        if (!o.isMesh || !o.geometry) return;
+        const m = o.material;
+        if (m && m.transparent && m.depthWrite === false) return;   // steam, glow
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const bb = o.geometry.boundingBox;
+        _fpM.multiplyMatrices(_fpInv, o.matrixWorld);
+        for (let k = 0; k < 8; k++) {
+            _fpV.set(k & 1 ? bb.max.x : bb.min.x, k & 2 ? bb.max.y : bb.min.y, k & 4 ? bb.max.z : bb.min.z).applyMatrix4(_fpM);
+            const dx = _fpV.x - g.position.x, dz = _fpV.z - g.position.z;
+            const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+            if (lx < x0) x0 = lx; if (lx > x1) x1 = lx;
+            if (lz < z0) z0 = lz; if (lz > z1) z1 = lz;
+        }
+    });
+    if (!isFinite(x0)) return null;
+    // Centre in the parent frame, axes, and half sizes.
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    return {
+        cx: g.position.x + mx * c + mz * sn, cz: g.position.z - mx * sn + mz * c,
+        ax: [c, -sn], az: [sn, c], hx: (x1 - x0) / 2, hz: (z1 - z0) / 2,
+    };
+}
+
+// Separating-axis test for two footprints: null if they are apart, otherwise the
+// shortest push (unit axis, depth) that moves b off a.
+function _fpOverlap(a, b) {
+    let best = null;
+    const dx = b.cx - a.cx, dz = b.cz - a.cz;
+    for (const ax of [a.ax, a.az, b.ax, b.az]) {
+        const ra = a.hx * Math.abs(ax[0] * a.ax[0] + ax[1] * a.ax[1]) + a.hz * Math.abs(ax[0] * a.az[0] + ax[1] * a.az[1]);
+        const rb = b.hx * Math.abs(ax[0] * b.ax[0] + ax[1] * b.ax[1]) + b.hz * Math.abs(ax[0] * b.az[0] + ax[1] * b.az[1]);
+        const d = dx * ax[0] + dz * ax[1];
+        const depth = ra + rb - Math.abs(d);
+        if (depth <= 0) return null;
+        if (!best || depth < best.depth) best = { depth, nx: ax[0] * Math.sign(d || 1), nz: ax[1] * Math.sign(d || 1) };
+    }
+    return best;
+}
+
+/**
+ * QA: every pair of solid scenery items on the City board whose true footprints
+ * still overlap, with how deep. Uses the same footprints as the pass above.
+ */
+export function sceneryOverlaps() {
+    const parent = _cityEnvGroup;
+    if (!parent) return [];
+    const solid = parent.children.filter(g => g.userData && g.userData.kit && !_SOLID_SKIP.test(g.userData.kit.model || ''))
+        .map(g => ({ g, model: g.userData.kit.model, fp: _footprint(g, parent) })).filter(e => e.fp);
+    const out = [];
+    for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
+        const hit = _fpOverlap(solid[i].fp, solid[j].fp);
+        if (hit && hit.depth >= 0.05) out.push({
+            a: `${solid[i].model}@${solid[i].g.position.x.toFixed(1)},${solid[i].g.position.z.toFixed(1)}`,
+            b: `${solid[j].model}@${solid[j].g.position.x.toFixed(1)},${solid[j].g.position.z.toFixed(1)}`,
+            depth: +hit.depth.toFixed(2) });
+    }
+    return out;
+}
+
+function _separateScenery(placed, parent, segs) {
+    _sepLog.length = 0;
+    const solid = placed.filter(g => g.parent === parent).map(g => {
+        const k = g.userData.kit || {};
+        return { g, model: k.model || '', rank: _rank(k.model || '', k.hq) };
+    }).filter(e => e.model && !_SOLID_SKIP.test(e.model));
+    solid.forEach(e => { e.fp = _footprint(e.g, parent); });
+    for (let round = 0; round < 4; round++) {
+        let moved = 0;
+        for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
+            const A = solid[i], B = solid[j];
+            if (!A.fp || !B.fp || A.g.parent !== parent || B.g.parent !== parent) continue;
+            const hit = _fpOverlap(A.fp, B.fp);
+            if (!hit || hit.depth < 0.05) continue;
+            // The less important one moves; on a tie, the smaller.
+            const bMoves = B.rank < A.rank || (B.rank === A.rank && B.fp.hx * B.fp.hz <= A.fp.hx * A.fp.hz);
+            const mover = bMoves ? B : A, sign = bMoves ? 1 : -1;
+            if (mover.rank >= 3) continue;
+            const from = mover.from || [mover.g.position.x, mover.g.position.z];
+            mover.g.position.x += sign * hit.nx * (hit.depth + 0.25);
+            mover.g.position.z += sign * hit.nz * (hit.depth + 0.25);
+            mover.g.updateMatrixWorld(true);
+            if (segs) _clearOfTrack(mover.g, parent, segs);
+            mover.fp = mover.g.parent === parent ? _footprint(mover.g, parent) : null;
+            mover.from = from;
+            moved++;
+        }
+        if (!moved) break;
+    }
+    solid.filter(e => e.from).forEach(e => _sepLog.push({
+        model: e.model, from: e.from.map(v => +v.toFixed(1)),
+        to: e.g.parent === parent ? [+e.g.position.x.toFixed(1), +e.g.position.z.toFixed(1)] : null }));
 }
 
 function _buildAllDistrictBuildings() {

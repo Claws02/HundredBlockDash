@@ -184,14 +184,25 @@ async function boot(page) {
             overlaps: overlaps.sort((a, b) => b.area - a.area), off, routes, nodes,
             labels: [...new Set(boxes.map(b => b.label.replace(/#.*/, '')))],
             cleared: R.trackClearReport ? R.trackClearReport() : [],
+            // The true (rotated) footprints, as the separation pass sees them.
+            // The boxes above are world-aligned, so a rotated building throws a
+            // bigger box than it stands in: those are kept only as a hint.
+            obb: R.sceneryOverlaps ? R.sceneryOverlaps() : null,
+            separated: R.separationReport ? R.separationReport() : [],
         };
     });
 
     console.log(`scenery items ${result.envChildren}, road segments ${result.segments}`);
     console.log(`TRACK CLEARANCE: ${result.hits.length} items reach into the track`);
     result.hits.forEach(h => console.log(`  ${h.item.padEnd(22)} at ${JSON.stringify(h.at).padEnd(16)} near ${h.node.padEnd(8)} ${h.verts} verts, ${h.minDist} from the road line, up to y ${h.top} (${h.mesh})`));
-    console.log(`OVERLAPS: ${result.overlaps.length} pairs of buildings stand in each other`);
+    console.log(`BOX OVERLAPS (world-aligned boxes, a hint): ${result.overlaps.length}`);
     result.overlaps.forEach(o => console.log(`  ${o.a}  ×  ${o.b}  ${o.area} sq`));
+    if (result.obb) {
+        console.log(`OVERLAPS: ${result.obb.length} pairs of solid scenery stand in each other (true footprints)`);
+        result.obb.forEach(o => console.log(`  ${o.a}  ×  ${o.b}  ${o.depth} deep`));
+    }
+    console.log(`SEPARATION PASS: ${result.separated.length} items moved out of each other`);
+    result.separated.forEach(c => console.log(`  ${c.model.padEnd(26)} from ${JSON.stringify(c.from)} ${c.to ? 'to ' + JSON.stringify(c.to) : 'REMOVED (into the road)'}`));
     console.log(`FLOATING/SUNKEN: ${result.off.length}`);
     result.off.forEach(o => console.log(`  ${o.item} bottom ${o.bottom} top ${o.top}`));
     console.log('labels:', result.labels.join(', '));
@@ -200,7 +211,7 @@ async function boot(page) {
     if (process.env.AUDIT_TOUR === '0') {
         fs.writeFileSync(path.join(__dirname, 'result-cityaudit.json'), JSON.stringify({ ...result, errors }, null, 1));
         await browser.close();
-        process.exit(result.hits.length ? 1 : 0);
+        process.exit(result.hits.length || (result.obb && result.obb.length) || result.off.length ? 1 : 0);
     }
 
     // ---- The picture tour --------------------------------------------------
