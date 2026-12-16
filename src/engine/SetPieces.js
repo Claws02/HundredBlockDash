@@ -838,6 +838,10 @@ function _gagCarpet(f) {
     const body = new THREE.Group(); body.add(carpet, trimL, trimR); grp.add(body);
     const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.9, 14), _lit(0x8f0e24, { rough: 0.9 }));
     roll.rotation.z = Math.PI / 2; roll.position.y = 0.22; grp.add(roll);
+    // The road's glow tube (radius 1.2, see-through) runs right over the
+    // carpet and writes depth, so drawn after it the carpet vanished and only
+    // the gold trims outside the tube showed. Drawn first, it shows through.
+    grp.traverse(n => { if (n.isMesh) n.renderOrder = -1; });
     let popped = false;
     _beat(_GAG_MS, pr => {
         const u = Math.min(1, pr / 0.38), e = 1 - Math.pow(1 - u, 3);
