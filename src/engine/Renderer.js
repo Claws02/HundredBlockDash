@@ -3903,6 +3903,8 @@ function _buildDistrictSurfaces() {
     // Every region on THIS board that names a surface — it used to be City's
     // four district keys written out, which is the one line in the dressing
     // passes that a second graph board could not reach.
+    const runOf = {};
+    districtRuns().forEach(r => { const k = r.ids[0].split('_')[0]; if (!runOf[k]) runOf[k] = r; });
     [...ActiveMap.regionKeys(), ActiveMap.hubKey()].filter(Boolean).forEach(key => {
         const base = _SURF[DISTRICT_BIOMES[key]?.surface];
         if (!base) return;
@@ -3910,9 +3912,27 @@ function _buildDistrictSurfaces() {
         const cfg = { ...base, col: lk?.slab ?? base.col, seam: lk?.seam ?? base.seam };
         const mat = _dressMat(cfg.col, { rough: cfg.rough, metal: cfg.metal });
         const seamMat = _dressMat(cfg.seam, { rough: 0.6, opacity: 0.5 });
+        // One continuous street down the district, not a slab per space. The
+        // slabs were 16×13 rectangles each turned to its own space, so where
+        // the road curved they overlapped at different angles and the ground
+        // read as a patchwork of tiles. A ribbon along the same curve the
+        // pavement follows is one surface with straight kerbs either side.
+        const run = runOf[key];
+        if (run) {
+            const pts = lobeSamples(run, 96);
+            const street = _ribbon(pts, STREET_W, mat, CITY_GROUND.surface);
+            street.receiveShadow = true;
+            street.userData.followsSpaces = true; _cityEnvGroup.add(street);
+            const kerbMat = _dressMat(key === 'ind' || key === 'mine' ? 0xf5c400 : 0xb9b3a8, { rough: 0.8 });
+            [-1, 1].forEach(side => {
+                const kerb = _ribbon(_offsetCurve(pts, side * (STREET_W / 2 + 0.15)), 0.32, kerbMat, CITY_GROUND.seam);
+                kerb.userData.followsSpaces = true; _cityEnvGroup.add(kerb);
+            });
+        }
         _districtNodes(key).forEach((id, i) => {
             const pos = getPos(id).clone().setY(0);
             const ang = _facingAngle(pos);
+            if (run) { _puddle(key, i, pos); return; }
             const slab = new THREE.Mesh(new THREE.PlaneGeometry(16, 13), mat);
             slab.rotation.x = -Math.PI / 2;
             slab.rotation.z = -ang;
@@ -3933,7 +3953,13 @@ function _buildDistrictSurfaces() {
                 line.position.set(pos.x + off.x, CITY_GROUND.seam, pos.z + off.z);
                 line.userData.followsSpaces = true; _cityEnvGroup.add(line);
             }
-            // Back Alley puddles: dark glossy discs that catch the key light.
+            _puddle(key, i, pos);
+        });
+    });
+}
+
+// Back Alley puddles: dark glossy discs that catch the key light.
+function _puddle(key, i, pos) {
             if (key === 'ba' && _seeded(i * 7 + 3) > 0.45) {
                 const puddle = new THREE.Mesh(
                     new THREE.CircleGeometry(1.1 + _seeded(i * 11) * 1.3, 14),
@@ -3944,7 +3970,18 @@ function _buildDistrictSurfaces() {
                 puddle.position.set(pos.x + out.x, CITY_GROUND.puddle, pos.z + out.z);
                 puddle.userData.followsSpaces = true; _cityEnvGroup.add(puddle);
             }
-        });
+}
+
+// The street under a district's spaces: as wide as the old slabs were deep,
+// so the spaces sit on it with a margin and the tinted pavement shows beyond.
+const STREET_W = 13;
+
+// A curve moved sideways by `off` (left of travel is +), point for point.
+function _offsetCurve(points, off) {
+    return points.map((p, i) => {
+        const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
+        const tx = b.x - a.x, tz = b.z - a.z, L = Math.hypot(tx, tz) || 1;
+        return new THREE.Vector3(p.x - tz / L * off, p.y || 0, p.z + tx / L * off);
     });
 }
 
