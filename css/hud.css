@@ -177,6 +177,8 @@
 #ui-layer .rival-chip .rc-coins { color: #5eea8f; font-weight: 900; flex: none; }
 #ui-layer .rival-chip .rc-bag, #ui-layer .rival-chip .rc-bud { flex: none; }
 #ui-layer .rival-chip .rc-pos { opacity: .7; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; }
+/* A phone has room for who and how rich; the district would only show as "Ci…". */
+@media (max-width: 480px) { #ui-layer .rival-chip .rc-pos { display: none; } }
 /* BOT rides on the portrait, so it is never the part of the name that gets cut. */
 #ui-layer .rival-chip > .bot-badge {
     position: absolute; left: 1px; bottom: -3px; margin: 0;

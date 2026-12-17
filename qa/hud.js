@@ -129,21 +129,21 @@ async function boot(browser, cfg, errors) {
     return { page, st };
 }
 
-// Roll for the human at the roll and wait until a token is moving.
+// Roll for the human at the roll and wait, in the page, until a token is
+// moving — polled every 30 ms so a short hop is not missed between round trips.
 async function toMoving(page) {
-    await page.evaluate(async () => {
+    return page.evaluate(async () => {
         const U = await import('/src/ui/UIManager.js');
         U.hideTurnBanner && U.hideTurnBanner();
         const { state } = await import('/src/core/GameState.js');
         const b = document.querySelector(`[data-roll="${state.activePlayer}"]`);
         if (b) b.click();
+        for (let i = 0; i < 300; i++) {
+            if (state.gameState === 'MOVING') return true;
+            await new Promise(r => setTimeout(r, 30));
+        }
+        return false;
     });
-    for (let i = 0; i < 60; i++) {
-        const gs = await page.evaluate(() => window.__QA.snapshot().gameState);
-        if (gs === 'MOVING') break;
-        await page.waitForTimeout(100);
-    }
-    await page.waitForTimeout(120);
 }
 
 const CONFIGS = [
@@ -320,8 +320,10 @@ const CONFIGS = [
                     const { state } = await import('/src/core/GameState.js');
                     if (state.activePlayer !== 1) return null;
                     const b = document.querySelector('#hud-p2 .hud-turn-badge');
-                    return { gs: state.gameState, pill: b && getComputedStyle(b).display !== 'none' ? b.textContent : '',
-                             active: document.getElementById('hud-p2').classList.contains('active-turn') };
+                    const r = { gs: state.gameState, pill: b && getComputedStyle(b).display !== 'none' ? b.textContent : '',
+                                active: document.getElementById('hud-p2').classList.contains('active-turn') };
+                    // The HUD repaints a beat after the seat changes; wait for it.
+                    return r.active && r.pill ? r : null;
                 });
                 if (!seen) await page.waitForTimeout(150);
             }
