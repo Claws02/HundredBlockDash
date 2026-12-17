@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-17 · City Circuit: the shop is a market stall too
+
+- **Did:** Caleb asked for City Circuit's shop to be a stall like Hundred Block Dash's. The stall (counter with a front panel in the district's colour, four posts, striped awning tipped toward the road, crates of fruit) is now one helper, `_addMarketStall` in `src/engine/Renderer.js`, used by both boards. City keeps its spinning gold coin, now above the awning. The old city shop was a counter on four legs set across the road's line with a flat slab over it, which read as a pink table. The stall runs along the road, so it stands further from the tiles than the table did.
+- **Verified:** `qa/parsecheck.sh` clean; Screenshots run with `cityaudit mapshot zfight` for the city pictures and overlap checks.
+- **Left:** Phone check on City Circuit.
+
 ## 2026-12-17 · Hundred Block Dash: the shop is a market stall, not a pink table
 
 - **Did:** The shop space's building (`_buildHBDShopMesh` in `src/engine/Renderer.js`) was a brown box with a purple slab lying flat on top, which from the play camera read as a pink table. It is now a market stall: a counter with a purple front panel, four posts, a striped purple and white awning tipped toward the road with a scalloped edge, crates of fruit on the counter, and the gold sign kept. An earlier try on `claude/visual-shop-stall` named two variables that don't exist in this function (`awningColor`, `nodeId`), so the change never drew. This version defines both. The gold sign is now a board on the tall back posts above the awning, tipped back to face the road and the play camera; it used to stand across the stall and cut through the stripes.

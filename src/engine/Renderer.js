@@ -1074,14 +1074,9 @@ function _buildHBDGateMesh(idx, pos) {
     boardGrp.add(gateGrp); tileMeshes.push(gateGrp);
 }
 
-function _buildHBDShopMesh(idx, pos) {
-    const shopGrp = new THREE.Group();
-    const t = Math.max(0.001, Math.min(idx / _hbdMax, 0.999));
-    const tangent = boardCurve.getTangentAt(t).normalize();
-    const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
-    shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
-    shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
-    const awningColor = 0xa855f7;
+// A market stall, shared by both boards' shop spaces; the caller adds the sign.
+// `seed` varies the fruit from one stall to the next.
+function _addMarketStall(shopGrp, awningColor, seed) {
     // A market stall, not a table: a counter with a front panel in the
     // district's colour, four posts, a striped awning tipped toward the road
     // and a few goods on the top. The group's local -x faces the road (it
@@ -1126,9 +1121,19 @@ function _buildHBDShopMesh(idx, pos) {
         const crate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.55), wood);
         crate.position.set(-0.15, 1.19, -1.05 + i * 0.7); shopGrp.add(crate);
         const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8),
-            new THREE.MeshStandardMaterial({ color: GOODS[(i + (idx % 4)) % 4], roughness: 0.55 }));
+            new THREE.MeshStandardMaterial({ color: GOODS[(i + (seed % 4)) % 4], roughness: 0.55 }));
         fruit.scale.set(1.1, 0.55, 1.2); fruit.position.set(-0.15, 1.33, -1.05 + i * 0.7); shopGrp.add(fruit);
     }
+}
+
+function _buildHBDShopMesh(idx, pos) {
+    const shopGrp = new THREE.Group();
+    const t = Math.max(0.001, Math.min(idx / _hbdMax, 0.999));
+    const tangent = boardCurve.getTangentAt(t).normalize();
+    const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
+    shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
+    shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
+    _addMarketStall(shopGrp, 0xa855f7, idx);
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 });
     // The gold sign is a board on the tall back posts, above the awning, tipped
     // back so it faces both the road and the play camera looking down. (It
@@ -1280,17 +1285,13 @@ function _buildShopMesh(nodeId, pos, district) {
                      hub: 0xb45309, rail: 0x60a5fa, mine: 0xf97316, ranch: 0x84cc16, bad: 0xfbbf24 };
     const awningColor = colors[district] || 0xa855f7;
 
-    const counterMat = new THREE.MeshPhysicalMaterial({ color: 0x78350f, emissive: 0x3b1a06, emissiveIntensity: 0.3, roughness: 0.7 });
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.35, 1.4), counterMat); counter.position.set(0, 1.5, 0); counter.castShadow = true; shopGrp.add(counter);
-    const legGeo  = new THREE.BoxGeometry(0.18, 1.5, 0.18);
-    [[-1.3, 0.75, -0.55],[1.3, 0.75, -0.55],[-1.3, 0.75, 0.55],[1.3, 0.75, 0.55]].forEach(([x,y,z]) => {
-        const leg = new THREE.Mesh(legGeo, counterMat); leg.position.set(x,y,z); shopGrp.add(leg);
-    });
-    const awningMat = new THREE.MeshPhysicalMaterial({ color: awningColor, emissive: awningColor, emissiveIntensity: 0.4, roughness: 0.6 });
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 1.8), awningMat); awning.position.set(0, 2.55, -0.2); awning.rotation.x = -0.18; shopGrp.add(awning);
+    // The same market stall as Hundred Block Dash's, in the district's colour.
+    // It used to be a counter on four legs across the road's line with a flat
+    // slab above, which read as a pink table from the play camera.
+    _addMarketStall(shopGrp, awningColor, [...String(nodeId)].reduce((h, c) => h + c.charCodeAt(0), 0));
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.8, metalness: 0.9, roughness: 0.05 });
-    const sign = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 12), signMat); sign.position.set(0, 3.6, 0); sign.rotation.x = Math.PI / 2; shopGrp.add(sign);
-    _pushTileIcon({ mesh: sign, baseY: 3.6, speed: 1.6, phase: Math.random() * Math.PI * 2, group: shopGrp });
+    const sign = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 12), signMat); sign.position.set(0.1, 3.7, 0); sign.rotation.x = Math.PI / 2; shopGrp.add(sign);
+    _pushTileIcon({ mesh: sign, baseY: 3.7, speed: 1.6, phase: Math.random() * Math.PI * 2, group: shopGrp });
     shopGrp.userData = { nodeId, type: '_shop' };
     boardGrp.add(shopGrp); tileMeshes.push(shopGrp);
 }
