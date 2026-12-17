@@ -60,6 +60,8 @@ const look = page => page.evaluate(() => {
         card:  layer && vis('solo-card'),
         board: layer && vis('solo-board'),
         title: (document.getElementById('solo-title') || {}).textContent || '',
+        kicker: (document.getElementById('solo-board-kicker') || {}).textContent || '',
+        margin: (document.getElementById('solo-board-margin') || {}).textContent || '',
         rows:  [...document.querySelectorAll('#solo-rows .solo-row')].map(r => ({
             name: (r.querySelector('.sr-name') || {}).textContent || '',
             score: (r.querySelector('.sr-score') || {}).textContent || '',
@@ -122,15 +124,18 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
         // ---- start a round deliberately -------------------------------------
         // Waiting for one to come round naturally means playing six rounds of
         // board; the round is the thing under test, so it is started directly.
-        const started = await host.evaluate(async () => {
+        // QA_GAME pins the game: a random pick made the result depend on which
+        // game came up, and a 3D time trial under software GL takes far longer
+        // in wall time than a 2D one.
+        const started = await host.evaluate(async forced => {
             const N = await import('/src/net/NetMinigame.js');
             const S = (await import('/src/core/GameState.js')).state;
-            const type = N.pickGame(3);
+            const type = forced || N.pickGame(3);
             if (!type) return null;
             window.__mgWinner = undefined;
             N.hostRun(type, [0, 1], (w, table) => { window.__mgTable = table; window.__mgWinner = w; });
             return { type, seats: [0, 1], seat: S.localSeat };
-        });
+        }, process.env.QA_GAME || null);
         ok('there is a game that can be played across phones', !!started,
             'the registry has no parallel-tagged game');
         notes.push(`the round was ${started && started.type}`);
@@ -189,9 +194,32 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
         ok('the game itself is on screen, and VISIBLE, on both devices', playing.every(Boolean),
             `host ${playing[0]}, client ${playing[1]}`);
 
+        // Every screen the board shows, recorded in the page on a timer that
+        // does not wait on frames: under swiftshader a page can take seconds
+        // to answer an evaluate, long enough for the 4 s final score screen to
+        // come and go between two samples from out here.
+        await Promise.all(pages.map(p => p.evaluate(() => {
+            window.__boards = [];
+            let last = '';
+            setInterval(() => {
+                const l = document.getElementById('solo-layer');
+                const b = document.getElementById('solo-board');
+                const on = !!l && getComputedStyle(l).display !== 'none' && !!b && getComputedStyle(b).display !== 'none';
+                if (!on) { last = ''; return; }
+                const kicker = (document.getElementById('solo-board-kicker') || {}).textContent || '';
+                const margin = (document.getElementById('solo-board-margin') || {}).textContent || '';
+                const rows = [...document.querySelectorAll('#solo-rows .solo-row')]
+                    .map(r => ((r.querySelector('.sr-score') || {}).textContent || ''));
+                const key = kicker + '|' + margin + '|' + rows.join(',');
+                if (key === last) return;
+                last = key;
+                window.__boards.push({ kicker, margin, rows, t: Date.now() });
+            }, 100);
+        })));
+
         // Play it: drag around so the score is not zero on either side.
         const t0 = Date.now();
-        while (Date.now() - t0 < 30000) {
+        while (Date.now() - t0 < 100000) {
             const done = await host.evaluate(() => window.__mgWinner !== undefined);
             if (done) break;
             await Promise.all(pages.map(async (p, i) => {
@@ -204,11 +232,16 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
         }
 
         // ---- the scoreboard, on both -----------------------------------------
-        await host.waitForFunction(() => window.__mgWinner !== undefined, null, { timeout: 40000 })
+        await host.waitForFunction(() => window.__mgWinner !== undefined, null, { timeout: 30000 })
             .catch(() => {});
         const winner = await host.evaluate(() => window.__mgWinner);
         ok('the round produces a winner', typeof winner === 'number', `got ${JSON.stringify(winner)}`);
 
+        // The client hears the result over the wire; give its board a moment.
+        await Promise.all(pages.map(p => p.waitForFunction(
+            () => (document.getElementById('solo-board-kicker') || {}).textContent === 'FINAL SCORE'
+                  && document.querySelectorAll('#solo-rows .solo-row').length > 0, null, { timeout: 8000 })
+            .catch(() => {})));
         const boards = await Promise.all(pages.map(look));
         notes.push(`host rows: ${JSON.stringify(boards[0].rows)}`);
         notes.push(`client rows: ${JSON.stringify(boards[1].rows)}`);
@@ -226,13 +259,37 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
         // that never answered.
         const table = await host.evaluate(() => window.__mgTable || []);
         notes.push(`scores: ${JSON.stringify(boards[0].rows.map(r => r.score))}`);
-        ok('every phone\'s score reached the host', table.length === 2 && table.every(t => t.answered),
+        // A seat still racing when the round closed (a time trial someone else
+        // finished first) is scored on the progress it last sent, so it counts
+        // as reached when that progress got through.
+        ok('every phone\'s score reached the host', table.length === 2 && table.every(t => t.answered || t.live),
             JSON.stringify(table));
 
         await host.screenshot({ path: path.join(__dirname, 'shot-netmg-board.png') });
 
+        // ---- the final score says by how much, then the coins follow ------------
+        // Read off the in-page record: which screens each board showed, in order.
+        await Promise.all(pages.map(p => p.waitForFunction(
+            () => (window.__boards || []).some(b => b.kicker === 'COINS'), null, { timeout: 15000 })
+            .catch(() => {})));
+        const shown = await Promise.all(pages.map(p => p.evaluate(() => window.__boards || [])));
+        shown.forEach((list, i) => notes.push(`${i ? 'client' : 'host'} screens: ` +
+            JSON.stringify(list.map(b => [b.kicker, b.margin, b.rows]))));
+        const firstOf = (list, k) => list.findIndex(b => b.kicker === k);
+        ok('the final score screen comes first, with the winning margin',
+            shown.every(list => {
+                const f = firstOf(list, 'FINAL SCORE');
+                return f >= 0 && list.slice(f).some(b => b.kicker === 'FINAL SCORE' && b.margin.length > 0)
+                    && (firstOf(list, 'COINS') < 0 || f < firstOf(list, 'COINS'));
+            }),
+            JSON.stringify(shown.map(list => list.filter(b => b.kicker === 'FINAL SCORE').map(b => b.margin))));
+        ok('a coins screen follows on both devices',
+            shown.every(list => list.some(b => b.kicker === 'COINS' && b.rows.length === 2 && b.rows.some(r => /🪙/.test(r)))),
+            JSON.stringify(shown.map(list => list.filter(b => b.kicker === 'COINS').map(b => b.rows))));
+        await host.screenshot({ path: path.join(__dirname, 'shot-netmg-coins.png') });
+
         // ---- and the round LETS GO ------------------------------------------
-        await host.waitForTimeout(6000);
+        await host.waitForTimeout(5000);
         const after = await Promise.all(pages.map(look));
         ok('the scoreboard comes down on both devices', after.every(a => !a.layer),
             `host ${after[0].layer}, client ${after[1].layer}`);
