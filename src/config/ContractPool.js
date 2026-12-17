@@ -61,6 +61,12 @@ const HINT_OVERRIDES = {
         c22: 'The Perdition general stores carry the full rack.',
         c24: 'Roll 15 or more at the rockslide. It opens a fourth Office.',
     },
+    // The shared hints name City's districts; the Dash has a full shop every
+    // 20 blocks and no Power Plant.
+    hundred_block_dash: {
+        c16: 'Every realm shop sells one, every 20 blocks.',
+        c22: 'Every realm shop sells one, every 20 blocks.',
+    },
 };
 
 export function hintFor(card, mapId) {
@@ -100,7 +106,7 @@ export const CONTRACT_POOL = [
     { id: 'c24', icon: '🔒',  desc: 'Break through the Gate',       reward: 18, type: 'open_gate',      param: null,  hint: 'Roll 20 or more at the Gate. Double Die helps.' },
 
     // ---- Economy ---------------------------------------------------------
-    { id: 'c16', icon: '🛸',  desc: 'Use a Rocket item',            reward: 13, type: 'use_item',       param: 'rocket',     hint: 'Sold at the Power Plant in the Industrial Zone.' },
+    { id: 'c16', icon: '🛸',  desc: 'Use a Rocket item',            reward: 13, type: 'use_item',       param: 'rocket',     hint: 'Any full shop, or the Power Plant in the Industrial Zone.' },
     { id: 'c22', icon: '🎯',  desc: 'Use a Custom Dice item',       reward: 12, type: 'use_item',       param: 'custom_dice', hint: 'Financial, Industrial, or any full shop.' },
     { id: 'c23', icon: '🏪',  desc: 'Visit 2 shops in one round',   reward: 16, type: 'visit_shops',    param: 2,     hint: 'Walking past a shop counts if you stop in.' },
     { id: 'c30', icon: '🛒',  desc: 'Buy 2 items',                  reward: 15, type: 'buy_item',       param: 2,     hint: 'Any two purchases, any two shops.' },

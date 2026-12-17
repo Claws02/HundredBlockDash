@@ -28,7 +28,11 @@ export const PLINTH_STAND_R     = 2.1;           // column 1.25 + a figure's 0.8
 // A gate has a row of bars across the middle of its tile. Tokens wait in
 // front of the bars instead of standing in them.
 export const GATE_STAND_BACK = 1.0;          // widest figure reaches 0.86 ahead of its feet; bars are 0.11 deep
-export const GATE_ROW_GAP    = 0.95;        // pillars stand at +/-2.2
+// Three or four waiting: the figures are 1.2 to 1.7 wide, and the old straight
+// row put them 0.95 apart, inside each other. They queue in two staggered rows
+// now, the back row between the front ones, at least 1.1 apart and still on the
+// gate's tile. The gate's pillars stand at +/-2.2.
+export const GATE_QUEUE_BACK = 1.68;          // still on the hex (corner 1.6, plus the rim the test allows)
 
 // "One token to the side". The hop has always used 0.7 on both maps; the
 // first placement on City Circuit used 1.2, so tokens shuffled inward on
@@ -69,8 +73,18 @@ export function restPoint(center, fwd, seatId, n, surface = 'tile') {
     if (surface === 'gate') {
         // In a row across the road, in front of the bars: the ring layout
         // would put the back seats on the far side of them.
-        const lat = n <= 2 ? off.lat : (seatId - (n - 1) / 2) * GATE_ROW_GAP;
-        p.set(center.x, 0, center.z).addScaledVector(right, lat).addScaledVector(f, -GATE_STAND_BACK);
+        let lat = off.lat, back = GATE_STAND_BACK;
+        if (n === 3) {
+            // Two at the bars, the middle one behind between them.
+            lat = (seatId - 1) * 1.2;
+            if (seatId === 1) back = GATE_QUEUE_BACK;
+        } else if (n > 3) {
+            // The outside two at the bars, the inside two behind and between.
+            const outer = seatId === 0 || seatId === n - 1;
+            lat = (seatId < n / 2 ? -1 : 1) * (outer ? 1.45 : 0.55);
+            if (!outer) back = GATE_QUEUE_BACK;
+        }
+        p.set(center.x, 0, center.z).addScaledVector(right, lat).addScaledVector(f, -back);
     }
     p.y = TOKEN_Y;
     return p;
