@@ -113,8 +113,19 @@ async function boot(browser, cfg, errors) {
         if (st === 'PRE_ROLL') break;
         await page.waitForTimeout(600);
     }
+    // The first turn can be a bot's: play on until a human is at the roll.
+    for (let i = 0; i < 300 && st === 'PRE_ROLL'; i++) {
+        const human = await page.evaluate(async () => {
+            const { state } = await import('/src/core/GameState.js');
+            return state.gameState === 'PRE_ROLL' && !state.players[state.activePlayer].isBot;
+        });
+        if (human) break;
+        await page.evaluate(() => window.__QA.step());
+        await page.waitForTimeout(150);
+    }
     // Let the turn banner go and the portraits render.
     await page.waitForTimeout(2600);
+    st = await page.evaluate(() => window.__QA.snapshot().gameState);
     return { page, st };
 }
 
@@ -130,9 +141,9 @@ async function toMoving(page) {
     for (let i = 0; i < 60; i++) {
         const gs = await page.evaluate(() => window.__QA.snapshot().gameState);
         if (gs === 'MOVING') break;
-        await page.waitForTimeout(150);
+        await page.waitForTimeout(100);
     }
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(120);
 }
 
 const CONFIGS = [
@@ -175,9 +186,13 @@ const CONFIGS = [
             city ? (m.prog1 === 'district' && m.pos1.length > 2) : (m.prog1 === 'race' && /^Block \d+ \/ \d+$/.test(m.pos1) && /%$/.test(m.fill1)),
             `${m.prog1} "${m.pos1}" ${m.fill1}`);
         if (seats === 2) {
-            ok(`${T}: the active bar is marked and glows`, m.bar1Active && !m.bar2Active && m.bar1Glow !== 'none' && m.bar1Glow !== m.bar2Glow,
-                `${m.bar1Active}/${m.bar2Active}`);
-            ok(`${T}: the turn pill is on the active bar only`, /YOUR TURN/.test(m.pill1) && !m.pill2, `"${m.pill1}" / "${m.pill2}"`);
+            // Seat 0 is the bottom bar, seat 1 the top one; either may start.
+            const a1 = m.active === 0;
+            const [on, off] = a1 ? [m.bar1Active, m.bar2Active] : [m.bar2Active, m.bar1Active];
+            const [gOn, gOff] = a1 ? [m.bar1Glow, m.bar2Glow] : [m.bar2Glow, m.bar1Glow];
+            const [pOn, pOff] = a1 ? [m.pill1, m.pill2] : [m.pill2, m.pill1];
+            ok(`${T}: the active bar is marked and glows`, on && !off && gOn !== 'none' && gOn !== gOff, `seat ${m.active}: ${on}/${off}`);
+            ok(`${T}: the turn pill is on the active bar only`, /YOUR TURN/.test(pOn) && !pOff, `"${pOn}" / "${pOff}"`);
         } else {
             ok(`${T}: four seats: one bar plus a rival strip of three`, m.mode === 'solo' && !m.bar2Shown && m.rivals === seats - 1, `${m.mode} rivals=${m.rivals}`);
             ok(`${T}: the bar in front of the player is the active one, marked`, m.bar1Active && /YOUR TURN/.test(m.pill1), m.pill1);
@@ -240,6 +255,35 @@ const CONFIGS = [
             }, on.keep);
         }
 
+        // ---- tabletop: Player 2's turn faces them ----
+        if (cfg.run.mode === 'tabletop') {
+            const tt = await page.evaluate(async () => {
+                const { state } = await import('/src/core/GameState.js');
+                const U = await import('/src/ui/UIManager.js');
+                const keep = state.activePlayer;
+                state.activePlayer = 1;
+                U.updateUI(); U.applyOrientation();
+                await new Promise(r => setTimeout(r, 300));
+                const c = id => { const r = document.getElementById(id).getBoundingClientRect(); return Math.round(r.left + r.width / 2); };
+                return { W: innerWidth, flipped: document.body.classList.contains('tabletop-p2-turn'),
+                         bar: getComputedStyle(document.getElementById('hud-p2')).transform,
+                         round: c('round-counter'), strip: c('contracts-strip'),
+                         p2active: document.getElementById('hud-p2').classList.contains('active-turn'),
+                         seat: state.activePlayer, keep };
+            });
+            await page.screenshot({ path: path.join(__dirname, `shot-hud-${T}-p2turn.png`) });
+            ok(`${T}: P2's bar is turned to face them and marked on their turn`, tt.flipped && /matrix\(-1/.test(tt.bar) && tt.p2active, JSON.stringify(tt));
+            ok(`${T}: the round pill and bounty chip stay centred when turned`,
+                Math.abs(tt.round - tt.W / 2) <= 3 && Math.abs(tt.strip - tt.W / 2) <= 3, JSON.stringify(tt));
+            // Back to the seat that was really up, so the move below is a real one.
+            await page.evaluate(async (keep) => {
+                const { state } = await import('/src/core/GameState.js');
+                const U = await import('/src/ui/UIManager.js');
+                state.activePlayer = keep; U.updateUI(); U.applyOrientation();
+            }, tt.keep);
+            await page.waitForTimeout(200);
+        }
+
         // ---- mid-move ----
         await toMoving(page);
         const mv = await page.evaluate(MEASURE);
@@ -284,26 +328,6 @@ const CONFIGS = [
             await page.waitForTimeout(300);
             await page.screenshot({ path: path.join(__dirname, `shot-hud-${T}-bot.png`) });
             ok(`${T}: on the bot's turn its bar is marked THINKING…`, !!seen && seen.active && /THINKING/.test(seen.pill), JSON.stringify(seen));
-        }
-
-        // ---- tabletop: Player 2's turn faces them ----
-        if (cfg.run.mode === 'tabletop') {
-            const tt = await page.evaluate(async () => {
-                const { state } = await import('/src/core/GameState.js');
-                const U = await import('/src/ui/UIManager.js');
-                state.activePlayer = 1;
-                U.updateUI(); U.applyOrientation();
-                await new Promise(r => setTimeout(r, 300));
-                const c = id => { const r = document.getElementById(id).getBoundingClientRect(); return Math.round(r.left + r.width / 2); };
-                return { W: innerWidth, flipped: document.body.classList.contains('tabletop-p2-turn'),
-                         bar: getComputedStyle(document.getElementById('hud-p2')).transform,
-                         round: c('round-counter'), strip: c('contracts-strip'),
-                         p2active: document.getElementById('hud-p2').classList.contains('active-turn') };
-            });
-            await page.screenshot({ path: path.join(__dirname, `shot-hud-${T}-p2turn.png`) });
-            ok(`${T}: P2's bar is turned to face them and marked on their turn`, tt.flipped && /matrix\(-1/.test(tt.bar) && tt.p2active, JSON.stringify(tt));
-            ok(`${T}: the round pill and bounty chip stay centred when turned`,
-                Math.abs(tt.round - tt.W / 2) <= 3 && Math.abs(tt.strip - tt.W / 2) <= 3, JSON.stringify(tt));
         }
 
         // ---- Reduce Motion: the turn pill does not pop ----

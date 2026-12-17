@@ -337,11 +337,13 @@ function _paintRivalStrip(focus) {
         // this device plays is marked when it somehow appears (it does not
         // today; the guard is here so it cannot start lying if it ever does).
         const me = isMySeat(p.id) ? '<span class="you-badge">YOU</span>' : '';
+        // Two lines beside the portrait — who, then coins / bag / where — so
+        // three rivals share one phone-width row instead of scrolling.
         return `<div class="rival-chip${up}" style="--rc:${slot.hex}">` +
-               HudLook.portraitHTML(p.id, p) +
-               `<span class="rc-name"><span class="hn-ic">${slot.icon} </span>${p.name}${me}${bot}</span>` +
-               `<span class="rc-coins">💰<span id="rival-coins-${p.id}">${p.coins}</span></span>` +
-               `${bag}${bud}<span class="rc-pos">${_posLabel(p)}</span></div>`;
+               HudLook.portraitHTML(p.id, p) + bot +
+               `<span class="rc-txt"><span class="rc-name"><span class="hn-ic">${slot.icon} </span>${p.name}${me}</span>` +
+               `<span class="rc-meta"><span class="rc-coins">💰<span id="rival-coins-${p.id}">${p.coins}</span></span>` +
+               `${bag}${bud}<span class="rc-pos">${_posLabel(p)}</span></span></span></div>`;
     }).join('');
 }
 
