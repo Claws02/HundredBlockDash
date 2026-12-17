@@ -66,6 +66,9 @@ jobs:
         env:
           QA_GAME: speedboat
         run: node qa/netmg.js
+      - name: Speed Boat river map, in the race and on both end screens
+        if: always() && (steps.pick.outputs.list == 'all' || contains(format(',{0},', steps.pick.outputs.list), ',speedboat,'))
+        run: node qa/coursemap.js
       - name: Play every game from the arcade
         if: always()
         env:
@@ -75,7 +78,7 @@ jobs:
       - name: Print small copies into the log
         if: always()
         run: |
-          for f in qa/shot-netmg-*.png qa/shot-final-*.png; do
+          for f in qa/shot-netmg-*.png qa/shot-course-*.png qa/shot-final-*.png; do
             [ -f "$f" ] || continue
             python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((900,900)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-BEGIN $(basename "$f" .png)"
