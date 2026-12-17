@@ -212,13 +212,21 @@ move further is one choice with four decoys.
 
 | | Item | Price | The verb it owns |
 |---|---|---:|---|
-| 🛡️ | **Shield** | 8 | Defend — blocks the next negative space |
-| ⚓ | **Anchor** | 12 | Trap their path — sends them back 5 |
-| 💀 | **Cursed Die** | 16 | Sabotage their roll — forces a 1 or 2 |
-| 🎯 | **Custom Dice** | 16 | Control your roll — pick any 1–6 |
-| 🛸 | **Rocket** | 20 | Jump forward 8, no roll needed |
-| 🐷 | **Steal** | 20 | Take 10 of their coins |
-| 🔄 | **Swap** | 20 | Trade board positions |
+| 🛡️ | **Shield** | 5 | Defend — blocks your next coin loss (fine, trap, magnet, Steal) |
+| 💀 | **Cursed Die** | 6 | Sabotage their roll — the leading rival rolls a 1 or 2 |
+| ⚓ | **Anchor** | 6 | Trap their path — a trap on the leader's space; the next rival to land there goes back 5 |
+| 🎯 | **Custom Dice** | 10 | Control your roll — instead of rolling, move any 1–6 |
+| 🛸 | **Rocket** | 12 | Jump — instead of rolling, move exactly 8 |
+| 🐷 | **Steal** | 12 | Take 10 coins from the richest rival |
+| 🔄 | **Swap** | 20 | Trade board positions with the leading rival |
+
+Prices were rebalanced on 2026-12-17 (old: 8 / 12 / 16 / 16 / 20 / 20 / 20).
+Coins are the score on both live boards, so a price is points given up; each
+price now tracks what the item is worth. `npm run shopbalance` measures coin
+income on the real turn engine and prints the table, and fails if an item is
+free, out of reach by mid-match, or its copy and effect disagree on a number.
+An Anchor never replaces a shop, HQ, Office, start, gate or the Crown; it goes
+on the next ordinary space ahead instead.
 
 **Cut:** Warp Drive, Double Die, Overcharge (all "bigger roll"), Tollbooth (a
 second, weaker trap, and a coin tax at a time when coin taxes are deliberately
