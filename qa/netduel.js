@@ -162,6 +162,7 @@ const snap = page => page.evaluate(async () => {
         // An online duel is a real parallel minigame now (it used to be a
         // draw), so the beat lasts as long as a round: both players vote
         // READY, play, and read the scoreboard. Golf can run four minutes.
+        let lastTrace = Date.now();
         while (Date.now() - t0 < 300000) {
             for (let i = 0; i < pages.length; i++) {
                 const s = await snap(pages[i]);
@@ -195,6 +196,23 @@ const snap = page => page.evaluate(async () => {
             const gs = await host.evaluate(async () =>
                 (await import('/src/core/GameState.js')).state.gameState);
             if (gs === 'PRE_ROLL' && Date.now() - t0 > 6000) break;
+            // Every 30 s, what each page is showing, so a duel that never
+            // hands back says where it stopped.
+            if (Date.now() - lastTrace > 30000) {
+                lastTrace = Date.now();
+                for (const [nm, pg] of [['host', host], ['client', client]]) {
+                    const t = await pg.evaluate(async () => {
+                        const D = await import('/src/core/Director.js');
+                        const S = (await import('/src/core/GameState.js')).state;
+                        const vis = id => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
+                        const shown = [...document.querySelectorAll('.modal, [id$="-modal"], [id$="-layer"]')]
+                            .filter(e => e.id && getComputedStyle(e).display !== 'none' && e.offsetParent !== null).map(e => e.id);
+                        return { gs: S.gameState, dir: D.debugState(), shown, mg: !!document.querySelector('#minigame-layer canvas'),
+                                 solo: vis('solo-layer'), go: vis('btn-solo-go') };
+                    }).catch(e => ({ err: String(e).slice(0, 100) }));
+                    notes.push(`t+${((Date.now() - t0) / 1000).toFixed(0)}s ${nm} ${JSON.stringify(t)}`);
+                }
+            }
             await host.waitForTimeout(400);
         }
 
