@@ -4091,7 +4091,21 @@ function _landmarkPlot(g, parent, segs) {
         const dx = (n.px - g.position.x) / n.d, dz = (n.pz - g.position.z) / n.d;
         const from = [g.position.x, g.position.z];
         let moved = 0;
-        while (moved < 30 && _hbdGroundAt(g.position.x + dx * (r - PLOT_JOIN), g.position.z + dz * (r - PLOT_JOIN)) === null) {
+        // A JOIN, NOT A TOUCH. Testing one point on the near side stopped the
+        // plot the moment its rim crossed the island's edge, so the crystal
+        // spur met the island across a sliver and read as a separate rock
+        // floating beside it. The near point and two flank points (40° either
+        // side, three quarters of the way out) all have to be over ground, so
+        // the plot overlaps the island across a real width. It still never
+        // comes closer to the path than the road corridor plus a margin.
+        const fl = 40 * Math.PI / 180, cs = Math.cos(fl), sn = Math.sin(fl);
+        const joined = () => {
+            const x = g.position.x, z = g.position.z, f = r * 0.75;
+            return _hbdGroundAt(x + dx * (r - PLOT_JOIN), z + dz * (r - PLOT_JOIN)) !== null
+                && _hbdGroundAt(x + (dx * cs - dz * sn) * f, z + (dz * cs + dx * sn) * f) !== null
+                && _hbdGroundAt(x + (dx * cs + dz * sn) * f, z + (dz * cs - dx * sn) * f) !== null;
+        };
+        while (moved < 30 && !joined() && (n.d - moved) - reach > CLEAR_RAD + 1.5) {
             g.position.x += dx * 0.5; g.position.z += dz * 0.5; moved += 0.5;
         }
         if (moved) {
