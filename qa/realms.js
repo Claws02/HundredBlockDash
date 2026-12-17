@@ -383,9 +383,11 @@ async function boot(page, map) {
         const S = (await import('/src/core/GameState.js')).state;
         const life = R.qaRealmLife();
         let hit = null;
-        for (let t = 0; t < 60 && !hit; t += 0.05) {
+        // The first moment a comet has been falling for 0.8 s.
+        for (let t = 0.8; t < 90 && !hit; t += 0.05) {
             const c = life.sample(t).find(s => s.kind === 'comets');
-            if (c) hit = { t: t + 0.8, c: life.sample(t + 0.8).find(s => s.kind === 'comets') };
+            const before = life.sample(t - 0.8).find(s => s.kind === 'comets');
+            if (c && before && Math.abs(before.x - c.x) < 20) hit = { t, c };
         }
         if (!hit || !hit.c) return null;
         R.setGamePaused(true);
