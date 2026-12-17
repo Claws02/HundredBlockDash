@@ -1,0 +1,98 @@
+name: Online play
+
+# Two (or three) Playwright pages in one browser over the loopback transport
+# (`?net=local`): the lobby, the networked board, a duel, what a client sees,
+# a minigame round, and a whole match to the end screen. Every probe runs even
+# when an earlier one fails, so one run reports all of them.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/net-*']
+
+jobs:
+  # Its own job, so its log can be read as soon as it finishes.
+  match:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+          sudo mkdir -p /opt/node22/lib/node_modules
+          sudo ln -s "$PWD/node_modules/playwright" /opt/node22/lib/node_modules/playwright
+          sudo ln -s "$HOME/.cache/ms-playwright" /opt/pw-browsers
+      - name: Serve the game
+        run: |
+          nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
+      - name: Whole match on two phones (netmatch)
+        run: node qa/netmatch.js
+  # The duel on its own as well, so a duel fix is read in minutes.
+  duel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+          sudo mkdir -p /opt/node22/lib/node_modules
+          sudo ln -s "$PWD/node_modules/playwright" /opt/node22/lib/node_modules/playwright
+          sudo ln -s "$HOME/.cache/ms-playwright" /opt/pw-browsers
+      - name: Serve the game
+        run: |
+          nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
+      - name: Duel online, the client's duel (netduel)
+        run: node qa/netduel.js
+      - name: Duel online, the host's duel (netduel seat 0)
+        if: always()
+        env:
+          QA_DUEL_SEAT: '0'
+        run: node qa/netduel.js
+  probes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+          sudo mkdir -p /opt/node22/lib/node_modules
+          sudo ln -s "$PWD/node_modules/playwright" /opt/node22/lib/node_modules/playwright
+          sudo ln -s "$HOME/.cache/ms-playwright" /opt/pw-browsers
+      - name: Serve the game
+        run: |
+          nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
+      - name: Lobby (lobby)
+        if: always()
+        run: node qa/lobby.js
+      - name: Networked board, two seats (net 2)
+        if: always()
+        run: node qa/net.js 2
+      - name: Duel online (netduel)
+        if: always()
+        run: node qa/netduel.js
+      - name: What a client sees (netfx)
+        if: always()
+        run: node qa/netfx.js
+      - name: Minigame round on two phones (netmg)
+        if: always()
+        run: node qa/netmg.js

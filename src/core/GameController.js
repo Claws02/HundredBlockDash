@@ -1348,12 +1348,12 @@ export function resolveSpaceEffect(p, spaceType, space) {
                 // what makes the card honest.
                 if (_spendBodyguard(p, 'Anchor')) return `🦺 Bodyguard holds you steady — the Anchor slides off.`;
                 if (!_canForceMove()) return _FORCE_SPENT;
-                state.pendingForcedMove = -5;
+                state.pendingForcedMove = -ITEMS.anchor.amount;
                 // Springing it BEFORE the drag is the point: without this the
                 // token simply appears five spaces earlier and it is genuinely
                 // hard to tell why you moved backwards.
                 _playSetPiece(done => Fx.play('anchorSpring', { node: p.pos, seat: p.id }, done),
-                              '⚓ ANCHOR', `${owner.name}'s Anchor caught you — dragged back 5 spaces.`, p, 'owner');
+                              '⚓ ANCHOR', `${owner.name}'s Anchor caught you — dragged back ${ITEMS.anchor.amount} spaces.`, p, 'owner');
                 return null;
             }
             return 'Your own Anchor.';
@@ -1674,6 +1674,12 @@ export function maybeTriggerMinigame() {
                 // just happened is cut off mid-read.
                 Director.hold('PRE_MINIGAME', () => _runRoundContest(winnerId => {
                     _resolveMinigameResult(winnerId);
+                    // The match is over from here. Left in MINIGAME_ACK (or,
+                    // online, whatever the round left it in), a CONTINUE on the
+                    // result card in the beat before the win screen started a
+                    // new turn behind it: next player up, roll controls live,
+                    // a match save written for a match that had ended.
+                    state.gameState = 'GAME_OVER';
                     Director.hold('WIN_SCREEN', calculateWinner);
                 }));
                 return;
@@ -1818,6 +1824,14 @@ function _contest(pair, done, opts = {}) {
                 });
             }
             UIManager.updateUI();
+            // The same hand-back the shared-screen round makes
+            // (MinigameManager's endMinigame): the result card's CONTINUE reads
+            // MINIGAME_ACK as "the winner goes first, no turn is spent". Without
+            // it every online round fell through to finishTurn — a turn counted
+            // that nobody played, and the next seat up instead of the winner the
+            // card had just named.
+            state.gameState = 'MINIGAME_ACK';
+            state.lastMinigameWinner = winner;
             done(winner);
         }, opts);
         if (started) return;
@@ -1845,7 +1859,12 @@ function _contest(pair, done, opts = {}) {
         });
     }
     UIManager.updateUI();
-    Director.hold('POST_RESULT', () => { ModalManager.closeAllModals(); done(winner); });
+    Director.hold('POST_RESULT', () => {
+        ModalManager.closeAllModals();
+        state.gameState = 'MINIGAME_ACK';          // as above: no turn spent
+        state.lastMinigameWinner = winner;
+        done(winner);
+    });
 }
 
 function _afterAllyReveal(then) {
@@ -2644,8 +2663,15 @@ function _applyItemEffect(p, itemId, isBot, override) {
         UIManager.toast(`💀 Cursed Die on ${leader.name}!`, '#ef4444');
     }
     if (itemId === 'shield')        p._shielded = true;
-    if (itemId === 'rocket')      { _doMove(p, 8); UIManager.updateUI(); ModalManager.closeAllModals(); }
-    if (itemId === 'anchor')      { if (state.board[leader.pos]) { state.board[leader.pos].type = 'anchor_trap'; state.board[leader.pos].owner = p.id; Renderer.updateSingleTile(); UIManager.toast(`⚓ Anchor set under ${leader.name}!`, '#f97316'); } }
+    if (itemId === 'rocket')      { _doMove(p, ITEMS.rocket.amount); UIManager.updateUI(); ModalManager.closeAllModals(); }
+    if (itemId === 'anchor')      {
+        // The trap REPLACES the tile, for good. Set straight onto a shop, an HQ,
+        // the start or the gate it deleted that space from the board for the
+        // rest of the match, so it goes on the first ordinary space from the
+        // leader's tile onward instead.
+        const at = _anchorSpot(leader.pos);
+        if (at !== null) { state.board[at].type = 'anchor_trap'; state.board[at].owner = p.id; Renderer.updateSingleTile(); UIManager.toast(`⚓ Anchor set ${at === leader.pos ? 'under' : 'just ahead of'} ${leader.name}!`, '#f97316'); }
+    }
     if (itemId === 'swap')        {
         // The same event as the SWAP ZONE space, so the same set piece — a
         // player should not have to learn two visual languages for one thing.
@@ -2672,7 +2698,15 @@ function _applyItemEffect(p, itemId, isBot, override) {
             }
         });
     }
-    if (itemId === 'steal')       { const s = Math.min(10, richest.coins); loseCoins(richest, s); earnCoins(p, s); if (s > 0) UIManager.toast(`🕵️ Lifted ${_coins(s)} from ${richest.name}.`, '#f5c842'); }
+    if (itemId === 'steal')       {
+        // Pays out what actually LEFT their pocket. A Shield or a Bodyguard
+        // makes loseCoins() return 0, and the thief used to be paid the full
+        // ten anyway, out of nowhere.
+        const want = Math.min(ITEMS.steal.amount, richest.coins);
+        const s    = want > 0 ? loseCoins(richest, want) : 0;
+        if (s > 0) { earnCoins(p, s); UIManager.toast(`🕵️ Lifted ${_coins(s)} from ${richest.name}.`, '#f5c842'); }
+        else if (want > 0) UIManager.toast(`🛡️ ${richest.name} was covered. Nothing taken.`, '#22c55e');
+    }
     if (itemId === 'custom_dice') {
         if (isBot) {
             const pick = Bot.customDice(p);
@@ -2682,6 +2716,26 @@ function _applyItemEffect(p, itemId, isBot, override) {
             ModalManager.closeAllModals(); UIManager.updateUI(); ModalManager.openCustomDiceModal();
         }
     }
+}
+
+// Tiles an Anchor must never overwrite: each is a place on the board, not an
+// effect, and the trap replaces the tile it sits on permanently.
+const _ANCHOR_KEEP = new Set(['start', 'finish', 'shop', 'hq', 'plinth', 'gate', 'gate_open']);
+
+// The first space from `pos` onward (the leader's own tile first) that an
+// Anchor may take. Null if none turns up within a few steps.
+function _anchorSpot(pos) {
+    let at = pos;
+    for (let i = 0; i < 8 && at !== undefined && at !== null; i++) {
+        const tile = state.board[at];
+        if (tile && !_ANCHOR_KEEP.has(tile.type)) return at;
+        if (ActiveMap.isLinear()) {
+            const fin = (state.hbd || HBD_DEFAULT_CONFIG).finish;
+            if (at >= fin) return null;
+            at = at + 1;
+        } else at = ActiveMap.nextNode(at);
+    }
+    return null;
 }
 
 export function confirmCustomDice(num) {

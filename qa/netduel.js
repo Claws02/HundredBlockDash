@@ -68,17 +68,20 @@ const snap = page => page.evaluate(async () => {
         const pages = [host, client];
 
         await host.click('#btn-online');
-        await host.fill('#lobby-name', 'Host');
         await host.click('#btn-lobby-host');
         await host.waitForFunction(() => document.getElementById('lobby').dataset.phase === 'room', null, { timeout: 15000 });
+        // The name box is inside the room now, not on the front door.
+        await host.fill('#lobby-name', 'Host');
+        await host.dispatchEvent('#lobby-name', 'input');
         const code = (await host.textContent('#lobby-code')).trim();
 
         await client.click('#btn-online');
-        await client.fill('#lobby-name', 'Client');
         await client.fill('#lobby-code-input', code);
         await client.dispatchEvent('#lobby-code-input', 'input');
         await client.click('#btn-lobby-join');
         await client.waitForFunction(() => document.getElementById('lobby').dataset.phase === 'room', null, { timeout: 15000 });
+        await client.fill('#lobby-name', 'Client');
+        await client.dispatchEvent('#lobby-name', 'input');
 
         await host.click('[data-lobby-char="slime"]');   await host.waitForTimeout(150);
         await host.click('#btn-lobby-ready');            await host.waitForTimeout(150);
@@ -134,7 +137,33 @@ const snap = page => page.evaluate(async () => {
         const seen = new Set();
         const sawWager = new Set();
         const t0 = Date.now();
-        while (Date.now() - t0 < 40000) {
+        // WHY A DUEL STALLS. Where the beat is when nothing appears: is the
+        // page hidden (auto-pause), is the Director holding, is the face-off
+        // still animating, does the render loop tick at all.
+        const diag = pg => pg.evaluate(async () => {
+            const D = await import('/src/core/Director.js');
+            const PM = await import('/src/ui/PauseMenu.js');
+            const R = await import('/src/engine/Renderer.js');
+            const S = (await import('/src/core/GameState.js')).state;
+            const frames = await new Promise(res => {
+                let n = 0; const end = performance.now() + 500;
+                const f = () => { n++; if (performance.now() < end) requestAnimationFrame(f); else res(n); };
+                requestAnimationFrame(f); setTimeout(() => res(n), 1500);
+            });
+            return { hidden: document.hidden, vis: document.visibilityState, paused: PM.isOpen(),
+                     dir: D.debugState(), anims: R.getActiveAnims().length, fps2: frames,
+                     gs: S.gameState, foe: S.pendingDuelTarget, ap: S.activePlayer };
+        }).catch(e => ({ err: String(e).slice(0, 120) }));
+        for (let k = 0; k < 6; k++) {
+            notes.push(`t+${((Date.now() - t0) / 1000).toFixed(1)}s host ${JSON.stringify(await diag(host))}`);
+            notes.push(`t+${((Date.now() - t0) / 1000).toFixed(1)}s client ${JSON.stringify(await diag(client))}`);
+            await host.waitForTimeout(1500);
+        }
+        // An online duel is a real parallel minigame now (it used to be a
+        // draw), so the beat lasts as long as a round: both players vote
+        // READY, play, and read the scoreboard. Golf can run four minutes.
+        let lastTrace = Date.now();
+        while (Date.now() - t0 < 300000) {
             for (let i = 0; i < pages.length; i++) {
                 const s = await snap(pages[i]);
                 s.modal.forEach(m => seen.add(m));
@@ -147,13 +176,43 @@ const snap = page => page.evaluate(async () => {
                 if (btn && box && getComputedStyle(box).display !== 'none') btn.click();
                 const skip = document.getElementById('btn-duel-skip');
                 if (skip && getComputedStyle(skip).display !== 'none') skip.click();
+                const go = document.getElementById('btn-solo-go');
+                const layer = document.getElementById('solo-layer');
+                if (go && layer && getComputedStyle(layer).display !== 'none'
+                    && getComputedStyle(go).display !== 'none' && !go.disabled) go.click();
                 const cont = document.getElementById('btn-msg-continue');
                 const msg = document.getElementById('msg-modal');
                 if (cont && msg && getComputedStyle(msg).display !== 'none') cont.click();
             }).catch(() => {})));
+            // Tap about in the game on both pages while one is running.
+            await Promise.all(pages.map(async (pg, i) => {
+                const playing = await pg.evaluate(() => !!document.querySelector('#minigame-layer canvas')).catch(() => false);
+                if (!playing) return;
+                const a = Date.now() / 400 + i;
+                await pg.mouse.move(206 + Math.sin(a) * 90, 446 + Math.cos(a) * 160).catch(() => {});
+                await pg.mouse.down().catch(() => {});
+                await pg.mouse.up().catch(() => {});
+            }));
             const gs = await host.evaluate(async () =>
                 (await import('/src/core/GameState.js')).state.gameState);
             if (gs === 'PRE_ROLL' && Date.now() - t0 > 6000) break;
+            // Every 30 s, what each page is showing, so a duel that never
+            // hands back says where it stopped.
+            if (Date.now() - lastTrace > 30000) {
+                lastTrace = Date.now();
+                for (const [nm, pg] of [['host', host], ['client', client]]) {
+                    const t = await pg.evaluate(async () => {
+                        const D = await import('/src/core/Director.js');
+                        const S = (await import('/src/core/GameState.js')).state;
+                        const vis = id => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
+                        const shown = [...document.querySelectorAll('.modal, [id$="-modal"], [id$="-layer"]')]
+                            .filter(e => e.id && getComputedStyle(e).display !== 'none' && e.offsetParent !== null).map(e => e.id);
+                        return { gs: S.gameState, dir: D.debugState(), shown, mg: !!document.querySelector('#minigame-layer canvas'),
+                                 solo: vis('solo-layer'), go: vis('btn-solo-go') };
+                    }).catch(e => ({ err: String(e).slice(0, 100) }));
+                    notes.push(`t+${((Date.now() - t0) / 1000).toFixed(0)}s ${nm} ${JSON.stringify(t)}`);
+                }
+            }
             await host.waitForTimeout(400);
         }
 

@@ -2677,6 +2677,11 @@ body:not(.tabletop-mode) #turn-banner.tb-show .tb-bottom.tb-mine {
     background: rgba(245,200,66,.24); color: var(--gold);
 }
 .solo-row.is-quiet { opacity: .55; font-style: italic; }
+/* The winning margin under the final scores, and the coin column after it. */
+.solo-margin { font-family: 'Bebas Neue', sans-serif; font-size: calc(19px * var(--ts, 1)); letter-spacing: .5px;
+               color: var(--gold); text-align: center; min-height: 20px; }
+.solo-margin:empty { display: none; }
+.solo-row .sr-coins { color: var(--gold); }
 
 
 /* ============================================================
