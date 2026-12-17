@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-16 · A gag at the start of every district road
+
+- **Did:** Turning off the ring into a district looked like any other step. Each district now greets whoever turns in with a short gag on the first stretch of its road, played while the token walks and never holding up the turn (`src/engine/SetPieces.js`, started from `_branchGag` in `src/core/GameController.js`): a red carpet with gold coins in the Financial District, a manhole lid blown off on steam in Back Alley, a balloon arch that pops on the Promenade, a striped barrier that lifts in Industrial. Star Territory has a rail crossing arm, nuggets at the mine and tumbleweeds, but that map is shelved for v1. Each gag stands 5 units in (at most halfway along the branch) and is a third larger than first built, so it reads from the play camera. The carpet is drawn before the road's glow tube so it shows. Reduce motion skips them. Added `qa/branchgag.js`, which plays each gag, photographs it and checks it cleans up (a shelved map prints SKIP).
+- **Verified:** `branchgag` in CI (runs 49863033603, 49863949248): City Circuit 11/11 pass, no page errors; the contact sheet shows the carpet, steam lid, balloon arch and barrier on the road. HBD CI passes.
+- **Left:** Phone check: turn into each district once and watch the gag play.
+
 ## 2026-12-16 · City Circuit: street props square to the kerb
 
 - **Did:** Props beside the road (bins, crates, dumpsters, kiosks, benches, parked cars and the like, matched by `KERB_MODELS` in `src/engine/Renderer.js`) were standing at any angle and any distance from the road, which is most of the "cluttered" look. `_kerbAlign` now turns each one square to the road, long side along the kerb, and sets it back on one kerb line (`CLEAR_RAD` + its own depth + `KERB_GAP` 0.7), for props within `KERB_REACH` 9 of the road. `qa/cityaudit.js` now stands the active token on each space for its tour pictures, so the see-through fade on buildings between camera and token is part of what it photographs, and prints a KERBSIDE TIDY count (`kerbReport()`).
