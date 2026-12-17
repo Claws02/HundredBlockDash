@@ -30,6 +30,7 @@
             local('DejaVu Sans Bold'), local('Arial Bold'); }
     </style>
     <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/screens.css">
 </head>
 <body>
     <div id="bg-gradient"></div>
@@ -507,12 +508,18 @@
         <!-- Rotated 90° by default so the phone can be turned sideways and both
              players read the result from the long edge. Toggleable. -->
         <div class="win-inner" id="win-inner">
-            <button class="win-rotate bfont" id="btn-win-rotate" aria-label="Rotate the results" title="Rotate">⟳ ROTATE</button>
+            <button class="win-rotate bfont" id="btn-win-rotate" aria-label="Rotate the results" title="Rotate"><span aria-hidden="true">⟳</span></button>
+            <!-- The podium: the winner's own 3D piece under the crown, their
+                 name and their total. The others are ranked in the cards below. -->
             <div class="win-head">
-                <div class="win-crown">👑</div>
-                <div>
+                <div class="win-hero">
+                    <img class="win-portrait" id="win-portrait" alt="">
+                    <div class="win-crown">👑</div>
+                </div>
+                <div class="win-head-text">
                     <div class="win-name bfont" id="win-name">PLAYER 1</div>
                     <div class="win-subtitle" id="win-subtitle">WINS THE CITY!</div>
+                    <div class="win-total bfont" id="win-total"></div>
                 </div>
             </div>
             <div class="win-body">
