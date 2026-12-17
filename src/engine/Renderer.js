@@ -11,6 +11,7 @@ import * as ActiveMap from '../config/ActiveMap.js';
 import * as Stars from '../core/Stars.js';
 import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
+import { buildRealmLife } from './RealmLife.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
 import { TILE_HEIGHT, TILE_TOP, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
 import { iconLift, easeLift } from './IconClear.js';
@@ -446,7 +447,55 @@ function _buildHBDScene() {
 
     // 6) The Crown beacon at the finish.
     _buildCrownBeacon(getPos(cfg.finish).clone());
+
+    // 7) The realms' wildlife and ambient motion (RealmLife.js).
+    _buildRealmLife(cfg, realmGroups);
 }
+
+// ---- Realm life ----
+//
+// Birds, deer and rabbits in the woods, bubbling lava and embers in the Ember
+// Wastes, fireflies and glowing mushrooms in the Fae Glade, drifting shards and
+// a comet in the Void. Seven draw calls in all, animated on the GPU from one
+// clock (see RealmLife.js); this hands it the board it has to keep clear of.
+let _realmLife = null;
+function _buildRealmLife(cfg, realmGroups) {
+    if (_realmLife) { _realmLife.dispose(); _realmLife = null; }
+    boardGrp.updateMatrixWorld(true);
+    const obstacles = [], landmarks = [], pools = [];
+    const box = new THREE.Box3(), c = new THREE.Vector3(), w = new THREE.Vector3();
+    boardGrp.children.forEach(g => {
+        const model = g.userData?.kit?.model;
+        const cat = model && CityKit.MODELS[model]?.cat;
+        if (!cat || cat === 'scatter') return;
+        box.setFromObject(g);
+        if (box.isEmpty()) return;
+        box.getCenter(c);
+        const r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+        if (cat === 'landmark') landmarks.push({ key: model.replace(/^lm-/, ''), x: g.position.x, z: g.position.z, top: box.max.y, r });
+        // Pieces that hover (the Void's shards, the planet) leave the ground free.
+        if (box.min.y < GROUND_Y + 0.5) obstacles.push({ x: c.x, z: c.z, r });
+        if (model === 'decor-ember') g.traverse(o => {
+            if (!o.isMesh || o.geometry?.type !== 'CircleGeometry') return;
+            o.getWorldPosition(w);
+            pools.push({ x: w.x, y: w.y, z: w.z, r: o.geometry.parameters.radius * g.scale.x });
+        });
+    });
+    _realmLife = buildRealmLife({
+        realms: Object.entries(realmGroups).map(([key, idxs]) => ({ key, idxs })),
+        pos: i => getPos(i),
+        normal: i => _pathNormal(i / _hbdMax),
+        half: (i, side) => _hbdHalf(i, side),
+        groundAt: _hbdGroundAt,
+        keyOf: i => getBiomeForSpace(i).key,
+        last: cfg.finish,
+        obstacles, landmarks, pools,
+        dot: _dotTexture(),
+    });
+    boardGrp.add(_realmLife.group);
+}
+/** QA: the realms' life (qa/realms.js), or null off Hundred Block Dash. */
+export function qaRealmLife() { return _realmLife; }
 
 // Bounding box (XZ) of the whole path, with padding.
 function _hbdBounds(pad = 0) {
@@ -793,6 +842,7 @@ export function init(container) {
     container.innerHTML = '';
     const isHBD = ActiveMap.isLinear();
 
+    if (_realmLife) { _realmLife.dispose(); _realmLife = null; }
     if (isHBD) {
         buildHBDPositions();
         boardCurve = boardCurve; // already set
@@ -1117,14 +1167,9 @@ function _buildHBDGateMesh(idx, pos) {
     boardGrp.add(gateGrp); tileMeshes.push(gateGrp);
 }
 
-function _buildHBDShopMesh(idx, pos) {
-    const shopGrp = new THREE.Group();
-    const t = Math.max(0.001, Math.min(idx / _hbdMax, 0.999));
-    const tangent = boardCurve.getTangentAt(t).normalize();
-    const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
-    shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
-    shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
-    const awningColor = 0xa855f7;
+// A market stall, shared by both boards' shop spaces; the caller adds the sign.
+// `seed` varies the fruit from one stall to the next.
+function _addMarketStall(shopGrp, awningColor, seed) {
     // A market stall, not a table: a counter with a front panel in the
     // district's colour, four posts, a striped awning tipped toward the road
     // and a few goods on the top. The group's local -x faces the road (it
@@ -1169,9 +1214,19 @@ function _buildHBDShopMesh(idx, pos) {
         const crate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.55), wood);
         crate.position.set(-0.15, 1.19, -1.05 + i * 0.7); shopGrp.add(crate);
         const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8),
-            new THREE.MeshStandardMaterial({ color: GOODS[(i + (idx % 4)) % 4], roughness: 0.55 }));
+            new THREE.MeshStandardMaterial({ color: GOODS[(i + (seed % 4)) % 4], roughness: 0.55 }));
         fruit.scale.set(1.1, 0.55, 1.2); fruit.position.set(-0.15, 1.33, -1.05 + i * 0.7); shopGrp.add(fruit);
     }
+}
+
+function _buildHBDShopMesh(idx, pos) {
+    const shopGrp = new THREE.Group();
+    const t = Math.max(0.001, Math.min(idx / _hbdMax, 0.999));
+    const tangent = boardCurve.getTangentAt(t).normalize();
+    const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
+    shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
+    shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
+    _addMarketStall(shopGrp, 0xa855f7, idx);
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 });
     // The gold sign is a board on the tall back posts, above the awning, tipped
     // back so it faces both the road and the play camera looking down. (It
@@ -1323,17 +1378,13 @@ function _buildShopMesh(nodeId, pos, district) {
                      hub: 0xb45309, rail: 0x60a5fa, mine: 0xf97316, ranch: 0x84cc16, bad: 0xfbbf24 };
     const awningColor = colors[district] || 0xa855f7;
 
-    const counterMat = new THREE.MeshPhysicalMaterial({ color: 0x78350f, emissive: 0x3b1a06, emissiveIntensity: 0.3, roughness: 0.7 });
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.35, 1.4), counterMat); counter.position.set(0, 1.5, 0); counter.castShadow = true; shopGrp.add(counter);
-    const legGeo  = new THREE.BoxGeometry(0.18, 1.5, 0.18);
-    [[-1.3, 0.75, -0.55],[1.3, 0.75, -0.55],[-1.3, 0.75, 0.55],[1.3, 0.75, 0.55]].forEach(([x,y,z]) => {
-        const leg = new THREE.Mesh(legGeo, counterMat); leg.position.set(x,y,z); shopGrp.add(leg);
-    });
-    const awningMat = new THREE.MeshPhysicalMaterial({ color: awningColor, emissive: awningColor, emissiveIntensity: 0.4, roughness: 0.6 });
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 1.8), awningMat); awning.position.set(0, 2.55, -0.2); awning.rotation.x = -0.18; shopGrp.add(awning);
+    // The same market stall as Hundred Block Dash's, in the district's colour.
+    // It used to be a counter on four legs across the road's line with a flat
+    // slab above, which read as a pink table from the play camera.
+    _addMarketStall(shopGrp, awningColor, [...String(nodeId)].reduce((h, c) => h + c.charCodeAt(0), 0));
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.8, metalness: 0.9, roughness: 0.05 });
-    const sign = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 12), signMat); sign.position.set(0, 3.6, 0); sign.rotation.x = Math.PI / 2; shopGrp.add(sign);
-    _pushTileIcon({ mesh: sign, baseY: 3.6, speed: 1.6, phase: Math.random() * Math.PI * 2, group: shopGrp });
+    const sign = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 12), signMat); sign.position.set(0.1, 3.7, 0); sign.rotation.x = Math.PI / 2; shopGrp.add(sign);
+    _pushTileIcon({ mesh: sign, baseY: 3.7, speed: 1.6, phase: Math.random() * Math.PI * 2, group: shopGrp });
     shopGrp.userData = { nodeId, type: '_shop' };
     boardGrp.add(shopGrp); tileMeshes.push(shopGrp);
 }
@@ -2654,6 +2705,9 @@ function _loop(ts) {
     });
 
     if (_cityLive.length) _animateCityLife(time, dt);
+    // Realm life stands still while the match is paused (dt is 0) and under
+    // Battery saver, like the city's traffic.
+    if (_realmLife) _realmLife.tick(_batteryOn ? 0 : dt, _reduceMotion(), camera && camera.position);
     _fadeOccluders(dt);
 
     // A BUDDY SPACE breathes, so it reads as live rather than painted on.
@@ -4868,9 +4922,23 @@ function _buildDistrictLandmarks() {
 const _reacts = new Map();          // mesh → { kind, t }
 let _breathing = null;
 
-export function tokenReact(player, kind) {
-    if (!player || !player.mesh || !['cheer', 'flinch'].includes(kind)) return;
-    _reacts.set(player.mesh, { kind, t: 0 });
+export function tokenReact(player, kind, delay = 0, amp = 1) {
+    if (!player || !player.mesh || !['cheer', 'flinch', 'slump'].includes(kind)) return;
+    _reacts.set(player.mesh, { kind, t: -delay, amp });
+}
+
+/**
+ * Everybody ELSE at the table reacts to what just happened to `seat`: they
+ * slump when a rival scores big and cheer when a rival takes a hit. Staggered
+ * a beat apart so it reads as a crowd, not a single twitch. Pure scale and
+ * position on meshes that already exist, so it costs nothing to draw.
+ */
+export function crowdReact(seat, kind, delay = 0.25) {
+    let i = 0;
+    state.players.forEach(p => {
+        if (!p || p.id === seat || !p.mesh) return;
+        tokenReact(p, kind, delay + 0.12 * i++, kind === 'cheer' ? 0.7 : 1);
+    });
 }
 
 function _meshBusy(m) {
@@ -4886,14 +4954,33 @@ function _settleToken(m, y) {
 function _tickReactions(dt, time) {
     const calm = _reduceMotion() ? 0.35 : 1;
     _reacts.forEach((r, m) => {
-        if (_meshBusy(m) || !m.parent) { _reacts.delete(m); return; }
+        if (!m.parent) { _reacts.delete(m); return; }
+        if (_meshBusy(m)) {
+            // A reaction that has not started yet waits out the set piece or
+            // the hop in its way (up to a few seconds), so a crowd reacting to
+            // a cinematic reacts when the camera comes back, not never.
+            if (r.baseY === undefined && (r.wait = (r.wait || 0) + dt) < 6) return;
+            // Cut short: hand the shape back, leave the position to whatever
+            // is moving the token now.
+            if (r.baseY !== undefined) { m.scale.setScalar(1); m.rotation.z = 0; }
+            _reacts.delete(m); return;
+        }
         r.t += dt;
-        const D = r.kind === 'cheer' ? 0.62 : 0.5;
+        if (r.t < 0) return;
+        const D = r.kind === 'cheer' ? 0.62 : r.kind === 'slump' ? 1.1 : 0.5;
         const p = Math.min(1, r.t / D), arc = Math.sin(p * Math.PI);
         if (r.baseY === undefined) r.baseY = m.position.y;
+        const amp = r.amp || 1;
         if (r.kind === 'cheer') {
-            m.position.y = r.baseY + arc * 1.7 * calm;
+            m.position.y = r.baseY + arc * 1.7 * calm * amp;
             m.scale.set(1 - arc * 0.06, 1 + arc * 0.12, 1 - arc * 0.06);
+        } else if (r.kind === 'slump') {
+            // Sag and hold, then straighten: down fast, a slow sigh of a sway
+            // while it hangs there, back up at the end.
+            const hold = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1;
+            m.position.y = r.baseY - hold * 0.18;
+            m.scale.set(1 + hold * 0.08, 1 - hold * 0.2, 1 + hold * 0.08);
+            m.rotation.z = Math.sin(p * Math.PI * 2) * 0.12 * hold * calm;
         } else {
             m.scale.set(1 + arc * 0.16, 1 - arc * 0.22, 1 + arc * 0.16);
             m.rotation.z = Math.sin(p * Math.PI * 6) * 0.14 * (1 - p) * calm;
@@ -6373,6 +6460,7 @@ function _spanDeadCottonwood(i) {
 export function cleanup() {
     if (_cityEnvGroup) { scene?.remove(_cityEnvGroup); _cityEnvGroup = null; }
     _cityLive.length = 0;
+    if (_realmLife) { _realmLife.dispose(); _realmLife = null; }
     if (_CM) { Object.values(_CM).forEach(m => { try { m.dispose?.(); } catch(e){} }); _CM = null; }
     Object.values(textureCache).forEach(t => t.dispose());
     Object.keys(textureCache).forEach(k => delete textureCache[k]);

@@ -44,12 +44,20 @@ jobs:
           if want hbdaudit; then node qa/hbdaudit.js || echo "hbdaudit failed"
                                  for n in 50 75; do AUDIT_TOUR=0 node qa/hbdaudit.js $n || echo "hbdaudit $n failed"; done
                                  node qa/zfight.js hundred_block_dash || echo "zfight hbd failed"; fi
+          if want tour;      then node qa/auditplay.js tour-city 420 390x844 1 3 || echo "tour city failed";
+                                  node qa/auditplay.js tour-hbd 420 390x844 0 3 hundred_block_dash || echo "tour hbd failed"; fi
           if want zfight;    then node qa/zfight.js city_circuit || echo "zfight failed"; fi
           if want mapshot;   then node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
                                   node qa/mapshot.js city_circuit       || echo "mapshot city failed"; fi
           if want charshots; then node qa/charshots.js           || echo "charshots failed"; fi
           if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
           if want districts; then node qa/districts.js           || echo "districts failed"; fi
+          if want crowd;     then node qa/crowd.js             || echo "crowd failed"; fi
+          if want rounds;    then node qa/rounds.js            || echo "rounds failed"; fi
+          if want readouts;  then node qa/readouts.js          || echo "readouts failed"; fi
+          if want doublecoins; then node qa/doublecoins.js        || echo "doublecoins failed"; fi
+          if want movespaces; then node qa/movespaces.js   || echo "movespaces failed"; fi
+          if want realms;    then node qa/realms.js            || echo "realms failed"; fi
           if want branchgag; then node qa/branchgag.js city_circuit   || echo "branchgag city failed"
                                   node qa/branchgag.js star_territory || echo "branchgag star failed"; fi
       - name: Print small copies into the log

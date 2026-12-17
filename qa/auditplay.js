@@ -17,7 +17,7 @@
 //   copy     every toast / message / banner text that appeared
 // and it screenshots the first few times each state is seen.
 //
-// usage: node auditplay.js [tag] [maxSeconds] [WxH] [fresh] [rounds]
+// usage: node auditplay.js [tag] [maxSeconds] [WxH] [fresh] [rounds] [map]
 //   fresh = 1 clears storage so first-run onboarding shows.
 // Writes qa/audit-<tag>.json and qa/shot-audit-<tag>-*.png
 // ============================================================
@@ -27,7 +27,7 @@ const path = require('path');
 
 const AGENT = fs.readFileSync(path.join(__dirname, 'agent.js'), 'utf8');
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8129/index.html';
-const [tag = 'main', maxSecS = '900', size = '390x844', freshS = '0', roundsS = '6'] = process.argv.slice(2);
+const [tag = 'main', maxSecS = '900', size = '390x844', freshS = '0', roundsS = '6', mapS = 'city_circuit'] = process.argv.slice(2);
 const [W, H] = size.split('x').map(Number);
 const MAX = +maxSecS, FRESH = freshS === '1';
 
@@ -228,9 +228,12 @@ const MAX = +maxSecS, FRESH = freshS === '1';
     await tapSel('#btn-char-confirm');
     await page.waitForTimeout(600);
     await shot('05-maps');
-    await tapSel('[data-map-id="city_circuit"]');
+    await tapSel(`[data-map-id="${mapS}"]`);
     await page.waitForTimeout(300);
-    await tapSel(`[data-city-rounds="${roundsS}"]`);
+    // Hundred Block Dash picks a length instead of a round count; the shortest
+    // run keeps a tour quick.
+    if (mapS === 'hundred_block_dash') await tapSel('[data-hbd-len="50"]');
+    else await tapSel(`[data-city-rounds="${roundsS}"]`);
     await shot('06-map-picked');
     await tapSel('#btn-map-confirm');
     t0 = Date.now();
@@ -272,7 +275,7 @@ const MAX = +maxSecS, FRESH = freshS === '1';
         mgSince = 0;
         // Priority order: whatever modal owns the screen first.
         const order = [
-            '#btn-cb-start', '#btn-ally-arrival', '#btn-mg-intro-next', '#btn-mg-launch', '#btn-solo-go',
+            '#btn-cb-start', '#btn-hbd-story-begin', '#btn-ally-arrival', '#btn-mg-intro-next', '#btn-mg-launch', '#btn-solo-go',
             '#btn-resolve-pass', '#btn-msg-continue', '#gate-roll-btn', '#gate-continue-btn',
             '#btn-star-buy', '#btn-shop-offer-skip', '#btn-close-shop', '#btn-ally-claim',
             '#btn-ally-steal-cancel', '#btn-cancel-drop', '#btn-cancel-use', '#btn-duel-skip', '#btn-cancel-custom-dice',
