@@ -38,6 +38,7 @@
 const LIFE_FAR = 240;      // a kind further than this from the camera is not drawn
 const CLOCK_WRAP = 1200;   // the shared clock wraps here, to keep the shaders' sums precise
 const CALM_RATE = 0.4;     // Reduce motion: the clock's speed
+const BIRD_SIZE = 1.7;     // a bird's wingspan is 2.7
 
 // Seeded random numbers: the same creatures in the same places on every phone.
 function _rng(seed) {
@@ -204,7 +205,7 @@ function _birdGeo() {
     tris.forEach(t => t.forEach(p => { pos.push(...p); w.push(0); }));
     [wing(1), wing(-1)].forEach(t => t.forEach(p => { pos.push(...p); w.push(1); }));
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos.map(v => v * BIRD_SIZE), 3));
     g.setAttribute('aWing', new THREE.Float32BufferAttribute(w, 1));
     return g;
 }
@@ -434,7 +435,7 @@ export function buildRealmLife(env) {
             for (let k = 0; k < 3; k++) {
                 const a = rnd() * TAU, rr = rnd() * p.r * 0.6;
                 bubbles.push({ x: p.x + Math.cos(a) * rr, y: p.y + 0.02, z: p.z + Math.sin(a) * rr,
-                               size: 0.18 + rnd() * 0.22, period: 1.8 + rnd() * 2.4, phase: rnd() });
+                               size: 0.28 + rnd() * 0.3, period: 1.8 + rnd() * 2.4, phase: rnd() });
             }
         });
         if (bubbles.length) {
@@ -443,7 +444,7 @@ export function buildRealmLife(env) {
             const life = new Float32Array(bubbles.length * 4), pts = [];
             bubbles.forEach((b, i) => {
                 mesh.setMatrixAt(i, m4.makeTranslation(b.x, b.y, b.z));
-                mesh.setColorAt(i, col.set(rnd() < 0.5 ? 0xffb347 : 0xff7a1a));
+                mesh.setColorAt(i, col.set(rnd() < 0.5 ? 0xd9310b : 0x9a1c0c));
                 life.set([b.size, b.period, b.phase, 0], i * 4);
                 pts.push([b.x, b.y, b.z]);
             });
@@ -497,7 +498,7 @@ export function buildRealmLife(env) {
             const pos = new Float32Array(flies.length * 3), cl = new Float32Array(flies.length * 3), life = new Float32Array(flies.length * 4), pts = [];
             flies.forEach((f, i) => {
                 pos.set([f.x, f.y, f.z], i * 3);
-                col.set(rnd() < 0.7 ? 0xe6ff8a : 0xf9a8ff); cl.set([col.r, col.g, col.b], i * 3);
+                col.set(rnd() < 0.7 ? 0xc8f03a : 0xf05ad8); cl.set([col.r, col.g, col.b], i * 3);
                 life.set([f.wander, f.speed, f.seed, f.blink], i * 4);
                 pts.push([f.x, f.y, f.z]);
             });
@@ -629,7 +630,7 @@ export function buildRealmLife(env) {
             specs.forEach(({ kind, key, list }) => list.forEach(e => {
                 if (kind === 'birds') {
                     const a = e.phase + t * e.speed;
-                    out.push({ kind, key, x: e.c[0] + Math.cos(a) * e.r, y: e.c[1] + Math.sin(a * 2 + e.seed * TAU) * 0.45, z: e.c[2] + Math.sin(a) * e.r, r: 0.9 });
+                    out.push({ kind, key, x: e.c[0] + Math.cos(a) * e.r, y: e.c[1] + Math.sin(a * 2 + e.seed * TAU) * 0.45, z: e.c[2] + Math.sin(a) * e.r, r: 0.8 * BIRD_SIZE });
                 } else if (kind === 'critters') {
                     const h = _fract(t * 0.3 + e.seed);
                     const hop = e.rabbit && !calm && h <= 0.1 ? Math.sin(h * 31.4159) * 0.9 * e.scale : 0;

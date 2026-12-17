@@ -136,8 +136,24 @@ async function boot(page, map) {
                 let ux = m.x - near.x, uz = m.z - near.z; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
                 close = { pos: [m.x - ux * 11, m.y + 5, m.z - uz * 11], look: [m.x, m.y + 0.5, m.z] };
             }
+            // And a look at its second kind: the birds, the embers, the fireflies.
+            const second = { woods: 'birds', ember: 'embers', fae: 'fireflies' }[key];
+            const two = samples.filter(s => s.kind === second);
+            let close2 = null;
+            if (two.length) {
+                let cx = 0, cy = 0, cz = 0;
+                const m = two[0];
+                const group = two.filter(s => Math.hypot(s.x - m.x, s.z - m.z) < 12);
+                group.forEach(s => { cx += s.x; cy += s.y; cz += s.z; });
+                cx /= group.length; cy /= group.length; cz /= group.length;
+                let near = P[0], nd = 1e9;
+                P.forEach(p => { const d = Math.hypot(p.x - cx, p.z - cz); if (d < nd) { nd = d; near = p; } });
+                let ux = cx - near.x, uz = cz - near.z; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+                const back = second === 'birds' ? 18 : 12;
+                close2 = { pos: [cx - ux * back, cy + (second === 'birds' ? 3 : 4), cz - uz * back], look: [cx, cy, cz] };
+            }
             const fwd = P[best].clone().sub(P[best - 1]).setY(0).normalize();
-            out[key] = { block: best, inView: bestN, raised, close,
+            out[key] = { block: best, inView: bestN, raised, close, close2,
                          play: { pos: [P[best].x - fwd.x * 14, 22, P[best].z - fwd.z * 14], look: [P[best].x + fwd.x * 10, 1.2, P[best].z + fwd.z * 10] } };
         }
         return out;
@@ -228,6 +244,7 @@ async function boot(page, map) {
                 comets += a.filter(s => s.kind === 'comets').length;
                 if (a.length !== b.length) continue;
                 a.forEach((s, i) => { if (s.kind === 'comets') return;
+                    if (s.kind === 'embers' && b[i].y < s.y) return;      // burnt out, starting again at the bottom
                     const v = Math.hypot(b[i].x - s.x, b[i].y - s.y, b[i].z - s.z) / 0.02 * rate;
                     by[s.kind] = Math.max(by[s.kind] || 0, +v.toFixed(2)); });
             }
@@ -348,7 +365,7 @@ async function boot(page, map) {
         await page.waitForTimeout(1200);
         await snap(`${key}-play-b${v.block}`);
     }
-    for (const which of ['raised', 'close']) for (const [key, v] of Object.entries(views)) {
+    for (const which of ['raised', 'close', 'close2']) for (const [key, v] of Object.entries(views)) {
         if (!v[which]) continue;
         await page.evaluate(async view => {
             const R = await import('/src/engine/Renderer.js');
@@ -359,27 +376,32 @@ async function boot(page, map) {
         await page.waitForTimeout(1200);
         await snap(`${key}-${which}`);
     }
-    // A comet mid-fall, from a raised view facing it.
+    // A comet a third of the way down its fall, seen from the island: the
+    // match is paused (so the clock holds) and the shaders' clock set to it.
     const comet = await page.evaluate(async () => {
         const R = await import('/src/engine/Renderer.js');
+        const S = (await import('/src/core/GameState.js')).state;
         const life = R.qaRealmLife();
-        for (let dt = 0; dt < 60; dt += 0.1) {
-            const c = life.sample(life.time + dt).find(s => s.kind === 'comets');
-            if (c) return { dt, c };
+        let hit = null;
+        for (let t = 0; t < 60 && !hit; t += 0.05) {
+            const c = life.sample(t).find(s => s.kind === 'comets');
+            if (c) hit = { t: t + 0.8, c: life.sample(t + 0.8).find(s => s.kind === 'comets') };
         }
-        return null;
+        if (!hit || !hit.c) return null;
+        R.setGamePaused(true);
+        life.uniforms.uTime.value = hit.t;
+        const last = S.hbd.length - 1;
+        let near = R.getPos(0), nd = 1e9;
+        for (let i = 0; i <= last; i++) { const p = R.getPos(i); const d = Math.hypot(p.x - hit.c.x, p.z - hit.c.z); if (d < nd) { nd = d; near = p; } }
+        S.cameraState = 'MINIGAME';
+        const cam = R.getCamera();
+        cam.position.set(near.x, 10, near.z); cam.lookAt(hit.c.x, hit.c.y - 6, hit.c.z);
+        return hit;
     });
     if (comet) {
-        // Wait until it is a third of the way down, and look at it from the island.
-        await page.waitForTimeout(Math.max(0, comet.dt * 1000 + 700));
-        await page.evaluate(async c => {
-            const R = await import('/src/engine/Renderer.js');
-            const S = (await import('/src/core/GameState.js')).state;
-            S.cameraState = 'MINIGAME';
-            const cam = R.getCamera(); cam.position.set(c.x - 40, c.y + 4, c.z - 40); cam.lookAt(c.x, c.y - 12, c.z);
-        }, comet.c);
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(700);
         await snap('void-comet');
+        await page.evaluate(async () => (await import('/src/engine/Renderer.js')).setGamePaused(false));
     }
 
     // ---- City has none of it ----
@@ -406,8 +428,9 @@ import sys, json, os
 from PIL import Image, ImageDraw
 files = json.loads(sys.argv[1]); out = sys.argv[2]
 W, H = ${W}, ${H}
-groups = [('play', [f for f in files if '-play' in f[0]]), ('raised', [f for f in files if '-raised' in f[0] or 'comet' in f[0]]),
-          ('close', [f for f in files if '-close' in f[0]])]
+groups = [('play', [f for f in files if '-play' in f[0]]), ('raised', [f for f in files if '-raised' in f[0]]),
+          ('close', [f for f in files if '-close' in f[0] and 'close2' not in f[0]]),
+          ('close2', [f for f in files if '-close2' in f[0] or 'comet' in f[0]])]
 for gname, fs in groups:
     if not fs: continue
     sheet = Image.new('RGB', (W * min(4, len(fs)), H * ((len(fs) + 3) // 4)), (0, 0, 0))
