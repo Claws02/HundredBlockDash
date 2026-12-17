@@ -3,6 +3,7 @@
 // Relies on the global CANNON object from the CDN script.
 // Call init() once, then use the public API.
 // ============================================================
+import { ITEMS } from '../config/GameConfig.js';
 
 let world, floorMat, diceMat;
 let w1, w2, w3, w4; // wall bodies for bounding the dice roll
@@ -118,7 +119,8 @@ export function readTopFace(d) {
 }
 
 export function readResult(mode) {
-    if (mode === 'cursed_forced') return Math.random() < 0.5 ? 1 : 2;
+    // Cursed Die: 1 to ITEMS.cursed_die.amount (the shop copy names the same number).
+    if (mode === 'cursed_forced') return 1 + Math.floor(Math.random() * ITEMS.cursed_die.amount);
     if (mode === 'forced_5') return 5;
     if (mode === 'double' && activeDice.length === 2)
         return readTopFace(activeDice[0]) + readTopFace(activeDice[1]);
