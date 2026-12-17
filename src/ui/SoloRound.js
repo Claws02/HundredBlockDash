@@ -24,7 +24,8 @@
 
 import { state } from '../core/GameState.js';
 import { PLAYER_SLOTS } from '../config/GameConfig.js';
-import { MG_INFO, MG_NET_INFO } from '../claw-core/config/MinigameRegistry.js';
+import { MG_INFO, MG_NET_INFO, MG_COURSE } from '../claw-core/config/MinigameRegistry.js';
+import { createCourseMap } from '../claw-core/minigames/CourseMap.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
 
 const _el = id => document.getElementById(id);
@@ -168,6 +169,7 @@ export function showResults(type, table, winner, tied, paid, coins) {
         || ((table || []).find(t => t.seat === seat) || {}).name || 'Nobody';
     if (_el('solo-board-margin')) _el('solo-board-margin').textContent = marginLine(type, rows, winner, tied, nameOf);
     if (_el('solo-board-note')) _el('solo-board-note').textContent = '';
+    _courseMap(type, rows);
     sfx('mg_win');
 
     // Older hosts send no coin list; their board stays on the scores.
@@ -178,6 +180,7 @@ export function showResults(type, table, winner, tied, paid, coins) {
 function _showCoins(rows, coins, winner, paid) {
     const board = _el('solo-board');
     if (!board || board.style.display === 'none') return;
+    _courseMap(null);
     if (_el('solo-board-kicker')) _el('solo-board-kicker').textContent = 'COINS';
     if (_el('solo-board-margin')) _el('solo-board-margin').textContent = '';
     const by = new Map(coins.map(c => [c.seat, c.coins || 0]));
@@ -202,9 +205,29 @@ function _showCoins(rows, coins, winner, paid) {
     sfx('coin_gain');
 }
 
+// Races with a course (Speed Boat) show where everyone got to, under the
+// scores, the same river map the race showed. The score each phone sent is
+// turned back into a place on the course by MG_COURSE; null takes it down.
+function _courseMap(type, rows) {
+    const old = document.getElementById('solo-course');
+    if (old) old.remove();
+    const toP = type && MG_COURSE[type];
+    const list = _el('solo-rows');
+    if (!toP || !list || !rows || !rows.length) return;
+    const map = createCourseMap({});
+    map.el.id = 'solo-course';
+    map.el.style.margin = '10px 4px 0';
+    list.insertAdjacentElement('afterend', map.el);
+    map.update(rows.map(r => {
+        const slot = PLAYER_SLOTS[r.seat] || PLAYER_SLOTS[0];
+        return { id: r.seat, p: toP(r.score), color: slot.hex, label: String(r.name || '').slice(0, 10) };
+    }));
+}
+
 /** Take everything down. */
 export function hide() {
     if (_flipT) { clearTimeout(_flipT); _flipT = null; }
+    _courseMap(null);
     _layer(false);
     const go = _el('btn-solo-go');
     if (go) go.onclick = null;

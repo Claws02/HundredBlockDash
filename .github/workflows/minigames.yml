@@ -1,6 +1,6 @@
 name: Minigame sweep
 
-# Plays every minigame from the arcade in a real (software) browser and checks
+# Plays the chosen minigames from the arcade in a real (software) browser and checks
 # each one ends on the FINAL SCORE screen and then the coins screen. Pictures of
 # the first dozen FINAL SCORE screens are printed into the log (base64, between
 # markers), because artifact downloads are not reachable from every session.
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Comma-separated game ids (blank = all)'
+        description: 'Comma-separated game ids (blank = qa/SWEEP_GAMES, "all" = every game)'
         required: false
         default: ''
       seconds:
@@ -38,24 +38,38 @@ jobs:
           python3 -m pip install --quiet pillow
       - name: Final score is reported by every game
         run: node src/claw-core/minigames/tools/finalscore.test.mjs
+      # Which games to play. Each minigame is its own file and a change to one
+      # does not touch the others, so a push plays only the games named in
+      # qa/SWEEP_GAMES (set it in the same commit as the change). "all" plays
+      # every game, for changes to the shared end screens or the manager.
+      - name: Pick the games
+        id: pick
+        run: |
+          LIST="${{ github.event.inputs.only }}"
+          [ -n "$LIST" ] || LIST="$(tr -d ' \n' < qa/SWEEP_GAMES 2>/dev/null)"
+          [ -n "$LIST" ] || LIST=all
+          echo "Playing: $LIST"
+          echo "list=$LIST" >> "$GITHUB_OUTPUT"
+          [ "$LIST" = all ] && echo "only=" >> "$GITHUB_OUTPUT" || echo "only=$LIST" >> "$GITHUB_OUTPUT"
       - name: Serve the game
         run: |
           rm -f qa/shot-*.png
           nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
           npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
       - name: Online round on two phones, a 2D game (final score, then coins)
+        if: steps.pick.outputs.list == 'all' || contains(format(',{0},', steps.pick.outputs.list), ',lootcatch,')
         env:
           QA_GAME: lootcatch
         run: node qa/netmg.js
       - name: Online round on two phones, a 3D time trial (Speed Boat)
-        if: always()
+        if: always() && (steps.pick.outputs.list == 'all' || contains(format(',{0},', steps.pick.outputs.list), ',speedboat,'))
         env:
           QA_GAME: speedboat
         run: node qa/netmg.js
       - name: Play every game from the arcade
         if: always()
         env:
-          QA_ONLY: ${{ github.event.inputs.only }}
+          QA_ONLY: ${{ steps.pick.outputs.only }}
         run: |
           node qa/arcade.js "${{ github.event.inputs.seconds || '75' }}"
       - name: Print small copies into the log

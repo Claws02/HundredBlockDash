@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-17 · Speed Boat river map, minigame load cover, and sweeps that play only the changed game
+
+- **Did:** claw-core pointer bumped to 7bac6e9, the top of claw-core #46 (final score), #47 (load cover) and #48 (Speed Boat map). Caleb chose a river map for Speed Boat during the race and on the end screen: claw-core draws it in the race and on FINAL SCORE; online rounds draw it under the scores in `SoloRound.showResults` from `MG_COURSE`, and take it down for the coins. Caleb asked that a change to one minigame not retest them all: the Minigame sweep now plays only the games listed in `qa/SWEEP_GAMES` (here `speedboat`), and the two online steps run only when their game is listed; `all` plays every game and is for changes to the shared end screens or the manager. The arcade probe now counts a game as started only when its layer is showing, because a game force-ended just before could leave the active flag set while the next one was still loading (the false "Rift Dive resolved at 7 s").
+- **Verified:** `qa/parsecheck.sh` clean with the new claw-core; claw-core's own tests pass. The Speed Boat-only sweep on this push prints the online board and the arcade end screen.
+- **Left:** Phone check: a two-player Speed Boat race on one phone, and an online race.
+
 ## 2026-12-17 · Every minigame ends on its final score, then the coins
 
 - **Did:** Caleb asked that every minigame show an intro, the play, a screen with the exact final score so players see how close it was, then a coins screen for the winner. The shared-screen side is in claw-core (`FinalScore.js`, pointer bumped to c3dfebb): every game ends on FINAL SCORE with both scores, the unit, and who won by how much, then SEE COINS. Online rounds (`src/net/NetMinigame.js`, `src/ui/SoloRound.js`) show the same two screens: FINAL SCORE with the margin line for `SoloRound.SCORE_MS` (4.2 s), then COINS for `COINS_MS` (3.4 s); the host sends the coins in the result so every phone shows the same numbers the purse pays. A seat still playing when the round closes (a time trial somebody else finished) now scores the progress it last sent, and the host's own seat reads its game directly, instead of scoring zero. `qa/netmg.js` takes `QA_GAME` to pin the game, and records every board screen inside the page, so a slow page cannot miss the 4 s final score screen between two samples.

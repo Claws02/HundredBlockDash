@@ -81,7 +81,11 @@ const PER_GAME = parseInt(process.argv[2] || '90', 10);
                              coins: !!document.querySelector('.mg-score-screen:not(.mg-final-screen)') };
                 } catch (e) { return { r: 'ERR:' + e.message }; }
             });
-            if (st.mgActive) sawActive = true;
+            // Only once the game's layer is up: a game force-ended before this one
+            // can leave mgActive set while the next one is still loading behind
+            // the selector, and that read as "resolved" before it had begun
+            // (Rift Dive, after Block Party timed out, 7 s, no final screen).
+            if (st.mgActive && st.layerVisible) sawActive = true;
             if (st.final && !finalText) {
                 finalText = st.final.replace(/\s+/g, ' ').trim();
                 // A picture of the first few, for the PR and the phone check.

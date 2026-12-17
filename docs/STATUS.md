@@ -7,6 +7,8 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 
 ## In flight
 
+Minigame end screens (`claude/mg-final-score`): FINAL SCORE then coins in every game, a load cover before the first frame, and the Speed Boat river map; needs claw-core #46, #47, #48 merged first. The Minigame sweep plays only the games in `qa/SWEEP_GAMES` (`all` for shared-code changes).
+
 Release push (Dec 2026), one PR per fix, Caleb merges:
 1. Bots skipping turns: fixed in `claude/fix-bot-turn-skips`, guarded by `npm run turns`.
 2. Characters sinking into the board: fixed in `claude/fix-token-sinking` (stacked on 1), guarded by `npm run tokens`.
