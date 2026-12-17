@@ -81,7 +81,8 @@ for (const surface of Object.keys(SURF)) {
             }
         }
         // Two seats on one space never share a spot.
-        const minGap = surface === 'tile' ? Math.min(1.2, narrowest) : 0.9;
+        // At a gate three or four queue in a zigzag; 1.1 keeps them from standing in each other.
+        const minGap = surface === 'tile' ? Math.min(1.2, narrowest) : surface === 'gate' ? 1.1 : 0.9;
         for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
             const g = Math.hypot(pts[i].x - pts[j].x, pts[i].z - pts[j].z);
             if (g < minGap) fail(`${surface} ${n}p: seats ${i} and ${j} are ${g.toFixed(2)} apart`);

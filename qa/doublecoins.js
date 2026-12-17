@@ -224,7 +224,8 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
             const NM = await import('/src/net/NetMinigame.js');
             NM.hostScore(0, sc[0]); NM.hostScore(1, sc[1]);
         }, scores);
-        await page.waitForTimeout(500);
+        // The scores show first; the coins screen follows SCORE_MS later.
+        await page.waitForTimeout(4800);
         const board = await page.evaluate(() => ({
             tag: (() => { const b = document.getElementById('solo-board-double'); return b && b.offsetParent ? b.textContent : ''; })(),
             rows: [...document.querySelectorAll('#solo-rows .solo-row')].map(r => r.textContent),

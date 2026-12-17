@@ -24,7 +24,8 @@
 
 import { state } from '../core/GameState.js';
 import { PLAYER_SLOTS } from '../config/GameConfig.js';
-import { MG_INFO, MG_NET_INFO } from '../claw-core/config/MinigameRegistry.js';
+import { MG_INFO, MG_NET_INFO, MG_COURSE } from '../claw-core/config/MinigameRegistry.js';
+import { createCourseMap } from '../claw-core/minigames/CourseMap.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
 
 const _el = id => document.getElementById(id);
@@ -126,71 +127,177 @@ export function beginNow() {
     _layer(false);
 }
 
+// The two screens after a round: the scores, then the coins they earned.
+// NetMinigame holds the board for both before the match carries on.
+export const SCORE_MS = 4200;
+export const COINS_MS = 3400;
+let _flipT = null;
+
 /**
- * The scoreboard. Every device shows the same table.
+ * The scoreboard, then the coins. Every device shows the same table.
  *
- * `award` is what each seat was paid for the game, [{ seat, base, coins }],
- * when the round pays out: `coins` is `base` doubled in a double coins game,
- * and the row then shows the sum ("10 ×2 = 20").
+ * First screen: each player's exact score, ranked, with a line saying by how
+ * much the winner won, so a close round reads as close and a rout as a rout.
+ * Second screen, SCORE_MS later: the coins each player takes away.
  */
-export function showResults(type, table, winner, tied, paid, award = null, double = false) {
+export function showResults(type, table, winner, tied, paid, coins, double = false) {
     const info = MG_INFO[type] || {};
     _layer(true);
     const card = _el('solo-card'), board = _el('solo-board');
     if (card) card.style.display = 'none';
     if (board) board.style.display = 'flex';
+    if (_flipT) { clearTimeout(_flipT); _flipT = null; }
 
+    if (_el('solo-board-kicker')) _el('solo-board-kicker').textContent = 'FINAL SCORE';
     if (_el('solo-board-title')) _el('solo-board-title').textContent = info.title || 'MINIGAME';
+    // A DOUBLE COINS game says so on both screens, so the doubled sums on the
+    // coins screen never look like a mistake.
     if (_el('solo-board-double')) _el('solo-board-double').style.display = double ? '' : 'none';
 
     const rows = (table || []).slice().sort((a, b) => b.score - a.score || a.seat - b.seat);
+    const best = rows.length ? rows[0].score : 0;
     if (_el('solo-rows')) {
         _el('solo-rows').innerHTML = rows.map((r, i) => {
             const slot = PLAYER_SLOTS[r.seat] || PLAYER_SLOTS[0];
             const win  = r.seat === winner;
             const me   = r.seat === state.localSeat;
-            const a    = Array.isArray(award) ? award.find(x => x.seat === r.seat) : null;
-            const coins = !a ? ''
-                : double ? `<span class="sr-coins is-x2">🪙 ${a.base} ×2 = ${a.coins}</span>`
-                : `<span class="sr-coins">+${a.coins} 🪙</span>`;
             // A zero from somebody who never reported is not the same as a zero
             // from somebody who played badly, and pretending otherwise reads as
             // an insult. It is not distinguishable from here, so a zero is just
             // shown quietly.
-            return `<div class="solo-row${win ? ' is-win' : ''}${r.score === 0 ? ' is-quiet' : ''}${a ? ' has-coins' : ''}" style="--sp:${slot.hex}">` +
+            return `<div class="solo-row${win ? ' is-win' : ''}${r.score === 0 ? ' is-quiet' : ''}" style="--sp:${slot.hex}">` +
                    `<span class="sr-rank">${i + 1}</span>` +
                    `<span class="sr-name">${slot.icon} ${_esc(r.name)}${me ? '<span class="sr-you">YOU</span>' : ''}</span>` +
-                   `<span class="sr-score">${_fmt(type, r.score)}</span>${coins}</div>`;
+                   `<span class="sr-score">${_esc(_fmt(type, r.score, best))}</span></div>`;
+        }).join('');
+    }
+    const nameOf = seat => (state.players[seat] && state.players[seat].name)
+        || ((table || []).find(t => t.seat === seat) || {}).name || 'Nobody';
+    if (_el('solo-board-margin')) _el('solo-board-margin').textContent = marginLine(type, rows, winner, tied, nameOf);
+    if (_el('solo-board-note')) _el('solo-board-note').textContent = '';
+    _courseMap(type, rows);
+    sfx('mg_win');
+
+    // Older hosts send no coin list; their board stays on the scores.
+    if (!Array.isArray(coins)) return;
+    _flipT = setTimeout(() => { _flipT = null; _showCoins(rows, coins, winner, paid, double); }, SCORE_MS);
+}
+
+function _showCoins(rows, coins, winner, paid, double = false) {
+    const board = _el('solo-board');
+    if (!board || board.style.display === 'none') return;
+    _courseMap(null);
+    if (_el('solo-board-kicker')) _el('solo-board-kicker').textContent = 'COINS';
+    if (_el('solo-board-margin')) _el('solo-board-margin').textContent = '';
+    const by = new Map(coins.map(c => [c.seat, c]));
+    if (_el('solo-rows')) {
+        _el('solo-rows').innerHTML = rows.map((r, i) => {
+            const slot = PLAYER_SLOTS[r.seat] || PLAYER_SLOTS[0];
+            const c = by.get(r.seat) || {};
+            const n = c.coins || 0;
+            // Doubled, the row shows the sum ("10 ×2 = 20") so the player sees
+            // what the game earned and what the double made of it.
+            const shown = !n ? '—'
+                : double && c.base ? `🪙 ${c.base} ×2 = ${n}`
+                : `+${n} 🪙`;
+            const me = r.seat === state.localSeat;
+            return `<div class="solo-row${r.seat === winner ? ' is-win' : ''}${n ? '' : ' is-quiet'}" style="--sp:${slot.hex}">` +
+                   `<span class="sr-rank">${i + 1}</span>` +
+                   `<span class="sr-name">${slot.icon} ${_esc(r.name)}${me ? '<span class="sr-you">YOU</span>' : ''}</span>` +
+                   `<span class="sr-score sr-coins${double && n ? ' is-x2' : ''}">${shown}</span></div>`;
         }).join('');
     }
     if (_el('solo-board-note')) {
-        const w = (state.players[winner] && state.players[winner].name) || 'Nobody';
-        const line = tied
-            ? `Tied at the top — ${w} takes it on seat order.`
-            : `${w} takes the round.`;
         // A payday game paid everybody, and saying so is the point of it: the
         // person who came last still walked away with something.
-        const mine = (paid || []).find(p => p.seat === state.localSeat);
-        _el('solo-board-note').textContent = mine
-            ? `${line}  You keep your ${mine.coins} 🪙.`
-            : line;
+        _el('solo-board-note').textContent = (paid || []).length
+            ? 'Payday: everyone keeps what they caught, on top of their place.'
+            : 'Coins by place.';
     }
-    sfx('mg_win');
+    sfx('coin_gain');
+}
+
+// Races with a course (Speed Boat) show where everyone got to, under the
+// scores, the same river map the race showed. The score each phone sent is
+// turned back into a place on the course by MG_COURSE; null takes it down.
+function _courseMap(type, rows) {
+    const old = document.getElementById('solo-course');
+    if (old) old.remove();
+    const toP = type && MG_COURSE[type];
+    const list = _el('solo-rows');
+    if (!toP || !list || !rows || !rows.length) return;
+    const map = createCourseMap({});
+    map.el.id = 'solo-course';
+    map.el.style.margin = '10px 4px 0';
+    list.insertAdjacentElement('afterend', map.el);
+    map.update(rows.map(r => {
+        const slot = PLAYER_SLOTS[r.seat] || PLAYER_SLOTS[0];
+        return { id: r.seat, p: toP(r.score), color: slot.hex, label: String(r.name || '').slice(0, 10) };
+    }));
 }
 
 /** Take everything down. */
 export function hide() {
+    if (_flipT) { clearTimeout(_flipT); _flipT = null; }
+    _courseMap(null);
     _layer(false);
     const go = _el('btn-solo-go');
     if (go) go.onclick = null;
 }
 
 // Scores are reported as integers so they can be compared without worrying
-// about how any one game counts. Turning them back into something readable is
-// per-game, and the games that count in tenths say so here.
-const TENTHS = new Set(['steadyhand']);
+// about how any one game counts. Turning them back into something a player can
+// read is per game, and so is the line that says by how much the winner won.
+//
+// The three time trials score a finish as 1000 plus a point for every tenth of
+// a second under the cap, and an unfinished run as its share of the course
+// (0–1000). So two finishers are apart by (a - b) / 10 seconds.
+const RACES = new Set(['kartgp', 'speedboat', 'riftdive']);
+const UNITS = {
+    steadyhand:  { tenths: true, unit: 's' },
+    pancakes:    { tenths: true, unit: ' cm', words: ['centimetre', 'centimetres'] },
+    minigolf:    { words: ['point', 'points'] },
+    balloonpump: { words: ['point', 'points'] },
+    snapstrike:  { words: ['point', 'points'] },
+    shellgame:   { words: ['point', 'points'] },
+    oddoneout:   { words: ['tile', 'tiles'], suffix: ' found' },
+    lootcatch:   { words: ['coin', 'coins'], suffix: ' 🪙' },
+    treeclimb:   { words: ['coin', 'coins'], suffix: ' 🪙' },
+};
 
-function _fmt(type, score) {
-    if (TENTHS.has(type)) return `${(score / 10).toFixed(1)}s`;
-    return String(score);
+function _fmt(type, score, best) {
+    if (RACES.has(type)) {
+        if (score < 1000) return `${Math.round(score / 10)}% of the way`;
+        if (best >= 1000 && score < best) return `+${((best - score) / 10).toFixed(1)}s`;
+        return 'FINISHED';
+    }
+    const u = UNITS[type];
+    if (u && u.tenths) return `${(score / 10).toFixed(1)}${u.unit}`;
+    return `${score}${(u && u.suffix) || ''}`;
+}
+
+function _gap(type, d) {
+    const u = UNITS[type] || {};
+    if (u.tenths) return `${(d / 10).toFixed(1)}${u.unit === 's' ? 's' : u.unit}`;
+    const w = u.words || ['point', 'points'];
+    return `${d} ${d === 1 ? w[0] : w[1]}`;
+}
+
+/** One line under the scores: who won, and by how much. */
+export function marginLine(type, rows, winner, tied, nameOf) {
+    if (!rows || !rows.length) return '';
+    const w = nameOf(winner);
+    if (rows.length < 2) return `${w} takes the round.`;
+    const [a, b] = rows;
+    if (tied) return `Level at the top, ${w} takes it on seat order.`;
+    if (RACES.has(type)) {
+        if (a.score >= 1000 && b.score >= 1000) return `${w} won by ${((a.score - b.score) / 10).toFixed(1)} seconds.`;
+        if (a.score >= 1000) return rows.filter(r => r.score >= 1000).length === 1
+            ? `${w} was the only one to finish.` : `${w} finished first.`;
+        return `Nobody finished. ${w} got furthest, ${Math.round((a.score - b.score) / 10)}% of the course ahead of ${nameOf(b.seat)}.`;
+    }
+    const d = a.score - b.score;
+    return rows.length > 2
+        ? `${w} won by ${_gap(type, d)} over ${nameOf(b.seat)}.`
+        : `${w} won by ${_gap(type, d)}.`;
 }
