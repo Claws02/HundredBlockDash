@@ -3219,7 +3219,7 @@ body:not(.tabletop-mode) .tb-bottom .tb-round-hot {
 .home-blocks i:nth-child(5) { --c: #f87171; }
 #splash .stitle {
     font-size: min(calc(76px * var(--ts, 1)), 19vw) !important; line-height: .9; letter-spacing: 2px;
-    margin: 0; color: #fff; animation: none; transform: rotate(-3deg);
+    margin: 0; color: #fff; animation: none; transform: rotate(-3deg); white-space: nowrap;
     text-shadow: 0 1px 0 #ead9ff, 0 3px 0 #a274f2, 0 5px 0 #7134dc, 0 7px 0 #4c1d95,
                  0 14px 22px rgba(0,0,0,.55), 0 0 46px rgba(168,85,247,.45);
 }
@@ -3300,14 +3300,15 @@ body:not(.tabletop-mode) .tb-bottom .tb-round-hot {
     background: rgba(14,7,30,.74); border: 1px solid rgba(255,255,255,.13); border-radius: 22px;
     padding: 12px 14px 18px; box-shadow: 0 22px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.07);
 }
-.home-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin-bottom: 2px; }
+.home-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin-bottom: 2px; }
+.home-head-pad { width: 40px; }
 .home-back {
-    justify-self: start; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+    justify-self: start; white-space: nowrap; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 999px; cursor: pointer;
     background: rgba(255,255,255,.08); border: 1.5px solid rgba(255,255,255,.22); color: #fff;
     font-size: calc(17px * var(--ts, 1)); letter-spacing: 1px; box-shadow: 0 3px 0 rgba(0,0,0,.35);
 }
 .home-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
-.home-title { color: var(--gold); font-size: calc(23px * var(--ts, 1)); letter-spacing: 1.5px; white-space: nowrap; }
+.home-title { text-align: center; color: var(--gold); font-size: calc(22px * var(--ts, 1)); letter-spacing: 1.5px; white-space: nowrap; }
 .home-choice {
     display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 10px 14px; margin: 0;
     text-align: left; color: #fff; cursor: pointer; border-radius: 16px;
@@ -3327,6 +3328,8 @@ body:not(.tabletop-mode) .tb-bottom .tb-round-hot {
 .home-choice .hc-sub { font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: rgba(255,255,255,.7); line-height: 1.25; }
 .home-choice.sel { border-color: var(--gold); background: rgba(245,200,66,.14); box-shadow: 0 4px 0 rgba(0,0,0,.38), 0 0 0 3px rgba(245,200,66,.16); }
 .home-field { width: 100%; margin-top: 2px; }
+/* The draw-bag line only takes room when it has something to say. */
+#splash .seat-depth:empty { min-height: 0; margin-top: 0; }
 .home-label { color: rgba(255,255,255,.78); font-size: calc(17px * var(--ts, 1)); letter-spacing: 1.5px; margin: 4px 0 8px; }
 .home-label-note { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: calc(12px * var(--ts, 1)); letter-spacing: .2px; color: rgba(255,255,255,.5); }
 #splash .diff-chip {
@@ -3361,8 +3364,8 @@ body:not(.tabletop-mode) .tb-bottom .tb-round-hot {
 }
 /* Tablet: more room, bigger everything. */
 @media (min-width: 700px) and (min-height: 760px) {
-    #splash .screen-content { max-width: 470px; }
-    #splash .stitle { font-size: calc(104px * var(--ts, 1)) !important; }
+    #splash .screen-content { max-width: 500px; }
+    #splash .stitle { font-size: min(calc(100px * var(--ts, 1)), 11.5vw) !important; }
     .home-blocks i { width: 24px; height: 24px; border-radius: 6px; }
     .home-blocks i:nth-child(3) { width: 30px; height: 30px; }
     .home-tag { font-size: calc(16px * var(--ts, 1)); }
@@ -3378,6 +3381,7 @@ body:not(.tabletop-mode) .tb-bottom .tb-round-hot {
 @media (orientation: landscape) and (max-height: 560px) {
     #splash { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); padding-right: calc(env(safe-area-inset-right, 0px) + 74px); }
     #splash::before { height: 50vh; }
+    #splash .home-corner { flex-direction: column; }
     #splash .screen-content { max-width: 780px; flex-direction: row; align-items: center; gap: 28px; }
     .home-hero { flex: 1 1 0; margin: 0; }
     .home-panel { flex: 1 1 0; max-width: 380px; gap: 10px; }

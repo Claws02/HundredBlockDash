@@ -70,7 +70,10 @@ const visibleButtons = page => page.evaluate(() => {
     });
     return out.sort((a, b) => a.y - b.y);
 });
-const shown = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return !!e && !!e.offsetParent && getComputedStyle(e).display !== 'none'; }, sel);
+// Shown = laid out (an ancestor with display:none gives no client rects) and
+// not display:none itself. offsetParent alone reads a position:fixed overlay
+// (#lobby, the arcade) as hidden.
+const shown = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden'; }, sel);
 const panel = page => page.evaluate(() => document.getElementById('splash').dataset.panel);
 const small = list => list.filter(b => b.w < 44 || b.h < 44).map(b => `${b.id || b.text} ${Math.round(b.w)}x${Math.round(b.h)}`);
 const label = b => b.id || b.mode || b.text;
