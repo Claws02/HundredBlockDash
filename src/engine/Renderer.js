@@ -4114,6 +4114,35 @@ function _landmarkPlot(g, parent, segs) {
         }
     }
     const y = _hbdRealmY[key] - GROUND_STEP / 2, cx = g.position.x, cz = g.position.z;
+    _plotDisc(parent, st, y, cx, cz, r);
+    // A NECK, SO IT READS AS PART OF THE ISLAND. Where the plot still meets
+    // the island across a narrow waist (the crystal spur did, even after the
+    // join test above), a second, smaller disc halfway toward the path fills
+    // the waist. It sits at the plot's height, so wherever it lies over the
+    // island the island's ground is drawn, and it shows only in the gap. Its
+    // rim stays the road corridor plus a margin away from the path, and it is
+    // never laid over a lower realm's ground, which it would cover.
+    const n2 = _nearTrack(cx, cz, segs);
+    if (n2 && n2.d > 1e-3) {
+        const ux = (n2.px - cx) / n2.d, uz = (n2.pz - cz) / n2.d;
+        const off = r * 0.8, nx = cx + ux * off, nz = cz + uz * off;
+        const low = rad => {
+            for (let k = 0; k <= 12; k++) {
+                const a = k / 12 * Math.PI * 2, f = k === 12 ? 0 : rad;
+                const gy = _hbdGroundAt(nx + Math.cos(a) * f, nz + Math.sin(a) * f);
+                if (gy !== null && gy < y) return true;
+            }
+            return false;
+        };
+        let nr = Math.min(r * 0.85, (n2.d - off) - CLEAR_RAD - 1);
+        while (nr > 1.5 && low(nr)) nr -= 0.5;
+        if (nr > 1.5) _plotDisc(parent, st, y - 0.03, nx, nz, nr);
+    }
+}
+
+// One disc of a landmark's plot: a fan top tinted like the island's edge and
+// the rock under it, as _buildHBDSkirt draws the island's.
+function _plotDisc(parent, st, y, cx, cz, r) {
     const N = 40, ring = [];
     for (let k = 0; k < N; k++) {
         const a = k / N * Math.PI * 2;
