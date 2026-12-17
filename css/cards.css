@@ -80,6 +80,7 @@
     border-radius: 14px;
     font-size: calc(44px * var(--ts, 1)); line-height: 1.15; letter-spacing: 1px;
 }
+.m-amount .m-coin { font-size: .64em; line-height: 1; margin-top: -4px; }
 .m-amount.up {
     color: #ffd54a; background: rgba(245,200,66,.12); border: 2px solid rgba(245,200,66,.5);
     text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 0 18px rgba(245,200,66,.6);

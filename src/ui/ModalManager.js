@@ -108,7 +108,11 @@ export function showMessage(title, desc, icon, opts = {}) {
     descEl.style.display = coins && /^[-+\u2212]?\s*\d+\s*coins?!?$/i.test(String(desc || '').trim()) ? 'none' : '';
     const amt = document.getElementById('msg-amount');
     if (amt) {
-        amt.textContent = amountText(coins);
+        // The number and the coin as two pieces, so the coin can sit smaller
+        // than the figure it is counting.
+        const [num, coin] = amountText(coins).split(' ');
+        amt.textContent = num || '';
+        if (coin) { const c = document.createElement('span'); c.className = 'm-coin'; c.textContent = coin; amt.appendChild(c); }
         amt.classList.toggle('up', coins > 0);
         amt.classList.toggle('down', coins < 0);
         amt.style.display = coins ? '' : 'none';
