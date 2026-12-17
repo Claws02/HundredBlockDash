@@ -5,7 +5,7 @@ what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](
 
 ## 2026-12-17 · Hundred Block Dash: the shop is a market stall, not a pink table
 
-- **Did:** The shop space's building (`_buildHBDShopMesh` in `src/engine/Renderer.js`) was a brown box with a purple slab lying flat on top, which from the play camera read as a pink table. It is now a market stall: a counter with a purple front panel, four posts, a striped purple and white awning tipped toward the road with a scalloped edge, crates of fruit on the counter, and the gold sign kept. An earlier try on `claude/visual-shop-stall` named two variables that don't exist in this function (`awningColor`, `nodeId`), so the change never drew. This version defines both.
+- **Did:** The shop space's building (`_buildHBDShopMesh` in `src/engine/Renderer.js`) was a brown box with a purple slab lying flat on top, which from the play camera read as a pink table. It is now a market stall: a counter with a purple front panel, four posts, a striped purple and white awning tipped toward the road with a scalloped edge, crates of fruit on the counter, and the gold sign kept. An earlier try on `claude/visual-shop-stall` named two variables that don't exist in this function (`awningColor`, `nodeId`), so the change never drew. This version defines both. The gold sign is now a header board on the tall back posts, facing the road above the awning; it used to stand across the stall and cut through the stripes.
 - **Verified:** `qa/parsecheck.sh src` is clean. Screenshots run on this branch (hbdaudit realm views show the shops).
 - **Left:** Phone check: land on a shop space and look at the stall beside the path. `claude/visual-shop-stall` is superseded.
 

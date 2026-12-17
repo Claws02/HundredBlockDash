@@ -1130,7 +1130,10 @@ function _buildHBDShopMesh(idx, pos) {
         fruit.scale.set(1.1, 0.55, 1.2); fruit.position.set(-0.15, 1.33, -1.05 + i * 0.7); shopGrp.add(fruit);
     }
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 });
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 0.1), signMat); sign.position.set(0, 2.8, -0.9); shopGrp.add(sign);
+    // The gold sign is a header board on the tall back posts, facing the road
+    // over the top of the awning. (It used to stand across the stall at the
+    // awning's height and cut through the stripes.)
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 1.8), signMat); sign.position.set(0.55, 2.85, 0); shopGrp.add(sign);
     shopGrp.userData = { idx, type: '_shop' };
     boardGrp.add(shopGrp); tileMeshes.push(shopGrp);
 }
