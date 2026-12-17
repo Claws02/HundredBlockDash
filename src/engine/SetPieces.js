@@ -1180,7 +1180,7 @@ export function boostBurst(player, onDash) {
     kit.ghosts.forEach(gh => gh.material.color.setHex(player.color || 0xfde047));
     _show(kit.g);
     _show(_fxKit().ring); _ringAt(base, 0xfde047, 0, 1);
-    const lunge = calm ? 0 : 1.5;
+    const lunge = calm ? 0 : 2.4;
     // Owns the token's position for its length, so a cheer or the waiting
     // breath stands aside (Renderer._meshBusy), then puts it back exactly.
     // If anything else starts moving the token meanwhile (a hop), the lunge
