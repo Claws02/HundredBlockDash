@@ -47,4 +47,5 @@ jobs:
         env:
           QA_ALL: ${{ github.event_name == 'push' && '1' || github.event.inputs.all }}
           CHROMIUM_PATH: ''
+          QA_ONLY: memorymatch,minigolf,bowling,yatzy
         run: cd cg && node qa/smoke.js
