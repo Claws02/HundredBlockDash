@@ -162,6 +162,9 @@ async function forced(page, map, type, start, label) {
         if (type === 'anchor_trap') state.board[start].owner = 1;
         state.gameState = 'ACKNOWLEDGE';
         state.msgModalResolving = false;
+        // A real landing has no roll controls up; the reset between cases does.
+        const UI = await import('/src/ui/UIManager.js');
+        UI.hideActionRows(); UI.hideSwipeZone();
         const msg = GC.resolveSpaceEffect(p, type, state.board[start]);
         for (let i = 0; i < 80 && (state.cameraState !== 'FOLLOW' || SP.movingStats().props); i++) await new Promise(r => setTimeout(r, 100));
         const steps = state.pendingForcedMove, style = state.pendingForcedStyle;
@@ -177,13 +180,16 @@ async function forced(page, map, type, start, label) {
         // Watch the flight from inside the page, frame by frame: the token is
         // measured on the first frame after it lands, before anything else
         // (the coin's cheer) can move it.
-        const w = window.__mvWatch = { seen: false, cams: [], done: false, t0: 0, ms: 0, r: null };
+        const w = window.__mvWatch = { seen: false, cams: [], done: false, t0: 0, ms: 0, r: null,
+                                       freezeAt: SP.travelMs(style || 'drag') * 0.4, froze: false, frozen: false };
         const tick = () => {
             const st = SP.movingStats();
             if (!w.cams.includes(state.cameraState)) w.cams.push(state.cameraState);
             if (st.flights && !w.seen) { w.seen = true; w.t0 = performance.now(); }
+            // Hold the game clock part-way through for the picture (QA only).
+            if (w.seen && !w.froze && performance.now() - w.t0 > w.freezeAt) { w.froze = true; w.frozen = true; R.setGamePaused(true); }
             if (w.seen && !st.flights) {
-                w.ms = Math.round(performance.now() - w.t0);
+                w.ms = Math.round(performance.now() - w.t0 - (w.heldMs || 0));
                 const want = R.tokenRestPos(p, to).pos;
                 w.r = { pos: p.pos, off: +p.mesh.position.distanceTo(want).toFixed(3), scale: +p.mesh.scale.y.toFixed(3) };
                 w.done = true;
@@ -197,13 +203,21 @@ async function forced(page, map, type, start, label) {
     }, { type, start });
     ok(`${tag}: the move is queued with its animation style`, exp.steps !== 0 && !!exp.style, JSON.stringify(exp));
     const ms = await page.evaluate(async st => (await import('/src/engine/SetPieces.js')).travelMs(st), exp.style || 'drag');
-    let w = null, pictured = false, tSeen = 0;
+    let w = null;
     const t0 = Date.now();
-    while (Date.now() - t0 < 16000) {
+    while (Date.now() - t0 < 20000) {
         w = await page.evaluate(() => window.__mvWatch);
         if (!w || w.done) break;
-        if (w.seen && !tSeen) tSeen = Date.now();
-        if (tSeen && !pictured && Date.now() - tSeen > ms * 0.4) { pictured = true; await shot(page, `${map}-${label}`); }
+        if (w.frozen) {
+            await page.waitForTimeout(120);
+            await shot(page, `${map}-${label}`);
+            await page.evaluate(async () => {
+                const w = window.__mvWatch;
+                w.heldMs = performance.now() - w.t0 - w.freezeAt;
+                w.frozen = false;
+                (await import('/src/engine/Renderer.js')).setGamePaused(false);
+            });
+        }
         await page.waitForTimeout(30);
     }
     const s = await stats(page);
@@ -226,16 +240,32 @@ async function forced(page, map, type, start, label) {
 async function boost(page, map, start) {
     const tag = `${map}/boost`;
     const before = await stats(page);
+    // Freeze the game clock a quarter-second into the burst for the picture.
+    await page.evaluate(async (n0) => {
+        const SP = await import('/src/engine/SetPieces.js');
+        const R = await import('/src/engine/Renderer.js');
+        const w = window.__mvBoost = { seen: false, frozen: false, onBoard: 0 };
+        const t = performance.now();
+        const tick = () => {
+            const st = SP.movingStats();
+            if (!w.seen && (st.runs.boost || 0) > n0) { w.seen = performance.now(); w.onBoard = st.onBoard; }
+            if (w.seen && performance.now() - w.seen > 250) { w.frozen = true; R.setGamePaused(true); return; }
+            if (performance.now() - t < 8000) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    }, before.runs.boost || 0);
     await land(page, 0, 'boost', start);
     const t0 = Date.now();
     let s = null, seen = false;
-    while (Date.now() - t0 < 6000) {
-        s = await stats(page);
-        if ((s.runs.boost || 0) > (before.runs.boost || 0)) { seen = s.onBoard > 0; break; }
+    while (Date.now() - t0 < 8000) {
+        const b = await page.evaluate(() => window.__mvBoost);
+        if (b.frozen) { seen = b.onBoard > 0; break; }
         await page.waitForTimeout(40);
     }
     await page.waitForTimeout(120);
     await shot(page, `${map}-boost`);
+    await page.evaluate(async () => (await import('/src/engine/Renderer.js')).setGamePaused(false));
+    s = await stats(page);
     ok(`${tag}: the speed burst ran, on the board`, seen, JSON.stringify(s));
     ok(`${tag}: the result card comes up`, await cardUp(page));
     await page.waitForTimeout(700);
