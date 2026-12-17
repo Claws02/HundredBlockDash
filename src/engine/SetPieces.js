@@ -1160,12 +1160,16 @@ function _boostKit() {
     return _boostRig;
 }
 
+const _BOOST_S = 0.9, _BOOST_CALM_S = 0.5, _BOOST_LEAD = 0.6;
+/** How long the result card waits for the burst's dash, in ms. */
+export function boostLeadMs() { return Math.round((_calm() ? _BOOST_CALM_S : _BOOST_S) * _BOOST_LEAD * 1000); }
+
 export function boostBurst(player) {
     const m = player && player.mesh;
     if (!m || !getScene()) return;
     _ran('boost');
     const calm = _calm();
-    const dur = calm ? 0.5 : 0.9;
+    const dur = calm ? _BOOST_CALM_S : _BOOST_S;
     const kit = _boostKit();
     const base = m.position.clone();
     const { fwd } = tokenRestPos(player, player.pos);

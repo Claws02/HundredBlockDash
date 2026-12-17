@@ -18,9 +18,12 @@ const path = require('path');
 const AGENT = fs.readFileSync(path.join(__dirname, 'agent.js'), 'utf8');
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8129/index.html';
 const pass = [], fail = [];
-const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
+// Printed as they happen, so a probe that dies part-way still says how far it got.
+const ok = (n, c, d) => { const l = n + (d ? ` — ${d}` : ''); (c ? pass : fail).push(l); console.log((c ? 'PASS ' : 'FAIL ') + l); };
+const consoleErrors = [];
 
 async function boot(page, map) {
+    const want = map;
     await page.goto(BASE, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.CITY_GRAPH_REF, null, { timeout: 30000 });
     await page.addScriptTag({ content: AGENT });
@@ -31,14 +34,19 @@ async function boot(page, map) {
     while (Date.now() - t0 < 240000) {
         st = await page.evaluate(async () => {
             (await import('/src/engine/Renderer.js')).skipFlyover();
-            for (const id of ['btn-msg-continue', 'btn-cb-start']) { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }
+            for (const id of ['btn-msg-continue', 'btn-cb-start', 'btn-hbd-story-begin']) { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }
             const S = window.__QA.snapshot();
             return S.gameState + ':' + S.activePlayer;
         }).catch(() => '');
-        if (st === 'PRE_ROLL:0') break;
+        if (st === 'PRE_ROLL:0') {
+            // The opening story card sits over a board that is already at the roll.
+            const clear = await page.evaluate(() => !['btn-hbd-story-begin', 'btn-cb-start'].some(id => { const b = document.getElementById(id); return b && b.offsetParent; }));
+            if (clear) break;
+        }
         await page.waitForTimeout(700);
     }
-    return st === 'PRE_ROLL:0';
+    const onMap = await page.evaluate(async () => (await import("/src/core/GameState.js")).state.selectedMap);
+    return st === "PRE_ROLL:0" && onMap === want ? true : (console.log(`boot: ${st} on ${onMap}`), false);
 }
 
 // Put seat `seat` on `start`, make that space `type`, land on it. Returns once
@@ -119,6 +127,11 @@ const reset = page => page.evaluate(async () => {
     GC.startPreRoll();
 });
 
+async function safe(label, fn) {
+    try { return await fn(); }
+    catch (e) { ok(`${label}: ran without throwing`, false, String(e && e.message).split('\n')[0]); return 0; }
+}
+
 async function shot(page, name) { await page.screenshot({ path: path.join(__dirname, `shot-movespaces-${name}.png`) }); }
 
 // One forced-travel space, end to end, for the human seat.
@@ -141,7 +154,12 @@ async function forced(page, map, type, start, label) {
         if (seenFlight && s.flights === 0) { flightMs = Date.now() - tFly; break; }
         await page.waitForTimeout(40);
     }
-    ok(`${tag}: the set piece ran (${exp.style})`, seenFlight && (s.runs[exp.style] || 0) > (before.runs[exp.style] || 0), JSON.stringify(s.runs));
+    const diag = await page.evaluate(async () => {
+        const { state } = await import('/src/core/GameState.js');
+        const D = await import('/src/core/Director.js');
+        return { gs: state.gameState, fm: state.pendingForcedMove, res: state.msgModalResolving, dir: D.debugState() };
+    });
+    ok(`${tag}: the set piece ran (${exp.style})`, seenFlight && (s.runs[exp.style] || 0) > (before.runs[exp.style] || 0), JSON.stringify({ runs: s.runs, seenFlight, diag, cerr: consoleErrors.slice(-2) }));
     ok(`${tag}: the camera stayed on FOLLOW`, seenCam.size === 1 && seenCam.has('FOLLOW'), [...seenCam].join(','));
     const r = await restCheck(page, 0, exp.to);
     ok(`${tag}: the token ended on exactly the right space`, r.pos === exp.to && r.off < 0.05 && Math.abs(r.scale - 1) < 0.01, JSON.stringify({ ...r, want: exp.to }));
@@ -214,6 +232,7 @@ async function botTurn(page, map, type, start) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
     await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('hbd_seen_howto', 'true'); localStorage.setItem('hbd_seen_city_briefing', 'true'); } catch (e) {} });
 
     // ── Hundred Block Dash: every moving space lives here ───────────────────
@@ -226,14 +245,14 @@ async function botTurn(page, map, type, start) {
     });
     // Starts and ends kept off the Rift and the Crown.
     const pick = (s, steps) => { let x = s; while ([x, x + steps].some(v => v === H.gate || v <= 0 || v >= H.fin)) x++; return x; };
-    await boost(page, 'hbd', pick(5, 0));
-    const tLaunch = await forced(page, 'hbd', 'cfwd', pick(8, 10), 'launch');
-    await forced(page, 'hbd', 'shortcut', pick(4, 8), 'shortcut');
-    await forced(page, 'hbd', 'cbwd', pick(34, -10), 'pulledback');
-    await forced(page, 'hbd', 'anchor_trap', pick(27, -5), 'anchor');
+    await safe('boost hbd', () => boost(page, 'hbd', pick(5, 0)));
+    const tLaunch = await safe('forced hbd launch', () => forced(page, 'hbd', 'cfwd', pick(8, 10), 'launch'));
+    await safe('forced hbd shortcut', () => forced(page, 'hbd', 'shortcut', pick(4, 8), 'shortcut'));
+    await safe('forced hbd pulledback', () => forced(page, 'hbd', 'cbwd', pick(34, -10), 'pulledback'));
+    await safe('forced hbd anchor', () => forced(page, 'hbd', 'anchor_trap', pick(27, -5), 'anchor'));
     // Reduce Motion: the same move, shorter and calmer, same landing.
     await page.evaluate(async () => (await import('/src/core/Settings.js')).set('reduceMotion', true));
-    const tCalm = await forced(page, 'hbd', 'cfwd', pick(12, 10), 'launch-calm');
+    const tCalm = await safe('forced hbd calm', () => forced(page, 'hbd', 'cfwd', pick(12, 10), 'launch-calm'));
     ok('hbd: Reduce Motion plays a shorter launch', tCalm > 0 && tCalm < tLaunch && tCalm < 1100, `${tCalm} ms vs ${tLaunch} ms`);
     await page.evaluate(async () => (await import('/src/core/Settings.js')).set('reduceMotion', false));
     // A joined phone: the replay flies the other seat's token and lands it on
@@ -253,7 +272,7 @@ async function botTurn(page, map, type, start) {
         return { mid, off: +off.toFixed(3), cam: state.cameraState, posUnchanged: p.pos === from, ...SP.movingStats() };
     }, pick(20, 0));
     ok('hbd: a replayed launch lands the token on its seat and leaves nothing', rep.mid === 1 && rep.off < 0.05 && rep.cam === 'FOLLOW' && rep.onBoard === 0 && rep.flights === 0 && rep.posUnchanged, JSON.stringify(rep));
-    await botTurn(page, 'hbd', 'cfwd', pick(40, 10));
+    await safe('botTurn hbd', () => botTurn(page, 'hbd', 'cfwd', pick(40, 10)));
 
     // ── City Circuit: Boost, and the Anchor (an item sets it) ───────────────
     ok('city: a match reaches the first roll', await boot(page, 'city_circuit'));
@@ -264,12 +283,12 @@ async function botTurn(page, map, type, start) {
         const g = ActiveMap.gateNode();
         return ActiveMap.ordered().filter(n => n !== g && n !== 'r1');
     });
-    await boost(page, 'city', ring[4]);
-    await forced(page, 'city', 'anchor_trap', ring[14], 'anchor');
+    await safe('boost city', () => boost(page, 'city', ring[4]));
+    await safe('forced city', () => forced(page, 'city', 'anchor_trap', ring[14], 'anchor'));
     // Launch is not in City's pools, but the graph walk still has to hold if
     // anything ever puts one there.
-    await forced(page, 'city', 'cfwd', ring[2], 'launch');
-    await botTurn(page, 'city', 'anchor_trap', ring[20]);
+    await safe('forced city', () => forced(page, 'city', 'cfwd', ring[2], 'launch'));
+    await safe('botTurn city', () => botTurn(page, 'city', 'anchor_trap', ring[20]));
 
     // ── Star Territory: Boost and the Anchor ────────────────────────────────
     ok('star: a match reaches the first roll', await boot(page, 'star_territory'));
@@ -280,12 +299,11 @@ async function botTurn(page, map, type, start) {
         const g = ActiveMap.gateNode();
         return ActiveMap.ordered().filter(n => n !== g && state.board[n] && state.board[n].type !== 'plinth');
     });
-    await boost(page, 'star', sring[5]);
-    await forced(page, 'star', 'anchor_trap', sring[12], 'anchor');
+    await safe('boost star', () => boost(page, 'star', sring[5]));
+    await safe('forced star', () => forced(page, 'star', 'anchor_trap', sring[12], 'anchor'));
 
     ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
-    console.log(pass.map(p => 'PASS ' + p).join('\n'));
-    console.log(fail.map(p => 'FAIL ' + p).join('\n'));
+    if (consoleErrors.length) console.log('console errors: ' + consoleErrors.slice(0, 5).join(' | '));
     console.log(`MOVESPACES ${pass.length}/${pass.length + fail.length}`);
     await browser.close();
     process.exit(fail.length ? 1 : 0);

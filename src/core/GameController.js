@@ -1230,6 +1230,9 @@ export function resolveSpace(p) {
             }
         });
         if (unboxAt) Fx.play('mysteryUnbox', { node: p.pos, seat: p.id }, () => { Renderer.endCinematic(); thenShow(); });
+        // The Boost's speed burst is on the board, and the card's backdrop
+        // would hide it: give it its dash before the card comes up.
+        else if (space.type === 'boost') Director.wait(SetPieces.boostLeadMs(), thenShow);
         else thenShow();
     });
 }
@@ -1281,8 +1284,8 @@ export function resolveSpaceEffect(p, spaceType, space) {
         }
         case 'boost': {
             state.rollAgainPending = true; sfx('boost'); haptic([30,50,30]);
-            // A speed burst under the result card, before the re-roll. It
-            // never holds the turn: the card's own floor is longer than it.
+            // A speed burst before the re-roll. The card waits for its dash
+            // (resolveSpace), then the burst fades out under it.
             Fx.play('boostBurst', { seat: p.id, node: p.pos });
             _checkContract(p, 'land_type', 'boost');
             return `⚡ BOOST! ${p.name} rolls again!`;
