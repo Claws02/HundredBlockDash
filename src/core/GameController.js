@@ -1205,6 +1205,7 @@ export function resolveSpace(p) {
         // The item is already in the bag by now — this is the reveal, not the
         // grant, so an interrupted animation cannot cost anybody anything.
         const unboxAt = state.pendingUnbox; state.pendingUnbox = null;
+        const boostAt = state.pendingBoostBurst && space.type === 'boost'; state.pendingBoostBurst = false;
         const thenShow = () => Director.hold('LAND_SETTLE', () => {
             if (state.gameState !== 'ACKNOWLEDGE') return;
             // A full bag: the discard picker is the result card for this space.
@@ -1231,8 +1232,8 @@ export function resolveSpace(p) {
         });
         if (unboxAt) Fx.play('mysteryUnbox', { node: p.pos, seat: p.id }, () => { Renderer.endCinematic(); thenShow(); });
         // The Boost's speed burst is on the board, and the card's backdrop
-        // would hide it: give it its dash before the card comes up.
-        else if (space.type === 'boost') Director.wait(SetPieces.boostLeadMs(), thenShow);
+        // would hide it: the card comes up once its dash is done.
+        else if (boostAt) Fx.play('boostBurst', { seat: p.id, node: p.pos }, thenShow);
         else thenShow();
     });
 }
@@ -1284,9 +1285,9 @@ export function resolveSpaceEffect(p, spaceType, space) {
         }
         case 'boost': {
             state.rollAgainPending = true; sfx('boost'); haptic([30,50,30]);
-            // A speed burst before the re-roll. The card waits for its dash
-            // (resolveSpace), then the burst fades out under it.
-            Fx.play('boostBurst', { seat: p.id, node: p.pos });
+            // A speed burst before the re-roll: resolveSpace plays it and
+            // raises the card once its dash is done (it fades out under it).
+            state.pendingBoostBurst = true;
             _checkContract(p, 'land_type', 'boost');
             return `⚡ BOOST! ${p.name} rolls again!`;
         }

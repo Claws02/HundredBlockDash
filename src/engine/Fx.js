@@ -74,7 +74,7 @@ const FX = {
     // Moving spaces. Named by seat and node ids, so a phone that joined flies
     // the same token down the same road to the same space. The host moves the
     // rules (p.pos) only when its own copy lands; a client's copy is the look.
-    boostBurst:   (a, done) => { SetPieces.boostBurst(_seat(a.seat)); done && done(); },
+    boostBurst:   (a, done) => SetPieces.boostBurst(_seat(a.seat), done || (() => {})),
     forcedTravel: (a, done) => SetPieces.forcedTravel(_seat(a.seat), a.to, a.path, a.style, done || (() => {})),
     // Star Territory. Both are named entirely by DATA a client can resolve on
     // its own — a seat, two node ids — so the comet crosses every device's

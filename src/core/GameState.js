@@ -145,6 +145,8 @@ export const state = {
     // How that move is animated: 'launch', 'chute', 'yank' or 'drag' (the
     // set pieces in SetPieces.forcedTravel). Set with pendingForcedMove.
     pendingForcedStyle:    '',
+    // A Boost was landed on: resolveSpace plays its speed burst before the card.
+    pendingBoostBurst:     false,
     // Overrides the title/icon of the next result card (used so an item pickup
     // reads as the item, not as the space that produced it).
     pendingResultOverride: null,
@@ -276,6 +278,7 @@ export function resetPlayers() {
     state.pendingShopDiscount = 1.0;
     state.pendingForcedMove   = 0;
     state.pendingForcedStyle  = '';
+    state.pendingBoostBurst   = false;
     state.pendingResultOverride = null;
     state.starNode           = null;
     state.starInFlight       = null;

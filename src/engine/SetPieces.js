@@ -1160,13 +1160,16 @@ function _boostKit() {
     return _boostRig;
 }
 
+// `onDash` fires once the dash is done (60 % in, on the game clock), which is
+// when the result card may cover the board; the afterimages fade under it.
+// It fires exactly once whatever happens, so a card is never lost.
 const _BOOST_S = 0.9, _BOOST_CALM_S = 0.5, _BOOST_LEAD = 0.6;
-/** How long the result card waits for the burst's dash, in ms. */
-export function boostLeadMs() { return Math.round((_calm() ? _BOOST_CALM_S : _BOOST_S) * _BOOST_LEAD * 1000); }
 
-export function boostBurst(player) {
+export function boostBurst(player, onDash) {
+    let dashed = false;
+    const dash = () => { if (dashed) return; dashed = true; if (onDash) onDash(); };
     const m = player && player.mesh;
-    if (!m || !getScene()) return;
+    if (!m || !getScene()) { dash(); return; }
     _ran('boost');
     const calm = _calm();
     const dur = calm ? _BOOST_CALM_S : _BOOST_S;
@@ -1187,7 +1190,8 @@ export function boostBurst(player) {
     const moved = () => anims.some(a => a !== self && (a.obj === m.position || a.obj === m));
     let free = false;
     self.onUpdate = (pr) => {
-        if (free || (free = moved())) { _drop(kit.g); _drop(_fxKit().ring); return; }
+        if (pr >= _BOOST_LEAD) dash();
+        if (free || (free = moved())) { _drop(kit.g); _drop(_fxKit().ring); dash(); return; }
         const out = Math.sin(Math.min(1, pr / 0.7) * Math.PI);
         m.position.copy(base).addScaledVector(fwd, out * lunge);
         _ringAt(base, 0xfde047, pr / 0.75, calm ? 2.2 : 3.4);
@@ -1209,6 +1213,7 @@ export function boostBurst(player) {
         });
     };
     self.onComplete = () => {
+        dash();
         if (!free && !moved()) m.position.copy(base);
         _drop(kit.g);
         _drop(_fxKit().ring);

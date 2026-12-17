@@ -89,7 +89,8 @@ const expectAndClear = (page, seat) => page.evaluate(async (seat) => {
     }
     // Land somewhere quiet, so the space under it does not start its own scene.
     if (state.board[to]) state.board[to].type = 'coin';
-    return { steps, style, to };
+    const card = (document.getElementById('msg-modal') || {}).innerText || '';
+    return { steps, style, to, card: card.replace(/\s+/g, ' ').slice(0, 90), at: p.pos, type: state.board[p.pos] && state.board[p.pos].type };
 }, seat);
 
 const stats = page => page.evaluate(async () => {
@@ -186,7 +187,7 @@ async function boost(page, map, start) {
         if ((s.runs.boost || 0) > (before.runs.boost || 0)) { seen = s.onBoard > 0; break; }
         await page.waitForTimeout(40);
     }
-    await page.waitForTimeout(280);
+    await page.waitForTimeout(120);
     await shot(page, `${map}-boost`);
     ok(`${tag}: the speed burst ran, on the board`, seen, JSON.stringify(s));
     ok(`${tag}: the result card comes up`, await cardUp(page));
