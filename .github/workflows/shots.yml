@@ -55,6 +55,7 @@ jobs:
           if want crowd;     then node qa/crowd.js             || echo "crowd failed"; fi
           if want boardlook; then node qa/boardlook.js         || echo "boardlook failed"; fi
           if want cards;     then node qa/cards.js             || echo "cards failed"; fi
+          if want hud;       then node qa/hud.js               || echo "hud failed"; fi
           if want rounds;    then node qa/rounds.js            || echo "rounds failed"; fi
           if want readouts;  then node qa/readouts.js          || echo "readouts failed"; fi
           if want doublecoins; then node qa/doublecoins.js        || echo "doublecoins failed"; fi

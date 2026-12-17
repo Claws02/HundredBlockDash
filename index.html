@@ -31,6 +31,7 @@
     </style>
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/cards.css">
+    <link rel="stylesheet" href="css/hud.css">
 </head>
 <body>
     <div id="bg-gradient"></div>
@@ -337,8 +338,8 @@
         <div id="round-counter" class="bfont">ROUND 0/20</div>
 
         <!-- Rules reference (always available during play) -->
-        <button id="btn-rules" class="bfont" title="Rules & reference" aria-label="Rules and reference">❓</button>
-        <button id="btn-pause" class="bfont" title="Pause" aria-label="Pause the match">⏸</button>
+        <button id="btn-rules" class="bfont hud-icon" title="Rules & reference" aria-label="Rules and reference"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.4-1.5 1.1-1.5 2.1v.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18.6" r="1.5" fill="currentColor"/></svg></button>
+        <button id="btn-pause" class="bfont hud-icon" title="Pause" aria-label="Pause the match"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.6" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.6" fill="currentColor"/></svg></button>
 
         <!-- Contracts strip (below round counter) -->
         <div id="contracts-strip" style="display:none;"></div>
@@ -356,33 +357,33 @@
         <div id="hud-rivals"></div>
 
         <div class="hud-bar" id="hud-p2">
+            <div class="hud-port" id="hud-port-p2"><span class="hp-emo">🎩</span></div>
             <div class="hud-info">
                 <div class="hud-name bfont p2c" id="hud-name-p2">🎩 PLAYER 2</div>
-                <div class="hud-inv" id="p2-inv"></div>
+                <div class="hud-prog"><div class="hud-pos-badge bfont" id="p2-pos-badge">City Ring Road</div><span class="hp-track"><i class="hp-fill" id="p2-prog-fill"></i></span></div>
+                <div class="hud-slots"><div class="hud-inv" id="p2-inv"></div><div class="hud-ally-slots" id="p2-ally-slots"></div></div>
             </div>
-            <div class="hud-badges">
+            <div class="hud-side">
                 <div class="hud-turn-badge bfont">YOUR TURN</div>
-                <div class="hud-pos-badge bfont" id="p2-pos-badge">City Ring Road</div>
-            </div>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-                <div class="hud-coins bfont">💰 <span id="p2-coins">0</span></div>
-                <div class="hud-stars bfont" id="p2-stars" style="display:none;"></div>
-                <div class="hud-ally-slots" id="p2-ally-slots"></div>
+                <div class="hud-score">
+                    <div class="hud-stars bfont" id="p2-stars" style="display:none;"></div>
+                    <div class="hud-coins bfont">💰 <span id="p2-coins">0</span></div>
+                </div>
             </div>
         </div>
         <div class="hud-bar" id="hud-p1">
+            <div class="hud-port" id="hud-port-p1"><span class="hp-emo">🚗</span></div>
             <div class="hud-info">
                 <div class="hud-name bfont p1c" id="hud-name-p1">🚗 PLAYER 1</div>
-                <div class="hud-inv" id="p1-inv"></div>
+                <div class="hud-prog"><div class="hud-pos-badge bfont" id="p1-pos-badge">City Ring Road</div><span class="hp-track"><i class="hp-fill" id="p1-prog-fill"></i></span></div>
+                <div class="hud-slots"><div class="hud-inv" id="p1-inv"></div><div class="hud-ally-slots" id="p1-ally-slots"></div></div>
             </div>
-            <div class="hud-badges">
+            <div class="hud-side">
                 <div class="hud-turn-badge bfont">YOUR TURN</div>
-                <div class="hud-pos-badge bfont" id="p1-pos-badge">City Ring Road</div>
-            </div>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-                <div class="hud-coins bfont">💰 <span id="p1-coins">0</span></div>
-                <div class="hud-stars bfont" id="p1-stars" style="display:none;"></div>
-                <div class="hud-ally-slots" id="p1-ally-slots"></div>
+                <div class="hud-score">
+                    <div class="hud-stars bfont" id="p1-stars" style="display:none;"></div>
+                    <div class="hud-coins bfont">💰 <span id="p1-coins">0</span></div>
+                </div>
             </div>
         </div>
 

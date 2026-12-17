@@ -1,0 +1,350 @@
+/* ============================================================
+   IN-GAME HUD — player bars, round pill, bounty chip, action column, corners
+   ============================================================
+   The board's chrome in the home screen's language: rounded dark panels with
+   a hairline inner border, chunky buttons with a solid lip under them that a
+   press pushes the face down onto, gold for the one thing you press every
+   turn. Loaded right after styles.css, so it wins ties; the `#ui-layer`
+   prefixes are only there to outrank the older `!important` polish rules.
+
+   Low power: no backdrop blurs here (the old bars, buttons and round counter
+   each blurred the WebGL canvas behind them every frame they were on screen),
+   no animation that runs on its own. The only motion is the turn pill popping
+   in once when a turn starts, and a press — both off under Reduce Motion.
+   Markup: index.html (#hud-p1/#hud-p2), src/ui/UIManager.js + src/ui/HudLook.js. */
+
+:root { --hud-h: 86px; --rival-h: 60px; }
+@media (max-width: 380px) { :root { --hud-h: 80px; } }
+
+/* ---------- the bars ---------- */
+#ui-layer .hud-bar {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center;
+    padding: 0 12px;
+    background: linear-gradient(180deg, rgba(34,20,64,.97) 0%, rgba(16,10,34,.97) 100%) !important;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    border: 0;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.07) !important;
+    transition: box-shadow .3s ease, background .3s ease;
+}
+#ui-layer #hud-p1 { border-top: 4px solid color-mix(in srgb, var(--seat, var(--p1)) 70%, #000) !important; }
+#ui-layer #hud-p2 { border-bottom: 4px solid color-mix(in srgb, var(--seat, var(--p2)) 70%, #000) !important; }
+
+/* Whose turn: the bar lights in that seat's colour, edge and all. */
+#ui-layer #hud-p1.active-turn {
+    border-top-color: var(--seat, var(--p1)) !important;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--seat, var(--p1)) 30%, #1a0f36) 0%, rgba(16,10,34,.97) 78%) !important;
+    box-shadow: 0 -8px 30px -6px color-mix(in srgb, var(--seat, var(--p1)) 75%, transparent),
+                inset 0 1px 0 color-mix(in srgb, var(--seat, var(--p1)) 60%, transparent),
+                inset 0 0 0 1px rgba(255,255,255,.08) !important;
+}
+#ui-layer #hud-p2.active-turn {
+    border-bottom-color: var(--seat, var(--p2)) !important;
+    background: linear-gradient(0deg, color-mix(in srgb, var(--seat, var(--p2)) 30%, #1a0f36) 0%, rgba(16,10,34,.97) 78%) !important;
+    box-shadow: 0 8px 30px -6px color-mix(in srgb, var(--seat, var(--p2)) 75%, transparent),
+                inset 0 -1px 0 color-mix(in srgb, var(--seat, var(--p2)) 60%, transparent),
+                inset 0 0 0 1px rgba(255,255,255,.08) !important;
+}
+/* The top bar reads top-down, so its rows mirror the bottom bar's. */
+#ui-layer .hud-info { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; }
+
+/* ---------- portrait ---------- */
+.hud-port, .rc-port {
+    position: relative; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--seat, #888) 55%, #fff) 0%,
+                                var(--seat, #888) 45%, color-mix(in srgb, var(--seat, #888) 55%, #000) 100%);
+}
+.hud-port {
+    width: 58px; height: 58px;
+    border: 3px solid color-mix(in srgb, var(--seat, #888) 45%, #fff);
+    box-shadow: 0 3px 0 rgba(0,0,0,.45), inset 0 2px 3px rgba(255,255,255,.35), inset 0 -4px 6px rgba(0,0,0,.25);
+}
+.hud-port .hp-emo { font-size: calc(28px * var(--ts, 1)); line-height: 1; filter: drop-shadow(0 2px 1px rgba(0,0,0,.35)); }
+.hud-port img, .rc-port img { position: absolute; left: -8%; top: -2%; width: 116%; height: 116%; object-fit: contain; }
+.hud-port.has-shot .hp-emo, .rc-port.has-shot .hp-emo { display: none; }
+.active-turn .hud-port { border-color: #fff; }
+
+/* ---------- name row ---------- */
+#ui-layer .hud-name {
+    font-size: calc(21px * var(--ts, 1)); letter-spacing: 1.4px; line-height: 1.05;
+    text-shadow: 0 2px 0 rgba(0,0,0,.55) !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.hud-bar .hn-ic, .rival-chip .hn-ic { display: none; }
+#ui-layer .hud-name .bot-badge, #ui-layer .hud-name .you-badge {
+    font-size: calc(12px * var(--ts, 1)); letter-spacing: .6px; padding: 2px 6px; border-radius: 6px;
+    vertical-align: 3px; margin-left: 6px; font-weight: 900;
+}
+
+/* ---------- progress row ---------- */
+.hud-prog { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#ui-layer .hud-pos-badge {
+    flex: 0 1 auto; min-width: 0; max-width: 100%;
+    font-size: calc(15px * var(--ts, 1)); letter-spacing: 1px; line-height: 1.1;
+    color: rgba(255,255,255,.9); background: none; padding: 0; border-radius: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hp-track {
+    flex: 1 1 auto; min-width: 36px; height: 8px; border-radius: 6px; overflow: hidden;
+    background: rgba(0,0,0,.45); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+}
+.hp-fill {
+    display: block; height: 100%; width: 0; min-width: 8px; border-radius: 6px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--seat, #fff) 50%, #fff), var(--seat, #fff));
+    transition: width .5s ease;
+}
+/* District boards: no track; the district name sits on a chip in its colour. */
+#ui-layer .hud-bar[data-prog="district"] .hp-track { display: none; }
+#ui-layer .hud-bar[data-prog="district"] .hud-pos-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 2px 9px 1px 7px; border-radius: 999px;
+    color: var(--dc, #e5e7eb);
+    background: color-mix(in srgb, var(--dc, #e5e7eb) 14%, rgba(0,0,0,.35));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dc, #e5e7eb) 45%, transparent);
+}
+#ui-layer .hud-bar[data-prog="district"] .hud-pos-badge::before {
+    content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--dc, #e5e7eb); box-shadow: 0 0 6px var(--dc, #e5e7eb);
+}
+
+/* ---------- slots row: items, then buddies ---------- */
+.hud-slots { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#ui-layer .hud-inv { display: flex; gap: 4px; flex-wrap: nowrap; max-width: none; }
+#ui-layer .inv-slot {
+    width: 26px; height: 26px; border-radius: 8px; font-size: calc(15px * var(--ts, 1)); line-height: 1;
+    background: linear-gradient(180deg, #7a4fc4, #4c2a8c); border: 0;
+    box-shadow: 0 2px 0 #2a1458, inset 0 1px 0 rgba(255,255,255,.3);
+}
+#ui-layer .inv-slot.inv-empty {
+    background: rgba(0,0,0,.32); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.18), inset 0 2px 3px rgba(0,0,0,.35);
+}
+#ui-layer .hud-ally-slots { gap: 4px; }
+#ui-layer .ally-slot-badge { width: 26px; height: 26px; border-radius: 8px; font-size: calc(14px * var(--ts, 1)); }
+#ui-layer .ally-slot-empty {
+    width: 26px; height: 26px; border-radius: 8px; border: 0;
+    background: rgba(20,83,45,.35); box-shadow: inset 0 0 0 1.5px rgba(74,222,128,.3);
+}
+
+/* ---------- right side: turn pill over the coins ---------- */
+.hud-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 5px; }
+.hud-score { display: flex; align-items: center; gap: 8px; }
+#ui-layer .hud-turn-badge {
+    font-size: calc(15px * var(--ts, 1)); letter-spacing: 1.2px; line-height: 1;
+    padding: 5px 11px 4px; border-radius: 999px; border: 0; white-space: nowrap;
+    color: #2a1300; background: linear-gradient(180deg, #ffe680, #f5c842 55%, #e9a512);
+    box-shadow: 0 2px 0 #a86b05, 0 0 14px rgba(245,200,66,.45);
+    animation: hudPillIn .34s cubic-bezier(.2,1.4,.4,1) 1 both;
+}
+#ui-layer .hud-bot .hud-turn-badge {
+    color: #fff; background: linear-gradient(180deg, #a47bff, #7c3aed 60%, #6420d4);
+    box-shadow: 0 2px 0 #3f1592, 0 0 14px rgba(124,58,237,.5);
+}
+@keyframes hudPillIn { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+#ui-layer .hud-coins {
+    font-size: calc(30px * var(--ts, 1)); line-height: 1; letter-spacing: .5px; gap: 5px;
+    color: #5eea8f; text-shadow: 0 2px 0 rgba(0,0,0,.55); filter: none;
+    padding: 4px 10px 3px 8px; border-radius: 14px;
+    background: rgba(0,0,0,.38); box-shadow: inset 0 0 0 1px rgba(94,234,143,.32);
+}
+#ui-layer .hud-stars { font-size: calc(22px * var(--ts, 1)); }
+
+/* ---------- rival strip (three and four seats, online) ---------- */
+#ui-layer #hud-rivals {
+    gap: 6px; padding: 6px 8px;
+    background: linear-gradient(180deg, rgba(34,20,64,.97), rgba(16,10,34,.97));
+    box-shadow: inset 0 -1px 0 rgba(255,255,255,.08);
+}
+#ui-layer .rival-chip {
+    position: relative; flex: 1 1 0; min-width: 0; max-width: 240px;
+    gap: 7px; padding: 3px 10px 3px 3px; border-radius: 999px;
+    font-size: calc(13px * var(--ts, 1));
+    background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,255,255,.14); border-left-width: 1.5px;
+    color: rgba(255,255,255,.9);
+}
+#ui-layer .rival-chip.rival-up {
+    background: color-mix(in srgb, var(--rc) 26%, rgba(0,0,0,.3));
+    border-color: var(--rc);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--rc) 50%, transparent);
+}
+.rc-port { --seat: var(--rc); width: 38px; height: 38px; border: 2px solid color-mix(in srgb, var(--rc) 45%, #fff); }
+.rc-port .hp-emo { font-size: calc(19px * var(--ts, 1)); line-height: 1; }
+.rc-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.1; }
+#ui-layer .rival-chip .rc-name {
+    font-family: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; font-weight: 400;
+    font-size: calc(17px * var(--ts, 1)); letter-spacing: .8px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rc-meta { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
+#ui-layer .rival-chip .rc-coins { color: #5eea8f; font-weight: 900; flex: none; }
+#ui-layer .rival-chip .rc-bag, #ui-layer .rival-chip .rc-bud { flex: none; }
+#ui-layer .rival-chip .rc-pos { opacity: .7; min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; }
+/* A phone has room for who and how rich; the district would only show as "Ci…". */
+@media (max-width: 480px) { #ui-layer .rival-chip .rc-pos { display: none; } }
+/* BOT rides on the portrait, so it is never the part of the name that gets cut. */
+#ui-layer .rival-chip > .bot-badge {
+    position: absolute; left: 1px; bottom: -3px; margin: 0;
+    font-size: calc(12px * var(--ts, 1)); line-height: 1; padding: 1px 4px; border-radius: 5px;
+    box-shadow: 0 0 0 1.5px rgba(16,10,34,.95);
+}
+
+/* ---------- round pill ---------- */
+#ui-layer #round-counter {
+    display: block;
+    top: calc(var(--hud-h) + 8px);
+    padding: 6px 16px 5px; border-radius: 999px;
+    font-size: calc(15px * var(--ts, 1)); letter-spacing: 1.8px; line-height: 1;
+    color: var(--gold);
+    background: linear-gradient(180deg, rgba(40,24,72,.96), rgba(18,10,36,.96)) !important;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    border: 1.5px solid rgba(245,200,66,.45) !important;
+    box-shadow: 0 3px 0 rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.1) !important;
+    text-shadow: 0 2px 0 rgba(0,0,0,.5);
+}
+#round-counter .rc-lbl { opacity: .9; }
+#round-counter .rc-num { font-weight: 400; font-size: calc(19px * var(--ts, 1)); color: #fff; letter-spacing: 1.2px; }
+#round-counter .rc-tail { white-space: pre; font-size: calc(15px * var(--ts, 1)); color: rgba(255,232,160,.85); }
+#ui-layer #round-counter.rc-stretch .rc-tail { color: #fdba74; }
+#ui-layer #round-counter.rc-final .rc-num { color: #fecaca; }
+body[data-hud-mode="solo"] #ui-layer #round-counter { top: calc(var(--rival-h) + 8px); }
+
+/* Tabletop, Player 2's turn: styles.css turns these two round with a bare
+   rotate(), which threw away their translateX(-50%) and pushed them half their
+   width off centre. Keep both. */
+.tabletop-p2-turn #ui-layer #round-counter,
+.tabletop-p2-turn #ui-layer #contracts-strip { transform: translateX(-50%) rotate(180deg); }
+/* The Star line sits under the (now taller) round pill. */
+#ui-layer #star-strip { top: calc(var(--hud-h) + 50px); font-size: calc(13px * var(--ts, 1)); }
+body[data-hud-mode="solo"] #ui-layer #star-strip { top: calc(var(--rival-h) + 50px); }
+
+/* ---------- the bounty chip ---------- */
+#ui-layer #contracts-strip {
+    top: calc(var(--hud-h) + 48px); max-width: calc(100vw - 132px);
+    flex-wrap: nowrap; justify-content: center; overflow: visible; padding: 0;
+}
+body[data-hud-mode="solo"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 48px); }
+body[data-star="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 84px); }
+body[data-hud-mode="solo"][data-star="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 84px); }
+.bounty-chip {
+    position: relative; pointer-events: auto; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; min-height: 44px; max-width: 100%;
+    padding: 0 14px 0 10px; border: 0; border-radius: 999px; white-space: nowrap;
+    font-size: calc(15px * var(--ts, 1)); letter-spacing: 1px; line-height: 1; color: #fff;
+    background: linear-gradient(180deg, #2fb764 0%, #16a34a 55%, #12803b 100%);
+    box-shadow: 0 4px 0 #0b5a28, 0 8px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3);
+    transition: transform .1s ease, box-shadow .1s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.bounty-chip:active { transform: translateY(3px); box-shadow: 0 1px 0 #0b5a28, 0 4px 10px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.3); }
+.bounty-chip .bc-ic { font-size: calc(18px * var(--ts, 1)); }
+.bounty-chip .bc-n  { font-size: calc(19px * var(--ts, 1)); }
+.bounty-chip .bc-sep { opacity: .6; }
+.bounty-chip .bc-up { opacity: .85; }
+.bounty-chip .bc-rw {
+    color: #2a1300; font-size: calc(16px * var(--ts, 1)); padding: 3px 7px 2px; border-radius: 999px;
+    background: linear-gradient(180deg, #ffe680, #f5c842); box-shadow: 0 1px 0 #a86b05;
+}
+.bounty-chip .bc-rw::after { content: ' 💰'; font-size: .85em; }
+.bounty-chip .bc-dot {
+    position: absolute; top: -3px; right: -1px; width: 13px; height: 13px; border-radius: 50%;
+    background: #f97316; box-shadow: 0 0 0 2px #0b5a28, 0 0 10px rgba(249,115,22,.8);
+}
+
+/* ---------- the action column ---------- */
+#ui-layer .action-row { right: 8px; width: 86px; align-items: center; gap: 12px; }
+.tabletop-mode #ui-layer #p2-actions { left: 8px; right: auto; }
+#ui-layer .btn-action {
+    position: relative; width: 74px; height: 74px; border-radius: 20px; border: 0 !important; gap: 4px;
+    color: #fff;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: linear-gradient(180deg, #3a2a66 0%, #261a48 100%) !important;
+    box-shadow: 0 5px 0 #120a26, 0 10px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18) !important;
+    transition: translate .08s ease, box-shadow .08s ease, opacity .2s ease !important;
+    -webkit-tap-highlight-color: transparent;
+}
+/* Gloss on the top of each face, like the home buttons. */
+#ui-layer .btn-action::after {
+    content: ''; position: absolute; inset: 0 0 55% 0; border-radius: 20px 20px 40% 40% / 20px 20px 12px 12px;
+    background: linear-gradient(to bottom, rgba(255,255,255,.2), rgba(255,255,255,0)); pointer-events: none;
+}
+/* Pressing pushes the face down onto its lip. `translate`, not `transform`,
+   so the tabletop half-turn on the column is never replaced. */
+#ui-layer .btn-action:active { transform: none !important; translate: 0 4px; box-shadow: 0 1px 0 #120a26, 0 4px 8px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.18) !important; }
+#ui-layer .btn-action .ba-ic { font-size: calc(26px * var(--ts, 1)); filter: drop-shadow(0 2px 1px rgba(0,0,0,.35)); }
+#ui-layer .btn-action .ba-tx { font-size: calc(14px * var(--ts, 1)); letter-spacing: .8px; text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+
+#ui-layer .btn-action.map-btn {
+    background: linear-gradient(180deg, #5b8cff 0%, #2f5fe0 55%, #2348b8 100%) !important;
+    box-shadow: 0 5px 0 #142a73, 0 10px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3) !important;
+}
+#ui-layer .btn-action.map-btn:active { box-shadow: 0 1px 0 #142a73, inset 0 1px 0 rgba(255,255,255,.3) !important; }
+#ui-layer .btn-action.items-btn {
+    background: linear-gradient(180deg, #a47bff 0%, #7c3aed 55%, #6420d4 100%) !important;
+    box-shadow: 0 5px 0 #3f1592, 0 10px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3) !important;
+}
+#ui-layer .btn-action.items-btn:active { box-shadow: 0 1px 0 #3f1592, inset 0 1px 0 rgba(255,255,255,.3) !important; }
+#ui-layer .btn-action.items-btn.empty { opacity: 1; filter: saturate(.35) brightness(.8); }
+#ui-layer .btn-action.bounty-btn {
+    background: linear-gradient(180deg, #3ad07a 0%, #16a34a 55%, #12803b 100%) !important;
+    box-shadow: 0 5px 0 #0b5a28, 0 10px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3) !important;
+}
+#ui-layer .btn-action.bounty-btn:active { box-shadow: 0 1px 0 #0b5a28, inset 0 1px 0 rgba(255,255,255,.3) !important; }
+#ui-layer .btn-action.bounty-btn .ba-tx { font-size: calc(14px * var(--ts, 1)); letter-spacing: .2px; }
+#ui-layer .btn-action.cabbie-btn {
+    color: #2a1300;
+    background: linear-gradient(180deg, #fde047 0%, #facc15 55%, #d9a90b 100%) !important;
+    box-shadow: 0 5px 0 #7a5d03, 0 10px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.4) !important;
+}
+/* ROLL is the hero: biggest, gold, the deepest lip. */
+#ui-layer .btn-action.roll-btn {
+    width: 86px; height: 86px; border-radius: 24px; color: #2a1300 !important;
+    background: linear-gradient(180deg, #ffe680 0%, #f8cf45 45%, #e9a512 100%) !important;
+    box-shadow: 0 6px 0 #a86b05, 0 12px 26px rgba(245,170,30,.45), inset 0 -3px 0 rgba(160,90,0,.22), inset 0 1px 0 rgba(255,255,255,.5) !important;
+    text-shadow: 0 1px 0 rgba(255,255,255,.45);
+}
+#ui-layer .btn-action.roll-btn::after { border-radius: 24px 24px 40% 40% / 24px 24px 12px 12px; }
+#ui-layer .btn-action.roll-btn:active { translate: 0 5px; box-shadow: 0 1px 0 #a86b05, 0 4px 12px rgba(245,170,30,.35), inset 0 1px 0 rgba(255,255,255,.5) !important; }
+#ui-layer .btn-action.roll-btn .ba-ic { font-size: calc(34px * var(--ts, 1)); }
+#ui-layer .btn-action.roll-btn .ba-tx { font-size: calc(19px * var(--ts, 1)); letter-spacing: 1.6px; text-shadow: 0 1px 0 rgba(255,255,255,.45); }
+
+/* ---------- corner icons: pause, rules ---------- */
+#ui-layer .hud-icon {
+    display: grid; place-items: center; padding: 0; width: 48px; height: 48px; border-radius: 50%;
+    top: calc(var(--hud-h) + 10px);
+    color: rgba(255,255,255,.95); font-size: 0;
+    background: linear-gradient(180deg, rgba(52,34,92,.96), rgba(24,14,46,.96));
+    border: 1.5px solid rgba(255,255,255,.26);
+    box-shadow: 0 3px 0 rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.16);
+    transition: translate .08s ease, box-shadow .08s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+#ui-layer .hud-icon svg { width: 24px; height: 24px; }
+#ui-layer .hud-icon:active { translate: 0 2px; background: linear-gradient(180deg, rgba(52,34,92,.96), rgba(24,14,46,.96)); border-color: var(--gold); box-shadow: 0 1px 0 rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.16); }
+body[data-hud-mode="solo"] #ui-layer .hud-icon { top: calc(var(--rival-h) + 10px); }
+.tabletop-p2-turn #ui-layer .hud-icon { top: auto; bottom: calc(var(--hud-h) + 10px); }
+.tabletop-p2-turn #ui-layer #btn-pause { right: 66px; }
+
+/* ---------- tablets ---------- */
+html.is-tablet { --hud-h: 100px; --rival-h: 64px; }
+/* Text already scales 1.25x on a tablet (--ts); only the shapes grow here. */
+html.is-tablet #ui-layer .hud-port { width: 70px; height: 70px; }
+html.is-tablet #ui-layer .inv-slot, html.is-tablet #ui-layer .ally-slot-badge, html.is-tablet #ui-layer .ally-slot-empty { width: 30px; height: 30px; }
+html.is-tablet #ui-layer .action-row { width: 112px; }
+html.is-tablet #ui-layer .btn-action { width: 92px; height: 92px; border-radius: 24px; }
+html.is-tablet #ui-layer .btn-action.roll-btn { width: 112px; height: 112px; border-radius: 28px; }
+html.is-tablet #ui-layer .hud-icon { width: 54px; height: 54px; }
+
+/* ---------- small phones ---------- */
+@media (max-width: 380px) {
+    #ui-layer .hud-bar { column-gap: 8px; padding: 0 9px; }
+    #ui-layer .hud-port { width: 50px; height: 50px; }
+    #ui-layer .hud-name { font-size: calc(18px * var(--ts, 1)); }
+    #ui-layer .hud-coins { font-size: calc(25px * var(--ts, 1)); }
+    #ui-layer .inv-slot, #ui-layer .ally-slot-badge, #ui-layer .ally-slot-empty { width: 22px; height: 22px; }
+}
+
+/* ---------- reduce motion ---------- */
+body.reduce-motion #ui-layer .hud-turn-badge { animation: none; }
+body.reduce-motion #ui-layer .hp-fill, body.reduce-motion #ui-layer .hud-bar { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+    #ui-layer .hud-turn-badge { animation: none; }
+    #ui-layer .hp-fill, #ui-layer .hud-bar { transition: none; }
+}
