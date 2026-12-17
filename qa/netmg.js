@@ -124,15 +124,18 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
         // ---- start a round deliberately -------------------------------------
         // Waiting for one to come round naturally means playing six rounds of
         // board; the round is the thing under test, so it is started directly.
-        const started = await host.evaluate(async () => {
+        // QA_GAME pins the game: a random pick made the result depend on which
+        // game came up, and a 3D time trial under software GL takes far longer
+        // in wall time than a 2D one.
+        const started = await host.evaluate(async forced => {
             const N = await import('/src/net/NetMinigame.js');
             const S = (await import('/src/core/GameState.js')).state;
-            const type = N.pickGame(3);
+            const type = forced || N.pickGame(3);
             if (!type) return null;
             window.__mgWinner = undefined;
             N.hostRun(type, [0, 1], (w, table) => { window.__mgTable = table; window.__mgWinner = w; });
             return { type, seats: [0, 1], seat: S.localSeat };
-        });
+        }, process.env.QA_GAME || null);
         ok('there is a game that can be played across phones', !!started,
             'the registry has no parallel-tagged game');
         notes.push(`the round was ${started && started.type}`);
@@ -193,7 +196,7 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
 
         // Play it: drag around so the score is not zero on either side.
         const t0 = Date.now();
-        while (Date.now() - t0 < 30000) {
+        while (Date.now() - t0 < 100000) {
             const done = await host.evaluate(() => window.__mgWinner !== undefined);
             if (done) break;
             await Promise.all(pages.map(async (p, i) => {
@@ -206,11 +209,16 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
         }
 
         // ---- the scoreboard, on both -----------------------------------------
-        await host.waitForFunction(() => window.__mgWinner !== undefined, null, { timeout: 40000 })
+        await host.waitForFunction(() => window.__mgWinner !== undefined, null, { timeout: 30000 })
             .catch(() => {});
         const winner = await host.evaluate(() => window.__mgWinner);
         ok('the round produces a winner', typeof winner === 'number', `got ${JSON.stringify(winner)}`);
 
+        // The client hears the result over the wire; give its board a moment.
+        await Promise.all(pages.map(p => p.waitForFunction(
+            () => (document.getElementById('solo-board-kicker') || {}).textContent === 'FINAL SCORE'
+                  && document.querySelectorAll('#solo-rows .solo-row').length > 0, null, { timeout: 8000 })
+            .catch(() => {})));
         const boards = await Promise.all(pages.map(look));
         notes.push(`host rows: ${JSON.stringify(boards[0].rows)}`);
         notes.push(`client rows: ${JSON.stringify(boards[1].rows)}`);
