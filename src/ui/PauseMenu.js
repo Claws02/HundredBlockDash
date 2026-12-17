@@ -20,6 +20,7 @@ import { state } from '../core/GameState.js';
 import * as Director from '../core/Director.js';
 import * as Renderer from '../engine/Renderer.js';
 import * as Onboarding from './Onboarding.js';
+import * as Home from './Home.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
 
 let _open = false;
@@ -96,6 +97,8 @@ function _wireNative() {
     App.addListener('backButton', () => {
         if (_open) { close(); return; }
         if (_inMatch()) { open(); return; }
+        // On the home screen's PLAY / FRIENDS sheet, Back is the sheet's ← BACK.
+        if (Home.back()) return;
         // Anywhere else — the menus — Back leaves, as Android users expect.
         try { App.exitApp(); } catch (e) {}
     });

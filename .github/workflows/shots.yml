@@ -53,6 +53,10 @@ jobs:
           if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
           if want districts; then node qa/districts.js           || echo "districts failed"; fi
           if want crowd;     then node qa/crowd.js             || echo "crowd failed"; fi
+          if want home;      then node qa/home.js              || echo "home failed"; fi
+          if want frontdoor; then node qa/tabletopselect.js || echo "tabletopselect failed"
+                                  node qa/seats.js          || echo "seats failed"
+                                  node qa/lobby.js          || echo "lobby failed"; fi
           if want rounds;    then node qa/rounds.js            || echo "rounds failed"; fi
           if want readouts;  then node qa/readouts.js          || echo "readouts failed"; fi
           if want doublecoins; then node qa/doublecoins.js        || echo "doublecoins failed"; fi

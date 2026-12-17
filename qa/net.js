@@ -107,12 +107,14 @@ async function snap(page) {
         for (let i = 0; i < seats; i++) pages.push(await newPage(ctx, errors, `p${i}`));
 
         // ---- 1. one room, ordered seats -------------------------------------
+        await pages[0].click('#btn-friends');   // ONLINE lives behind PLAY WITH FRIENDS
         await pages[0].click('#btn-online');
         await lobbyEnter(pages[0], 'Host', null);
         const code = await pages[0].textContent('#lobby-code');
         ok('room code is four characters', /^[A-Z0-9]{4}$/.test((code || '').trim()), code);
 
         for (let i = 1; i < seats; i++) {
+            await pages[i].click('#btn-friends');   // ONLINE lives behind PLAY WITH FRIENDS
             await pages[i].click('#btn-online');
             await lobbyEnter(pages[i], `P${i + 1}`, code.trim());
         }
