@@ -137,6 +137,28 @@ const snap = page => page.evaluate(async () => {
         const seen = new Set();
         const sawWager = new Set();
         const t0 = Date.now();
+        // WHY A DUEL STALLS. Where the beat is when nothing appears: is the
+        // page hidden (auto-pause), is the Director holding, is the face-off
+        // still animating, does the render loop tick at all.
+        const diag = pg => pg.evaluate(async () => {
+            const D = await import('/src/core/Director.js');
+            const PM = await import('/src/ui/PauseMenu.js');
+            const R = await import('/src/engine/Renderer.js');
+            const S = (await import('/src/core/GameState.js')).state;
+            const frames = await new Promise(res => {
+                let n = 0; const end = performance.now() + 500;
+                const f = () => { n++; if (performance.now() < end) requestAnimationFrame(f); else res(n); };
+                requestAnimationFrame(f); setTimeout(() => res(n), 1500);
+            });
+            return { hidden: document.hidden, vis: document.visibilityState, paused: PM.isOpen(),
+                     dir: D.debugState(), anims: R.getActiveAnims().length, fps2: frames,
+                     gs: S.gameState, foe: S.pendingDuelTarget, ap: S.activePlayer };
+        }).catch(e => ({ err: String(e).slice(0, 120) }));
+        for (let k = 0; k < 6; k++) {
+            notes.push(`t+${((Date.now() - t0) / 1000).toFixed(1)}s host ${JSON.stringify(await diag(host))}`);
+            notes.push(`t+${((Date.now() - t0) / 1000).toFixed(1)}s client ${JSON.stringify(await diag(client))}`);
+            await host.waitForTimeout(1500);
+        }
         // An online duel is a real parallel minigame now (it used to be a
         // draw), so the beat lasts as long as a round: both players vote
         // READY, play, and read the scoreboard. Golf can run four minutes.
