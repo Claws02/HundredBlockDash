@@ -52,7 +52,7 @@ function _chip(seat, cls = '') {
  * the round has nothing to press: they are told who is playing and the card
  * stays up until the scoreboard replaces it.
  */
-export function showIntro(type, seats, playing, onGo) {
+export function showIntro(type, seats, playing, onGo, opts = {}) {
     const info = MG_INFO[type] || {};
     _layer(true);
     const card = _el('solo-card'), board = _el('solo-board');
@@ -61,6 +61,9 @@ export function showIntro(type, seats, playing, onGo) {
 
     if (_el('solo-icon'))  _el('solo-icon').textContent = info.icon || '🎮';
     if (_el('solo-title')) _el('solo-title').textContent = info.title || 'MINIGAME';
+    // A double coins game, as the host decided it (core/DoubleCoins.js). The
+    // flag arrives in the announcement; no phone rolls its own.
+    if (_el('solo-double')) _el('solo-double').style.display = opts.double ? '' : 'none';
     // The across-phones wording where there is one. MG_INFO's copy was written
     // for two people sharing a screen and talks about "your half" and "three
     // lives each" — which sends somebody looking for a second player who is not
@@ -137,7 +140,7 @@ let _flipT = null;
  * much the winner won, so a close round reads as close and a rout as a rout.
  * Second screen, SCORE_MS later: the coins each player takes away.
  */
-export function showResults(type, table, winner, tied, paid, coins) {
+export function showResults(type, table, winner, tied, paid, coins, double = false) {
     const info = MG_INFO[type] || {};
     _layer(true);
     const card = _el('solo-card'), board = _el('solo-board');
@@ -147,6 +150,9 @@ export function showResults(type, table, winner, tied, paid, coins) {
 
     if (_el('solo-board-kicker')) _el('solo-board-kicker').textContent = 'FINAL SCORE';
     if (_el('solo-board-title')) _el('solo-board-title').textContent = info.title || 'MINIGAME';
+    // A DOUBLE COINS game says so on both screens, so the doubled sums on the
+    // coins screen never look like a mistake.
+    if (_el('solo-board-double')) _el('solo-board-double').style.display = double ? '' : 'none';
 
     const rows = (table || []).slice().sort((a, b) => b.score - a.score || a.seat - b.seat);
     const best = rows.length ? rows[0].score : 0;
@@ -174,25 +180,31 @@ export function showResults(type, table, winner, tied, paid, coins) {
 
     // Older hosts send no coin list; their board stays on the scores.
     if (!Array.isArray(coins)) return;
-    _flipT = setTimeout(() => { _flipT = null; _showCoins(rows, coins, winner, paid); }, SCORE_MS);
+    _flipT = setTimeout(() => { _flipT = null; _showCoins(rows, coins, winner, paid, double); }, SCORE_MS);
 }
 
-function _showCoins(rows, coins, winner, paid) {
+function _showCoins(rows, coins, winner, paid, double = false) {
     const board = _el('solo-board');
     if (!board || board.style.display === 'none') return;
     _courseMap(null);
     if (_el('solo-board-kicker')) _el('solo-board-kicker').textContent = 'COINS';
     if (_el('solo-board-margin')) _el('solo-board-margin').textContent = '';
-    const by = new Map(coins.map(c => [c.seat, c.coins || 0]));
+    const by = new Map(coins.map(c => [c.seat, c]));
     if (_el('solo-rows')) {
         _el('solo-rows').innerHTML = rows.map((r, i) => {
             const slot = PLAYER_SLOTS[r.seat] || PLAYER_SLOTS[0];
-            const n = by.get(r.seat) || 0;
+            const c = by.get(r.seat) || {};
+            const n = c.coins || 0;
+            // Doubled, the row shows the sum ("10 ×2 = 20") so the player sees
+            // what the game earned and what the double made of it.
+            const shown = !n ? '—'
+                : double && c.base ? `🪙 ${c.base} ×2 = ${n}`
+                : `+${n} 🪙`;
             const me = r.seat === state.localSeat;
             return `<div class="solo-row${r.seat === winner ? ' is-win' : ''}${n ? '' : ' is-quiet'}" style="--sp:${slot.hex}">` +
                    `<span class="sr-rank">${i + 1}</span>` +
                    `<span class="sr-name">${slot.icon} ${_esc(r.name)}${me ? '<span class="sr-you">YOU</span>' : ''}</span>` +
-                   `<span class="sr-score sr-coins">${n ? `+${n} 🪙` : '—'}</span></div>`;
+                   `<span class="sr-score sr-coins${double && n ? ' is-x2' : ''}">${shown}</span></div>`;
         }).join('');
     }
     if (_el('solo-board-note')) {

@@ -142,6 +142,11 @@ export const state = {
     // these spaces resolved silently — you were moved 10 spaces with no message
     // at all, and only saw the result of wherever you ended up.
     pendingForcedMove:     0,
+    // How that move is animated: 'launch', 'chute', 'yank' or 'drag' (the
+    // set pieces in SetPieces.forcedTravel). Set with pendingForcedMove.
+    pendingForcedStyle:    '',
+    // A Boost was landed on: resolveSpace plays its speed burst before the card.
+    pendingBoostBurst:     false,
     // Overrides the title/icon of the next result card (used so an item pickup
     // reads as the item, not as the space that produced it).
     pendingResultOverride: null,
@@ -179,6 +184,10 @@ export const state = {
     mgReady:             [],   // per seat; sized by setPlayerCount()
     lastMinigameWinner:  -1,
     lastMinigameTied:    false,
+    // The double coins randomizer's record (core/DoubleCoins.js): seed, games
+    // decided, the dry spell, and whether the game in hand pays twice. Plain
+    // data so MatchSave keeps it; null until the first round decides.
+    doubleCoins:         null,
     minigameTimeout:     null,
     mgContext:           null, // 'duel' | 'ally_claim' | 'ally_steal' | null
 
@@ -255,6 +264,7 @@ export function resetPlayers() {
     state.rollAgainSamePlayer = false;
     state.lastMinigameWinner = -1;
     state.lastMinigameTied   = false;
+    state.doubleCoins        = null;  // a fresh match draws a fresh seed
     state.mgBag              = [];   // a fresh match deals a fresh bag
     state.mgLastType         = '';
     state.pendingDropPick    = null;
@@ -272,6 +282,8 @@ export function resetPlayers() {
     state.pendingShopDistrict = null;
     state.pendingShopDiscount = 1.0;
     state.pendingForcedMove   = 0;
+    state.pendingForcedStyle  = '';
+    state.pendingBoostBurst   = false;
     state.pendingResultOverride = null;
     state.starNode           = null;
     state.starInFlight       = null;

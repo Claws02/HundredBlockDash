@@ -55,8 +55,9 @@ import * as Commands from '../core/Commands.js';
 import * as SoloArena from '../claw-core/minigames/SoloArena.js';
 import * as SoloRound from '../ui/SoloRound.js';
 import * as RoundBoard from '../ui/RoundBoard.js';
-import { placeCoins } from '../claw-core/minigames/MinigameManager.js';
 import { MG_INFO, MG_NET, MG_PARALLEL, MG_PAYOUT, soloRoundMs, soloGraceMs } from '../claw-core/config/MinigameRegistry.js';
+import { placeCoins } from '../claw-core/minigames/MinigameManager.js';
+import { DOUBLE_MULT } from '../core/DoubleCoins.js';
 
 // How long the host will keep waiting after the last expected score fails to
 // arrive. Long enough for a phone that is merely slow, short enough that the
@@ -93,17 +94,25 @@ export function pickGame(seedish) {
  * Host only. Every other device reaches the same game through the announced
  * scene below.
  */
-export function hostRun(type, seats, done, award = true) {
+//
+// `opts.award` says the board pays the place ladder for this round (the round's
+// own minigame does; a duel or buddy fight does not), and `opts.double` that it
+// is a DOUBLE COINS game — decided by the host's board (core/DoubleCoins.js)
+// and carried to every phone in the announcement and the result, so a client
+// never decides it.
+export function hostRun(type, seats, done, opts = {}) {
     const seed = (Math.random() * 0x7fffffff) | 0;
+    const double = !!opts.double;
     _round = {
-        type, seats: seats.slice(), seed, done, award,
+        type, seats: seats.slice(), seed, done,
         scores: {}, timer: null, settled: false,
+        award: !!opts.award, double,
     };
     // Everybody hears about it, including the phones not playing: a spectator
     // watching a blank board for thirty seconds has no idea the game is even
     // happening. The scene carries who is playing so a spectator can be shown
     // that rather than a playfield.
-    Scenes.emit('soloGame', { game: type, seed, seats: seats.slice() });
+    Scenes.emit('soloGame', { game: type, seed, seats: seats.slice(), double });
     // The gate is opened BEFORE anybody sees the card, so a press that arrives
     // while the host is still setting up is counted rather than dropped.
     // Scoped to the seats playing: a spectator has no button to press and
@@ -115,7 +124,7 @@ export function hostRun(type, seats, done, award = true) {
     _startStandings();
     // The host is a player too, and reads the card the same way everybody else
     // does.
-    playLocally(type, seed, seats);
+    playLocally(type, seed, seats, double);
 }
 
 /**
@@ -241,26 +250,28 @@ function _settle() {
     // the roster's games into something else. Capped by the registry: the score
     // arrived from a device somebody else is holding.
     const cap = MG_PAYOUT[r.type];
+    const mult = r.double ? DOUBLE_MULT : 1;
     const paid = [];
     if (cap) {
         table.forEach(t => {
-            const coins = Math.max(0, Math.min(Math.round(t.score), cap));
-            if (!coins) return;
+            const base = Math.max(0, Math.min(Math.round(t.score), cap));
+            if (!base) return;
             const p = state.players[t.seat];
             if (!p) return;
+            const coins = base * mult;     // a double coins game pays the haul twice too
             p.coins += coins; p.coinsEarned += coins;
-            paid.push({ seat: t.seat, coins });
+            paid.push({ seat: t.seat, coins, base });
         });
     }
-
-    // The coins each seat takes away, shown on the screen after the scores. The
-    // place ladder is the one GameController pays from the same table once the
-    // board closes, so the screen and the purse always agree.
+    // The coins each seat takes away, shown on the screen after the scores:
+    // the place ladder GameController pays from the same table once the board
+    // closes, plus any haul, so the screen and the purse always agree. `base`
+    // is the sum before a DOUBLE COINS game doubles it.
     const place = r.award ? placeCoins(table.map(t => t.score)) : table.map(() => 0);
-    const coins = table.map((t, i) => ({
-        seat: t.seat,
-        coins: (place[i] || 0) + ((paid.find(p => p.seat === t.seat) || {}).coins || 0),
-    }));
+    const coins = table.map((t, i) => {
+        const base = (place[i] || 0) + ((paid.find(p => p.seat === t.seat) || {}).base || 0);
+        return { seat: t.seat, base, coins: base * mult };
+    });
 
     const payload = {
         game: r.type,
@@ -269,6 +280,7 @@ function _settle() {
         table: table.map(t => ({ seat: t.seat, score: t.score, name: state.players[t.seat]?.name || `Player ${t.seat + 1}` })),
         winner,
         tied: tied.length > 1,
+        double: !!r.double,
     };
     // The announcement reaches the other phones; the host is looking at its own
     // screen and has to be told the same thing directly.
@@ -305,7 +317,7 @@ export function abort() {
  * score and no business burning a phone's battery on somebody else's round. The
  * UI shows it who is playing instead.
  */
-export function playLocally(type, seed, seats) {
+export function playLocally(type, seed, seats, double = false) {
     _localSeats = Array.isArray(seats) ? seats.slice() : [];
     _pending = { type, seed };
     const me = state.localSeat;
@@ -328,7 +340,7 @@ export function playLocally(type, seed, seats) {
             // host answers with the envelope's seat still in hand.
             Commands.run('gateAck', ReadyGate.MINIGAME);
         }
-    });
+    }, { double });
     return playing;
 }
 
@@ -368,7 +380,7 @@ export function showResults(payload) {
     // a good run, cut off because the round was decided elsewhere, did not
     // score nothing.
     SoloArena.forceEnd();
-    SoloRound.showResults(payload.game, payload.table, payload.winner, payload.tied, payload.paid, payload.coins);
+    SoloRound.showResults(payload.game, payload.table, payload.winner, payload.tied, payload.paid, payload.coins, !!payload.double);
 }
 
 function _startTicking(seat) {

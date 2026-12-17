@@ -339,8 +339,15 @@ function _syncPlayers(list) {
             // Walk the token rather than teleporting it. The host advances one
             // square at a time and this samples at 20 Hz, so a client sees the
             // same sequence of squares and plays the same sequence of hops.
-            if (p.mesh) {
-                try { Renderer.animatePlayerHop(p, p.pos, () => {}); }
+            // Except where a moving space's set piece is already carrying
+            // the token there (SetPieces.forcedTravel lands it on this very
+            // seat), or it is already standing on it: a hop on top of either
+            // would yank it back to where the snapshot caught it and bounce.
+            if (p.mesh && !p.mesh.userData.spFlight) {
+                try {
+                    if (p.mesh.position.distanceTo(Renderer.tokenRestPos(p, p.pos).pos) < 0.3) Renderer.placeToken(p);
+                    else Renderer.animatePlayerHop(p, p.pos, () => {});
+                }
                 catch (e) { Renderer.placeToken(p); }
             }
         } else {
