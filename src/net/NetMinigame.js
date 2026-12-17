@@ -69,7 +69,9 @@ const ROUND_CAP_MS = 90000;
 // How long the scoreboard holds before the board carries on. It is the first
 // time anybody sees how they did against the rest, which is the thing that
 // makes four solitaires into a round — pulling it away immediately wastes it.
-const BOARD_HOLD_MS = 3800;
+// The scores come first, then the coins they earned, each on its own screen
+// (SoloRound flips from one to the other on SCORE_MS), so the hold covers both.
+const BOARD_HOLD_MS = SoloRound.SCORE_MS + SoloRound.COINS_MS;
 
 let _round = null;     // host: the round in progress
 let _localSeats = [];  // every device: the seats this beat is being played by
@@ -219,11 +221,23 @@ function _settle() {
     _stopStandings();
     _round = null;
 
-    // A seat that never answered scores zero — which is what not playing is
-    // worth, and keeps the round finishable whatever any one phone is doing.
-    // `answered` tells a real zero from a phone that never reported.
-    const table = r.seats.map(seat => ({ seat, score: r.scores[seat] === undefined ? 0 : r.scores[seat],
-                                         answered: r.scores[seat] !== undefined }));
+    // A seat that never answered scores the progress it last ticked in: in a
+    // time trial somebody else finished first, a player halfway round the
+    // course is halfway, not nowhere. The host's own seat is read straight off
+    // its game. A phone that never ticked either scores zero, which is what
+    // not playing is worth and keeps the round finishable whatever any one
+    // phone is doing. `answered` tells a final score from the rest; `live`
+    // marks a score taken from progress.
+    const live = r.live || {};
+    if (r.started && r.seats.includes(state.localSeat) && r.scores[state.localSeat] === undefined
+        && SoloArena.isSolo()) {
+        live[state.localSeat] = Number(SoloArena.liveScore()) || 0;
+    }
+    const table = r.seats.map(seat => {
+        const answered = r.scores[seat] !== undefined;
+        const fromLive = !answered && live[seat] !== undefined;
+        return { seat, score: answered ? r.scores[seat] : (fromLive ? live[seat] : 0), answered, live: fromLive };
+    });
     const best = Math.max(...table.map(t => t.score));
     const tied = table.filter(t => t.score === best);
     // A tie goes to the lowest seat rather than to a coin flip. Every device
@@ -249,26 +263,23 @@ function _settle() {
             paid.push({ seat: t.seat, coins, base });
         });
     }
-    // What each seat takes from the game in all, for the scoreboard: the place
-    // ladder the board is about to pay (GameController's online contest pays
-    // it from the same table with the same function) plus any haul.
-    let award = null;
-    if (r.award) {
-        const place = placeCoins(table.map(t => t.score));
-        award = table.map((t, i) => {
-            const haul = (paid.find(x => x.seat === t.seat) || {}).base || 0;
-            const base = (place[i] || 0) + haul;
-            return { seat: t.seat, base, coins: base * mult };
-        });
-    }
+    // The coins each seat takes away, shown on the screen after the scores:
+    // the place ladder GameController pays from the same table once the board
+    // closes, plus any haul, so the screen and the purse always agree. `base`
+    // is the sum before a DOUBLE COINS game doubles it.
+    const place = r.award ? placeCoins(table.map(t => t.score)) : table.map(() => 0);
+    const coins = table.map((t, i) => {
+        const base = (place[i] || 0) + ((paid.find(p => p.seat === t.seat) || {}).base || 0);
+        return { seat: t.seat, base, coins: base * mult };
+    });
 
     const payload = {
         game: r.type,
         paid,
+        coins,
         table: table.map(t => ({ seat: t.seat, score: t.score, name: state.players[t.seat]?.name || `Player ${t.seat + 1}` })),
         winner,
         tied: tied.length > 1,
-        award,
         double: !!r.double,
     };
     // The announcement reaches the other phones; the host is looking at its own
@@ -369,8 +380,7 @@ export function showResults(payload) {
     // a good run, cut off because the round was decided elsewhere, did not
     // score nothing.
     SoloArena.forceEnd();
-    SoloRound.showResults(payload.game, payload.table, payload.winner, payload.tied, payload.paid,
-                          payload.award || null, !!payload.double);
+    SoloRound.showResults(payload.game, payload.table, payload.winner, payload.tied, payload.paid, payload.coins, !!payload.double);
 }
 
 function _startTicking(seat) {
