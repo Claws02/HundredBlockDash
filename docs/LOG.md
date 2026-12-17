@@ -23,6 +23,11 @@ what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](
 - **Did:** Back Alley still read busy from the play camera after the kerb tidy. Took 10 of its 22 steam vents, crate stacks and dumpsters out of the City Circuit layout, always the one standing closest to another, until each kind is down to 4 (steam vents 9 to 4, crates 7 to 4, dumpsters 6 to 4). The two neon signs stay. Regenerated `src/config/layouts/city_circuit.js` through `scripts/apply-layout.js` (181 to 171 items), so the file is still the editor's format.
 - **Verified:** `apply-layout.js` validated the layout. The cityaudit Back Alley pictures in the Screenshots run on this branch.
 - **Left:** Phone check: walk Back Alley once.
+## 2026-12-17 · Hundred Block Dash: landmark plots join the island across a real width
+
+- **Did:** `_landmarkPlot` (`src/engine/Renderer.js`) moved a landmark in toward the island only until one point on its near side was over ground, so the crystal landmark's plot met the island across a sliver and read as a rock floating beside it. It now keeps moving until the near point and two flank points (40 degrees either side, three quarters of the way out) are all over ground, so the plot overlaps the island across a real width. It stops before the landmark comes within the road corridor plus 1.5 of the path. The first Screenshots run (50067398508) showed the crystal plot barely moved, so the waist was still narrow. Each plot now also gets a neck: a smaller disc (`_plotDisc`) 0.8 of the plot's radius toward the path, at the plot's height less 0.03, kept the road corridor plus 1 from the path and never laid over a lower realm's ground. Where it lies over the island the island's ground draws over it, so it shows only in the gap.
+- **Verified:** `qa/parsecheck.sh` clean. The hbdaudit landmark pictures (top-lm-fae) and its path, overlap and fold checks in the Screenshots run on this branch.
+- **Left:** Phone check at the crystal landmark.
 
 ## 2026-12-16 · Hundred Block Dash: ground that doesn't fold, landmarks on land
 
