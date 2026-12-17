@@ -13,6 +13,11 @@ what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](
 - **Did:** The Crown's light pillar (a pale cylinder 24 tall) filled the play view of the last spaces, b94 to b99, because the camera is inside or beside it there. In `_buildCrownBeacon` (`src/engine/Renderer.js`) it now fades with the camera's ground distance: gone inside 18 units, full past 42 (`CROWN_FADE`), and it no longer writes depth, so it can't hide what is behind it. The gold ring stays at full strength, so the finish is still marked from the last spaces.
 - **Verified:** `qa/parsecheck.sh` clean. The hbdaudit play-camera tour pictures in the Screenshots run on this branch cover b93 to b99.
 - **Left:** Phone check: walk the last ten spaces once.
+## 2026-12-17 · Hundred Block Dash: soft edges where one realm's ground meets the next
+
+- **Did:** Each realm's ground starts one block early and lies over the end of the realm before it. That first row was a straight edge in the new realm's colour, so near b49 and b73 the next realm read as a hard-edged slab on the island. In `_buildHBDRibbon` (`src/engine/Renderer.js`) the first row now starts in the previous realm's colour, so the colour changes as a gradient across one block, and its inner points are pulled 10% to 70% of the way toward the next row, so the edge is ragged rather than ruler-straight. The two outer points stay put, so the island's outline doesn't change.
+- **Verified:** `qa/parsecheck.sh` clean. The hbdaudit fold check and its seam pictures in the Screenshots run on this branch.
+- **Left:** Phone check at b49 and b73. The narrow crystal spur is next.
 
 ## 2026-12-16 · Hundred Block Dash: ground that doesn't fold, landmarks on land
 

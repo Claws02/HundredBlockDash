@@ -407,13 +407,14 @@ function _buildHBDScene() {
     _buildHBDSkirt(cfg.finish);
 
     // 2) Per-realm layers: ground ribbon, ambient motes, accent light, landmark.
+    const realmOrder = Object.keys(realmGroups);
     Object.entries(realmGroups).forEach(([key, idxs], order) => {
         const ext = [idxs[0] - 1, ...idxs, idxs[idxs.length - 1] + 1].filter(i => i >= 0 && i <= cfg.finish);
         // The ground runs on past the start and past the Crown and rounds
         // off, so neither end tile sits on a ruler-straight cliff edge.
         if (ext[0] === 0) for (const o of _hbdPadSteps()) ext.unshift(-o);
         if (ext[ext.length - 1] === cfg.finish) for (const o of _hbdPadSteps()) ext.push(cfg.finish + o);
-        _buildHBDRibbon(ext, key, order, cfg.finish);
+        _buildHBDRibbon(ext, key, order, cfg.finish, order > 0 ? realmOrder[order - 1] : null);
         _hbdRealmY[key] = GROUND_Y + order * GROUND_STEP;
         _buildRealmParticles(idxs, key);
         _buildRealmAccentLight(idxs, key);
@@ -643,22 +644,49 @@ function _hbdShade(x, z, u) {
     return (0.88 + 0.26 * (0.5 + 0.5 * wave)) * (1 - 0.14 * u * u);
 }
 
-function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax) {
+function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax, prevKey = null) {
     const st = HBD_REALM_STYLE[key] || HBD_REALM_STYLE.woods;
     const y = GROUND_Y + order * GROUND_STEP;
     const base = new THREE.Color(st.ground);
+    // A SEAM, NOT A RULER LINE. Each realm's ground starts one block early,
+    // lying over the end of the realm before it, and that first row used to be
+    // a straight edge in a different colour: from a slant near b49 and b73 the
+    // next realm read as a hard-edged slab dropped on the island. The first
+    // row now starts in the PREVIOUS realm's colour, so the change is a
+    // gradient across a block, and each of its points is pulled a varying way
+    // toward the next row, so the edge is ragged like a meadow running into
+    // ash rather than a cut.
+    const from = prevKey && indices[0] > 0 ? new THREE.Color((HBD_REALM_STYLE[prevKey] || st).ground) : null;
     const verts = [], cols = [], idx = [];
     const W = HBD_COLS + 1;
-    indices.forEach((blockI, k) => {
+    const rowPts = (blockI) => {
         const r = _hbdRow(blockI, last);
         const hl = _hbdHalf(blockI, 1) * r.taper, hr = _hbdHalf(blockI, -1) * r.taper;
+        const pts = [];
         for (let c = 0; c <= HBD_COLS; c++) {
             const u = -1 + 2 * c / HBD_COLS;                     // -1 left .. +1 right
             const off = u < 0 ? -u * hl : -u * hr;               // +n is the left side
-            const x = r.p.x + r.n.x * off, z = r.p.z + r.n.z * off;
+            pts.push([r.p.x + r.n.x * off, r.p.z + r.n.z * off, u]);
+        }
+        return pts;
+    };
+    indices.forEach((blockI, k) => {
+        const pts = rowPts(blockI);
+        const lead = from && k === 0 && indices.length > 1 ? rowPts(indices[1]) : null;
+        for (let c = 0; c <= HBD_COLS; c++) {
+            let [x, z, u] = pts[c];
+            let col = base;
+            if (lead) {
+                // Pulled 10% to 70% of the way to the next row; the two outer
+                // points stay put so the island's outline is unchanged.
+                const edge = c === 0 || c === HBD_COLS;
+                const pull = edge ? 0 : 0.1 + 0.6 * _sr(blockI * 53 + c * 11);
+                x += (lead[c][0] - x) * pull; z += (lead[c][1] - z) * pull;
+                col = from.clone().lerp(base, 0.12);
+            }
             verts.push(x, y, z);
             const f = _hbdShade(x, z, u);
-            cols.push(base.r * f, base.g * f, base.b * f);
+            cols.push(col.r * f, col.g * f, col.b * f);
         }
         if (k > 0) {
             const a0 = (k - 1) * W, b0 = k * W;
