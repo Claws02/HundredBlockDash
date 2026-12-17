@@ -4620,9 +4620,23 @@ function _buildDistrictLandmarks() {
 const _reacts = new Map();          // mesh → { kind, t }
 let _breathing = null;
 
-export function tokenReact(player, kind) {
-    if (!player || !player.mesh || !['cheer', 'flinch'].includes(kind)) return;
-    _reacts.set(player.mesh, { kind, t: 0 });
+export function tokenReact(player, kind, delay = 0, amp = 1) {
+    if (!player || !player.mesh || !['cheer', 'flinch', 'slump'].includes(kind)) return;
+    _reacts.set(player.mesh, { kind, t: -delay, amp });
+}
+
+/**
+ * Everybody ELSE at the table reacts to what just happened to `seat`: they
+ * slump when a rival scores big and cheer when a rival takes a hit. Staggered
+ * a beat apart so it reads as a crowd, not a single twitch. Pure scale and
+ * position on meshes that already exist, so it costs nothing to draw.
+ */
+export function crowdReact(seat, kind, delay = 0.25) {
+    let i = 0;
+    state.players.forEach(p => {
+        if (!p || p.id === seat || !p.mesh) return;
+        tokenReact(p, kind, delay + 0.12 * i++, kind === 'cheer' ? 0.7 : 1);
+    });
 }
 
 function _meshBusy(m) {
@@ -4638,14 +4652,33 @@ function _settleToken(m, y) {
 function _tickReactions(dt, time) {
     const calm = _reduceMotion() ? 0.35 : 1;
     _reacts.forEach((r, m) => {
-        if (_meshBusy(m) || !m.parent) { _reacts.delete(m); return; }
+        if (!m.parent) { _reacts.delete(m); return; }
+        if (_meshBusy(m)) {
+            // A reaction that has not started yet waits out the set piece or
+            // the hop in its way (up to a few seconds), so a crowd reacting to
+            // a cinematic reacts when the camera comes back, not never.
+            if (r.baseY === undefined && (r.wait = (r.wait || 0) + dt) < 6) return;
+            // Cut short: hand the shape back, leave the position to whatever
+            // is moving the token now.
+            if (r.baseY !== undefined) { m.scale.setScalar(1); m.rotation.z = 0; }
+            _reacts.delete(m); return;
+        }
         r.t += dt;
-        const D = r.kind === 'cheer' ? 0.62 : 0.5;
+        if (r.t < 0) return;
+        const D = r.kind === 'cheer' ? 0.62 : r.kind === 'slump' ? 1.1 : 0.5;
         const p = Math.min(1, r.t / D), arc = Math.sin(p * Math.PI);
         if (r.baseY === undefined) r.baseY = m.position.y;
+        const amp = r.amp || 1;
         if (r.kind === 'cheer') {
-            m.position.y = r.baseY + arc * 1.7 * calm;
+            m.position.y = r.baseY + arc * 1.7 * calm * amp;
             m.scale.set(1 - arc * 0.06, 1 + arc * 0.12, 1 - arc * 0.06);
+        } else if (r.kind === 'slump') {
+            // Sag and hold, then straighten: down fast, a slow sigh of a sway
+            // while it hangs there, back up at the end.
+            const hold = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1;
+            m.position.y = r.baseY - hold * 0.18;
+            m.scale.set(1 + hold * 0.08, 1 - hold * 0.2, 1 + hold * 0.08);
+            m.rotation.z = Math.sin(p * Math.PI * 2) * 0.12 * hold * calm;
         } else {
             m.scale.set(1 + arc * 0.16, 1 - arc * 0.22, 1 + arc * 0.16);
             m.rotation.z = Math.sin(p * Math.PI * 6) * 0.14 * (1 - p) * calm;

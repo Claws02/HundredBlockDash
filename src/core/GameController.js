@@ -1886,6 +1886,7 @@ function _resolveMinigameResult(winnerId) {
     // behind the result card and plays as it is dismissed.
     if (Stars.enabled() && !tied) _awardShard(state.players[winnerId], 'minigame');
     ModalManager.showMessage('MINIGAME OVER', msg, icon, { tier: 'shared' });
+    Fx.play('mgResult', { seat: winnerId, played: played.filter(s => state.players[s]), tied: !!tied });
     Renderer.startPostMinigameFlyover(() => { state.cameraState = 'FOLLOW'; });
     if (ActiveMap.has('roundLimit')) UIManager.updateRoundCounter(state.currentRound, _cityRounds());
     // Nobody is going to press CONTINUE for a bot, so the card dismisses

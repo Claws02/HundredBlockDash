@@ -32,6 +32,10 @@ import { state } from '../core/GameState.js';
 const _seat = id => state.players[id];
 // The token the effect is about reacts too, when the effect names a seat.
 const _react = (a, kind) => { if (typeof a.seat === 'number') Renderer.tokenReact(_seat(a.seat), kind); };
+// And the rest of the table reacts to it: a rival's big win gets a slump, a
+// rival's big loss gets a cheer. Inside the effect itself, so a replay on
+// another phone plays the same crowd from the same data.
+const _crowd = (seat, kind) => { if (typeof seat === 'number') Renderer.crowdReact(seat, kind); };
 
 /**
  * Where an effect happens.
@@ -55,24 +59,30 @@ function _pos(a) {
 // Every effect, and how to play one from its data. Anything not in here is not
 // mirrored — the same safe default as SCENE_TIER.
 const FX = {
-    coinPop:      (a, done) => { SetPieces.coinPop(_pos(a), !!a.big); _react(a, 'cheer'); done && done(); },
-    finePop:      (a, done) => { SetPieces.finePop(_pos(a), !!a.big, a.lost !== false); if (a.lost !== false) _react(a, 'flinch'); done && done(); },
+    coinPop:      (a, done) => { SetPieces.coinPop(_pos(a), !!a.big); _react(a, 'cheer'); if (a.big) _crowd(a.seat, 'slump'); done && done(); },
+    finePop:      (a, done) => { SetPieces.finePop(_pos(a), !!a.big, a.lost !== false); if (a.lost !== false) { _react(a, 'flinch'); if (a.big) _crowd(a.seat, 'cheer'); } done && done(); },
     trucePop:     (a, done) => { SetPieces.trucePop(Renderer.getPos(a.a), Renderer.getPos(a.b)); done && done(); },
     shopGlow:     (a, done) => { SetPieces.shopGlow(_pos(a)); done && done(); },
     mysteryUnbox: (a, done) => SetPieces.mysteryUnbox(_pos(a), done || (() => {})),
     anchorSpring: (a, done) => SetPieces.anchorSpring(_pos(a), done || (() => {})),
     gateBreach:   (a, done) => SetPieces.gateBreach(_pos(a), done || (() => {})),
     allyArrival:  (a, done) => SetPieces.allyArrival(_pos(a), done || (() => {})),
-    magnetPull:   (a, done) => SetPieces.magnetPull(_seat(a.thief), _seat(a.victim), a.coins, done || (() => {})),
-    hqPayout:     (a, done) => SetPieces.hqPayout(_seat(a.seat), a.amount, done || (() => {})),
+    magnetPull:   (a, done) => { Renderer.tokenReact(_seat(a.thief), 'cheer', 0.2); Renderer.tokenReact(_seat(a.victim), 'slump', 0.2); SetPieces.magnetPull(_seat(a.thief), _seat(a.victim), a.coins, done || (() => {})); },
+    hqPayout:     (a, done) => { _crowd(a.seat, 'slump'); SetPieces.hqPayout(_seat(a.seat), a.amount, done || (() => {})); },
     duelFaceoff:  (a, done) => SetPieces.duelFaceoff(_seat(a.a), _seat(a.b), done || (() => {})),
     swap:         (a, done) => Renderer.playSwapCinematic(_seat(a.a), _seat(a.b), done || (() => {})),
     // Star Territory. Both are named entirely by DATA a client can resolve on
     // its own — a seat, two node ids — so the comet crosses every device's
     // board, which is the whole point of beat 4: it is how the OTHER player
     // learns where the next Star went without reading a HUD.
-    starClaim:    (a, done) => SetPieces.starClaim(_seat(a.seat), a.node, a.to, done || (() => {})),
-    shardFuse:    (a, done) => SetPieces.shardFuse(_seat(a.seat), done || (() => {})),
+    starClaim:    (a, done) => { _react(a, 'cheer'); _crowd(a.seat, 'slump'); SetPieces.starClaim(_seat(a.seat), a.node, a.to, done || (() => {})); },
+    shardFuse:    (a, done) => { _crowd(a.seat, 'slump'); SetPieces.shardFuse(_seat(a.seat), done || (() => {})); },
+    // The minigame's result on the board: the winner cheers, everyone who
+    // played and lost slumps, and a tie has every player cheering.
+    mgResult:     (a, done) => {
+        (a.played || []).forEach(s => Renderer.tokenReact(_seat(s), a.tied || s === a.seat ? 'cheer' : 'slump', 0.4));
+        done && done();
+    },
 };
 
 export const FX_NAMES = Object.keys(FX);

@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-17 · The other players cheer or slump at big moments
+
+- **Did:** Caleb asked for the other players to react at big moments (tiles stay still). `src/engine/Renderer.js` gains a third token reaction, `slump` (sags, sways once, straightens; scale and position only), and `crowdReact(seat, kind)`, which has every OTHER token react a beat apart. `src/engine/Fx.js` plays the crowd inside the effects, so a phone that joined online sees the same crowd from the same data: a big coin gain or HQ payout or Star claim or Shard fuse has the others slump; a big fine has them cheer; a magnet steal has the thief cheer and the victim slump. A new effect, `mgResult`, played from `_resolveMinigameResult` in `src/core/GameController.js`, has the minigame's winner cheer and the players who lost slump (a tie: everyone who played cheers; anyone who sat out stays still). A reaction that has not started yet now waits (up to 6 s) for a set piece or hop on that token to finish instead of being dropped, so a crowd queued behind a cinematic reacts when the camera comes back. A reaction cut short now hands the token's shape back. New probe `qa/crowd.js` (Screenshots workflow, probe `crowd`).
+- **Verified:** `qa/parsecheck.sh src` is clean. `crowd` in CI: see the PR.
+- **Left:** Phone check: in a 3 or 4 player match, watch the others when someone lands a big coin space and when a minigame ends.
+
 ## 2026-12-17 · City Circuit: the shop is a market stall too
 
 - **Did:** Caleb asked for City Circuit's shop to be a stall like Hundred Block Dash's. The stall (counter with a front panel in the district's colour, four posts, striped awning tipped toward the road, crates of fruit) is now one helper, `_addMarketStall` in `src/engine/Renderer.js`, used by both boards. City keeps its spinning gold coin, now above the awning. The old city shop was a counter on four legs set across the road's line with a flat slab over it, which read as a pink table. The stall runs along the road, so it stands further from the tiles than the table did.
