@@ -13,7 +13,8 @@ import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
 import { buildRealmLife } from './RealmLife.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
-import { TILE_HEIGHT, TILE_TOP, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
+import { TILE_HEIGHT, TILE_TOP, CLEARANCE, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
+import * as Look from './BoardLook.js';
 import { iconLift, easeLift } from './IconClear.js';
 export { createCharacterMesh };
 import { layoutFor } from '../config/layouts/index.js';
@@ -58,8 +59,12 @@ const GEOS = {
 GEOS.cone_down.rotateX(Math.PI);
 GEOS.crystal.applyMatrix4(new THREE.Matrix4().makeScale(1, 2, 1));
 
-const _hexGeo = new THREE.CylinderGeometry(1.6, 1.6, TILE_HEIGHT, 6);
-_hexGeo.rotateY(Math.PI / 6);
+// A bevelled hex with darker sides (BoardLook.js); the plain cylinder under ?lookoff.
+const _hexGeo = Look.LOOK ? Look.bevelHex(1.6, TILE_HEIGHT) : new THREE.CylinderGeometry(1.6, 1.6, TILE_HEIGHT, 6);
+if (!Look.LOOK) _hexGeo.rotateY(Math.PI / 6);
+// Hundred Block Dash's blocks are 5+ units apart, so its tiles can be a little
+// bigger than City Circuit's without crowding: easier to read from the follow camera.
+const HBD_TILE_SCALE = Look.LOOK ? 1.15 : 1;
 
 // Geometries and textures owned by the module and reused across every redraw.
 // A tile teardown must never dispose these — only the per-tile materials it
@@ -321,6 +326,11 @@ function buildHBDPositions() {
 }
 
 function _buildHBDPath() {
+    if (Look.LOOK) {
+        // A walkway with a curb, in the realm's own stone (BoardLook.js).
+        boardGrp.add(Look.buildPath({ curve: boardCurve, last: _hbdMax, keyOf: i => getBiomeForSpace(i).key, baseY: HBD_PATH_Y }));
+        return;
+    }
     const tubeGeo = new THREE.TubeGeometry(boardCurve, 200, 1.5, 8, false);
     const tubeMat = new THREE.MeshStandardMaterial({
         color: 0x6366f1, emissive: 0x6366f1, transparent: true, opacity: 0.15, roughness: 0.8,
@@ -337,6 +347,9 @@ function _buildHBDPath() {
 // ============================================================
 
 const GROUND_Y = -1.1;
+// The walkway's base: above every realm's ground strip (the last sits at
+// GROUND_Y + 3 * GROUND_STEP), so they never fight for the same pixels.
+const HBD_PATH_Y = GROUND_Y + 0.16;
 
 // The smallest height two overlapping flat surfaces may sit apart. The depth
 // buffer cannot order two surfaces closer than it can resolve, and what it can
@@ -627,7 +640,7 @@ function _buildGroundScatter(cfg) {
 // look like themselves, only less flat.
 const HBD_HALF = 26;          // half-width of the realm ground
 const HBD_END_PAD = 4;        // blocks of ground past the start and the Crown
-const HBD_COLS = 6;           // strips across, for the colour drift
+const HBD_COLS = Look.LOOK ? 12 : 6;   // strips across, for the colour drift
 // Rows past each end, half a block apart so the rounded tip is smooth.
 function _hbdPadSteps() { const o = []; for (let k = 1; k <= HBD_END_PAD * 2; k++) o.push(k / 2); return o; }
 
@@ -706,8 +719,9 @@ function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax, prevKey = null
     // toward the next row, so the edge is ragged like a meadow running into
     // ash rather than a cut.
     const from = prevKey && indices[0] > 0 ? new THREE.Color((HBD_REALM_STYLE[prevKey] || st).ground) : null;
-    const verts = [], cols = [], idx = [];
+    const verts = [], cols = [], idx = [], uvs = [];
     const W = HBD_COLS + 1;
+    const dark = new THREE.Color(st.ground2), paint = [0, 0, 0], pc = [0, 0, 0], pd = [dark.r, dark.g, dark.b];
     const rowPts = (blockI) => {
         const r = _hbdRow(blockI, last);
         const hl = _hbdHalf(blockI, 1) * r.taper, hr = _hbdHalf(blockI, -1) * r.taper;
@@ -734,6 +748,14 @@ function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax, prevKey = null
                 col = from.clone().lerp(base, 0.12);
             }
             verts.push(x, y, z);
+            if (Look.LOOK) {
+                // Meadows, darker patches and a darker rim, painted in (BoardLook.js).
+                pc[0] = col.r; pc[1] = col.g; pc[2] = col.b;
+                Look.paintGround(pc, pd, x, z, u, paint);
+                cols.push(paint[0], paint[1], paint[2]);
+                uvs.push(x / 46, z / 46);
+                continue;
+            }
             const f = _hbdShade(x, z, u);
             cols.push(col.r * f, col.g * f, col.b * f);
         }
@@ -745,10 +767,12 @@ function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax, prevKey = null
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    if (uvs.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0.0,
-        emissive: st.ground2, emissiveIntensity: 0.25, side: THREE.DoubleSide });
+        emissive: st.ground2, emissiveIntensity: Look.LOOK ? 0.1 : 0.25, side: THREE.DoubleSide,
+        map: Look.LOOK ? Look.groundNoise() : null });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     boardGrp.add(mesh);
@@ -838,6 +862,13 @@ function _buildCrownBeacon(pos) {
 
 // ---- Scene init ----
 
+// The board look's light rig (BoardLook.js): ambient and hemisphere fill,
+// the sun, and the tone-mapping exposure, per map.
+const HBD_LIGHTS  = { ambient: 0.22, hemi: 0.75, sun: 1.25 };
+const CITY_LIGHTS = { ambient: 0.32, hemi: 0.62, sun: 1.6 };
+const HBD_EXPOSURE = 1.05, CITY_EXPOSURE = 1.0;
+let _hemi = null;
+
 export function init(container) {
     container.innerHTML = '';
     const isHBD = ActiveMap.isLinear();
@@ -894,6 +925,7 @@ export function init(container) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     _quality.ratio = Math.min(window.devicePixelRatio || 1, 2);
     renderer.shadowMap.enabled = true;
+    Look.setupRenderer(renderer, isHBD ? HBD_EXPOSURE : CITY_EXPOSURE);
     container.appendChild(renderer.domElement);
     _watchContext(renderer.domElement);
 
@@ -902,8 +934,14 @@ export function init(container) {
     // value and the four districts differed only in the colour of the sky. The
     // per-district light rigs (_buildDistrictLights) supply the local colour;
     // the global fill only has to keep shadows from going black.
-    scene.add(new THREE.AmbientLight(isHBD ? 0x9977bb : 0xdfe6f0, isHBD ? 0.52 : 0.75));
-    const sun = new THREE.DirectionalLight(isHBD ? 0xfff4d0 : 0xfff8e8, isHBD ? 1.05 : 1.55);
+    // With the board look on, part of the flat ambient becomes a hemisphere
+    // light (sky from above, the realm's ground from below), so a surface's
+    // facing reads as shade (BoardLook.js).
+    const L = Look.LOOK ? (isHBD ? HBD_LIGHTS : CITY_LIGHTS) : null;
+    scene.add(new THREE.AmbientLight(isHBD ? 0x9977bb : 0xdfe6f0, L ? L.ambient : (isHBD ? 0.52 : 0.75)));
+    _hemi = Look.LOOK ? Look.makeHemi(isHBD) : null;
+    if (_hemi) { _hemi.intensity = L.hemi; scene.add(_hemi); }
+    const sun = new THREE.DirectionalLight(isHBD ? 0xfff4d0 : 0xfff8e8, L ? L.sun : (isHBD ? 1.05 : 1.55));
     sun.position.set(isHBD ? 20 : 60, 60, isHBD ? 30 : -30); sun.castShadow = true;
     sun.shadow.camera.left = sun.shadow.camera.bottom = isHBD ? -30 : -100;
     sun.shadow.camera.right = sun.shadow.camera.top = isHBD ? 30 : 100;
@@ -948,6 +986,7 @@ export function init(container) {
     if (isHBD) _buildHBDScene();
     buildPlayerMeshes();
     _pruneShadowCasters(scene);
+    Look.linTree(scene);
     if (_cityEnvGroup && !/[?&]noopt\b/.test(location.search)) _lastOptimise = _optimiseStatic(_cityEnvGroup);
     Settings.onChange(_applyBatterySaver);
 
@@ -1076,11 +1115,12 @@ export function drawTiles() {
             }
             let emColor = isGate ? (state.gateOpen ? 0x22c55e : 0xb45309) : spc.e;
             if (b.type === 'player_trap') emColor = state.players[b.owner]?.color ?? 0xf97316;
-            const baseMat  = new THREE.MeshPhysicalMaterial({ map: textureCache[key], roughness: 0.22, metalness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.2, emissive: emColor, emissiveIntensity: 0.55 });
+            const baseMat  = new THREE.MeshPhysicalMaterial({ map: textureCache[key], roughness: 0.22, metalness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.2, emissive: emColor, emissiveIntensity: TILE_GLOW, vertexColors: Look.LOOK });
             const baseMesh = new THREE.Mesh(_hexGeo, baseMat);
             baseMesh.receiveShadow = true; baseMesh.castShadow = true;
             const pos = getPos(i).clone();
             baseMesh.position.copy(pos);
+            baseMesh.scale.set(HBD_TILE_SCALE, 1, HBD_TILE_SCALE);
             if (i < _hbdMax) baseMesh.lookAt(getPos(i + 1).clone().setY(0));
             baseMesh.userData = { idx: i };
             tileMeshes.push(baseMesh);
@@ -1089,6 +1129,7 @@ export function drawTiles() {
             else if (b.type === 'shop') _buildHBDShopMesh(i, pos);
             else if (spc.geo && GEOS[spc.geo]) _buildFloatingIcon(pos, spc, b);
         });
+        _buildTileShadows();
         return;
     }
 
@@ -1113,7 +1154,7 @@ export function drawTiles() {
         // flyover, where no HUD is on screen.
         if (b.type === 'plinth') emColor = Stars.isLiveOffice(nodeId) ? 0xb45309 : 0x33302a;
 
-        const baseMat  = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.22, metalness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.2, emissive: emColor, emissiveIntensity: 0.55 });
+        const baseMat  = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.22, metalness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.2, emissive: emColor, emissiveIntensity: TILE_GLOW, vertexColors: Look.LOOK });
         const baseMesh = new THREE.Mesh(_hexGeo, baseMat);
         baseMesh.receiveShadow = true; baseMesh.castShadow = true;
         const pos = getPos(nodeId);
@@ -1132,6 +1173,39 @@ export function drawTiles() {
         else if (spc.geo && GEOS[spc.geo]) _buildFloatingIcon(pos, spc, b);
     });
     if (scene) _pruneShadowCasters(boardGrp);
+    _buildTileShadows();
+}
+
+// A tile's own colour glowing through it. Less of it with the board look, so
+// the bevel and the light read and the icon keeps its contrast.
+const TILE_GLOW = Look.LOOK ? 0.36 : 0.55;
+
+// A soft contact shadow under every tile, all of them one draw call
+// (BoardLook.js). The tiles never move, so it is built once per board.
+let _tileShadowMesh = null;
+function _buildTileShadows() {
+    if (!Look.LOOK || !boardGrp || (_tileShadowMesh && _tileShadowMesh.parent === boardGrp)) return;
+    const pts = [];
+    if (Array.isArray(state.board)) {
+        // On the walkway, under the floating tile.
+        const y = HBD_PATH_Y + Look.PATH_TOP + 0.025;
+        state.board.forEach((_, i) => { const p = getPos(i); pts.push([p.x, y, p.z]); });
+        _tileShadowMesh = Look.tileShadows(pts, 3.2 * HBD_TILE_SCALE * 1.5);
+    } else {
+        const y = CITY_GROUND.puddle + 0.04;
+        Object.keys(state.board).forEach(id => { if (ActiveMap.isJunction(id)) return; const p = getPos(id); pts.push([p.x, y, p.z]); });
+        _tileShadowMesh = Look.tileShadows(pts, 3.2 * 1.45);
+    }
+    boardGrp.add(_tileShadowMesh);
+}
+
+/** QA (qa/boardlook.js): the board look as it stands. */
+export function qaBoardLook() {
+    if (!renderer) return null;
+    return { look: Look.LOOK, encoding: renderer.outputEncoding, toneMapping: renderer.toneMapping, exposure: renderer.toneMappingExposure,
+             hemi: !!(_hemi && _hemi.parent), tileShadows: _tileShadowMesh && _tileShadowMesh.parent ? _tileShadowMesh.count : 0,
+             tiles: tileMeshes.filter(m => m.isMesh && m.geometry === _hexGeo).length,
+             tokens: Look.tokenShadowReport(state.players), shadowMap: renderer.shadowMap.enabled };
 }
 
 export function updateSingleTile() { drawTiles(); }
@@ -1679,11 +1753,13 @@ export function updateBiomeVisuals(districtOrIdx) {
     if (typeof districtOrIdx === 'number') {
         b = getBiomeForSpace(districtOrIdx);
         if (scene && scene.fog) scene.fog.color.set(b.fog);
+        Look.tintHemi(_hemi, b.key);
     } else {
         b = getBiomeForDistrict(districtOrIdx || 'ring');
         const lk = _lookOf(districtOrIdx || 'ring');
         if (lk) b = { ...b, ...Object.fromEntries(['bgTop', 'bgBot', 'fog'].filter(k => lk[k]).map(k => [k, lk[k]])) };
         if (scene && scene.fog) scene.fog.color.set(b.fog);
+        Look.tintHemi(_hemi, 'city', b.fog);
     }
     // Three stops, not two. The bottom one is the biome's FOG colour, which is
     // by definition what distance fades to — so the horizon the board's rim
@@ -2848,6 +2924,7 @@ function _loop(ts) {
         camera.quaternion.slerp(_camHelper.quaternion, k);
     }
 
+    Look.tickTokenShadows(state.players, scene, CLEARANCE);
     _fitNear();
     if (renderer && scene && camera) renderer.render(scene, camera);
 }
@@ -2965,7 +3042,7 @@ export function qaBoardRef() {
         const key = run.ids[0].split('_')[0];
         const mat = (_DISTRICT_GROUND[key] || {}).pave || (_CM && _CM.sidewalk);
         return { district: key, ids: run.ids.slice(), end0: [r3(a.x), r3(a.z)], end1: [r3(b.x), r3(b.z)],
-                 width: 23, color: mat && mat.color ? '#' + mat.color.getHexString() : '#b0a898',
+                 width: 23, color: mat && mat.color ? '#' + Look.authoredHex(mat).toString(16).padStart(6, '0') : '#b0a898',
                  // The lobe itself, for drawing the pavement exactly while no space in it has moved.
                  samples: lobeSamples(run, 56).map(v => [r3(v.x), r3(v.z)]) };
     });
@@ -3147,14 +3224,16 @@ let _CM = null; // city materials
 
 function _initCityMaterials() {
     return {
-        asphalt:    new THREE.MeshStandardMaterial({ color: 0x282828, roughness: 0.95, metalness: 0.0 }),
+        // With the board look's linear lighting, plain 0x282828 went to tar;
+        // a cool slate asphalt and a warmer kerb stone keep the streets apart.
+        asphalt:    new THREE.MeshStandardMaterial({ color: Look.LOOK ? 0x3a3e47 : 0x282828, roughness: 0.95, metalness: 0.0 }),
         // What the city is BUILT ON, as opposed to what it is paved with. When
         // the districts were one solid band this was never visible and could
         // safely be asphalt too; now that there is ground between them, a road
         // the same colour as the gaps between roads is no road at all.
         ground:     new THREE.MeshStandardMaterial({ color: 0x232833, roughness: 0.98 }),
         concrete:   new THREE.MeshStandardMaterial({ color: 0x8a8680, roughness: 0.85 }),
-        sidewalk:   new THREE.MeshStandardMaterial({ color: 0xb0a898, roughness: 0.80 }),
+        sidewalk:   new THREE.MeshStandardMaterial({ color: Look.LOOK ? 0xc4b9a4 : 0xb0a898, roughness: 0.80 }),
         grass:      new THREE.MeshStandardMaterial({ color: 0x3d8a28, roughness: 0.95 }),
         water:      new THREE.MeshPhysicalMaterial({ color: 0x3399cc, transparent: true, opacity: 0.72, roughness: 0.08, metalness: 0.2 }),
         treeTrunk:  new THREE.MeshStandardMaterial({ color: 0x5a3010, roughness: 0.9 }),
