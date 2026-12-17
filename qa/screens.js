@@ -57,16 +57,34 @@ const FORCE_WIN = async ({ map }) => {
 const READ_WIN = () => {
     const vis = el => !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
     const inside = r => r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+    const portraitNow = document.getElementById('win-screen').classList.contains('portrait');
     const btns = ['btn-rematch', 'btn-main-menu'].map(id => {
         const b = document.getElementById(id);
         const r = b.getBoundingClientRect();
         // Nothing on top of it: the middle of the button is the button.
         const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-        return { id, on: inside(r), h: Math.round(Math.min(r.width, r.height)), top: !!hit && (hit === b || b.contains(hit)) };
+        // Its label on one line: every piece of text sits on the same row.
+        const rg = document.createRange(); rg.selectNodeContents(b);
+        const rows = [];
+        [...rg.getClientRects()].filter(q => q.width > 0).forEach(q => {
+            const c = portraitNow ? (q.top + q.bottom) / 2 : (q.left + q.right) / 2;
+            if (!rows.some(v => Math.abs(v - c) < 10)) rows.push(c);
+        });
+        return { id, on: inside(r), h: Math.round(Math.min(r.width, r.height)), top: !!hit && (hit === b || b.contains(hit)), lines: rows.length };
     });
     const labels = [...document.querySelectorAll('#win-cards .ws-l')];
     const cutLabels = labels.filter(l => getComputedStyle(l).textOverflow === 'ellipsis' || l.scrollWidth > l.clientWidth + 1
         || l.getBoundingClientRect().right > l.closest('.ws-tile').getBoundingClientRect().right + 1).map(l => l.textContent);
+    // A word split across two lines ("Miniga / mes") is as unreadable as one cut.
+    const brokenWords = [];
+    labels.forEach(l => {
+        const tn = l.firstChild; if (!tn || tn.nodeType !== 3) return;
+        for (const m of tn.data.matchAll(/\S+/g)) {
+            const rg = document.createRange(); rg.setStart(tn, m.index); rg.setEnd(tn, m.index + m[0].length);
+            const rs = [...rg.getClientRects()].filter(q => q.width > 0);
+            if (rs.length > 1) brokenWords.push(m[0]);
+        }
+    });
     const chart = document.getElementById('win-chart').getBoundingClientRect();
     const svg = document.querySelector('#win-chart svg');
     const vb = svg ? svg.viewBox.baseVal : null;
@@ -89,7 +107,7 @@ const READ_WIN = () => {
         .filter(e => vis(e) && parseFloat(getComputedStyle(e).fontSize) < 14).length;
     const svgText = svg ? [...svg.querySelectorAll('text')].map(t => parseFloat(t.getAttribute('font-size'))) : [];
     return {
-        portrait, btns, labels: labels.length, cutLabels,
+        portrait, btns, labels: labels.length, cutLabels, brokenWords,
         chartW: Math.round(chartW), viewW: portrait ? innerWidth : innerHeight,
         svgScale: +svgScale.toFixed(2), svgMinFont: svgText.length ? Math.min(...svgText) : 0,
         rotSize: Math.round(Math.min(rr.width, rr.height)), overlaps,
@@ -279,6 +297,7 @@ const READ_WIN = () => {
             ok(`${V.tag} win ${label}: the chart is a full-width row (${w.chartW}/${w.viewW})`, w.chartW >= (V.tag === 'phone' ? 0.8 : 0.75) * w.viewW, `${w.chartW} of ${w.viewW}`);
             ok(`${V.tag} win ${label}: chart text is real size, not stretched`, Math.abs(w.svgScale - 1) < 0.06 && w.svgMinFont >= 12, `scale ${w.svgScale}, min font ${w.svgMinFont}`);
             ok(`${V.tag} win ${label}: REMATCH and MAIN MENU wholly on screen, ≥44 px, nothing on top`, w.btns.every(b => b.on && b.h >= 44 && b.top), JSON.stringify(w.btns));
+            ok(`${V.tag} win ${label}: no label word broken across lines, button labels on one line`, w.brokenWords.length === 0 && w.btns.every(b => b.lines === 1), `${w.brokenWords.join(', ')} ${w.btns.map(b => b.id + ':' + b.lines).join(' ')}`);
             ok(`${V.tag} win ${label}: ROTATE (≥44 px) overlaps nothing`, w.rotSize >= 44 && w.overlaps.length === 0, `${w.rotSize}px; ${w.overlaps.join(', ')}`);
             ok(`${V.tag} win ${label}: no text under 14 px`, w.small === 0, `${w.small}`);
             ok(`${V.tag} win ${label}: the winner's total and their 3D piece on the podium`, /\d/.test(w.total) && w.portraitImg && w.faces === n, `"${w.total}" portrait=${w.portraitImg} faces=${w.faces}`);
@@ -291,15 +310,25 @@ const READ_WIN = () => {
         await winChecks('city-2p', 'city_circuit', 2);
 
         // Turned for the table: the same checks that matter, sideways.
+        // Wait for the quarter turn to finish (it is a .35 s transition, longer
+        // on a slow runner) before measuring where things ended up.
+        const turned = want => page.waitForFunction(want => {
+            const m = getComputedStyle(document.getElementById('win-inner')).transform;
+            const a = m && m.startsWith('matrix(') ? m.slice(7, -1).split(',').map(Number) : [1, 0];
+            return want ? Math.abs(a[0]) < 0.01 && Math.abs(a[1] - 1) < 0.01 : Math.abs(a[0] - 1) < 0.01;
+        }, want, { timeout: 5000 }).catch(() => {});
         await page.evaluate(() => document.getElementById('btn-win-rotate').click());
-        await page.waitForTimeout(700);
+        await turned(true);
+        await page.waitForTimeout(300);
         const t = await readWin();
         await page.screenshot({ path: path.join(__dirname, `shot-screens-win-city-2p-table-${V.tag}.png`) });
         ok(`${V.tag} win turned for the table: buttons on screen, ROTATE clear, chart wide`,
             !t.portrait && t.btns.every(b => b.on && b.h >= 44) && t.overlaps.length === 0 && t.chartW >= 0.75 * t.viewW,
             JSON.stringify({ btns: t.btns, overlaps: t.overlaps, chartW: t.chartW, viewW: t.viewW }));
         ok(`${V.tag} win turned for the table: chart redrawn to its new width`, Math.abs(t.svgScale - 1) < 0.06, `${t.svgScale}`);
+        ok(`${V.tag} win turned for the table: no word broken, button labels on one line`, t.brokenWords.length === 0 && t.btns.every(b => b.lines === 1), `${t.brokenWords.join(', ')} ${t.btns.map(b => b.id + ':' + b.lines).join(' ')}`);
         await page.evaluate(() => document.getElementById('btn-win-rotate').click());
+        await turned(false);
 
         // Confetti: a few seconds, then gone; none under reduce motion.
         await page.waitForTimeout(4200);
@@ -364,6 +393,7 @@ const READ_WIN = () => {
             ok(`${V.tag} win ${label}: no stat label cut off (${ww.labels} labels)`, ww.labels >= 16 && ww.cutLabels.length === 0, ww.cutLabels.join(', '));
             ok(`${V.tag} win ${label}: the chart is a full-width row (${ww.chartW}/${ww.viewW})`, ww.chartW >= (V.tag === 'phone' ? 0.8 : 0.75) * ww.viewW);
             ok(`${V.tag} win ${label}: REMATCH and MAIN MENU wholly on screen, ≥44 px, nothing on top`, ww.btns.every(b => b.on && b.h >= 44 && b.top), JSON.stringify(ww.btns));
+            ok(`${V.tag} win ${label}: no label word broken across lines, button labels on one line`, ww.brokenWords.length === 0 && ww.btns.every(b => b.lines === 1), `${ww.brokenWords.join(', ')} ${ww.btns.map(b => b.id + ':' + b.lines).join(' ')}`);
             ok(`${V.tag} win ${label}: ROTATE overlaps nothing`, ww.overlaps.length === 0, ww.overlaps.join(', '));
             ok(`${V.tag} win ${label}: four lines on the chart, four faces`, ww.lines === 4 && ww.faces === 4, `${ww.lines} lines, ${ww.faces} faces`);
             ok(`${V.tag} win ${label}: no text under 14 px`, ww.small === 0, `${ww.small}`);

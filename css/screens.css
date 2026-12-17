@@ -344,20 +344,23 @@
 }
 
 /* Stat tiles: whole words, wrapping if they must, never cut. */
-#win-screen .ws-grid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; }
-#win-screen .ws-tile { padding: 6px 6px 5px; border-radius: 11px; gap: 1px; }
+/* Tiles flow and stretch to fill each row, and none is ever narrower than its
+   longest word, so a label wraps between words ("Finish / bonus") but never
+   inside one ("Miniga / mes"). */
+#win-screen .ws-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+#win-screen .ws-tile { flex: 1 1 84px; min-width: min-content; box-sizing: border-box; padding: 6px 7px 5px; border-radius: 11px; gap: 1px; }
 .ws-vrow { display: inline-flex; align-items: center; gap: 5px; }
 #win-screen .ws-ic { position: static; opacity: .9; font-size: calc(15px * var(--ts, 1)); }
 #win-screen .ws-v { font-size: calc(24px * var(--ts, 1)); line-height: 1; }
 #win-screen .ws-l {
     font-size: calc(14px * var(--ts, 1)); font-weight: 700; line-height: 1.15; color: rgba(255,255,255,.66);
-    white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word;
+    white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; word-break: normal; hyphens: none;
 }
 #win-screen .ws-dlabel { font-size: calc(14px * var(--ts, 1)); }
 #win-screen .ws-chip { font-size: calc(14px * var(--ts, 1)); padding: 2px 7px; }
 #win-screen .ws-chip i { font-size: calc(13px * var(--ts, 1)); }
 /* Below the winner a ranked list is denser: more tiles to a row. */
-#win-screen .win-cards-many .win-card:not(.winner-card) .ws-grid { grid-template-columns: repeat(auto-fit, minmax(78px, 1fr)); }
+#win-screen .win-cards-many .win-card:not(.winner-card) .ws-tile { flex-basis: 76px; }
 
 #win-screen .win-chart-wrap {
     flex: 0 0 auto; width: 100%; box-sizing: border-box; padding: 12px 10px 10px;
@@ -392,6 +395,7 @@
 #win-screen .win-btn-row #btn-main-menu { font-size: calc(26px * var(--ts, 1)); }
 #win-screen .win-btn-row > button {
     flex: 1 1 0; min-width: 0; max-width: none; margin: 0 !important; animation: none !important;
+    white-space: nowrap;
     font-size: calc(24px * var(--ts, 1)); line-height: 1; padding: 10px 10px;
 }
 
@@ -420,6 +424,13 @@
 #win-screen:not(.portrait) .win-stats { font-size: calc(15px * var(--ts, 1)); }
 #win-screen:not(.portrait) .win-btn-row { width: auto; margin: auto -18px 0; max-width: none; padding: 10px 18px 12px; }
 #win-screen:not(.portrait) .win-btn-row > button { font-size: calc(24px * var(--ts, 1)); padding: 10px; }
+
+/* A phone held upright: two buttons share ~370px, so the labels come down a
+   size to stay on one line ("MAIN MENU", not "MAIN / MENU"). */
+@media (max-width: 480px) {
+    #win-screen.portrait .win-btn-row #btn-rematch,
+    #win-screen.portrait .win-btn-row #btn-main-menu { font-size: calc(22px * var(--ts, 1)); letter-spacing: 1px; padding: 10px 8px; }
+}
 
 /* A wide screen (tablet, desktop) keeps the column readable. */
 @media (min-width: 700px) {
