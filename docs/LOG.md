@@ -8,6 +8,11 @@ what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](
 - **Did:** Added `qa/cityaudit.js`, a probe that walks City Circuit and reports scenery standing in the track, buildings overlapping each other, signs floating off the ground and surfaces fighting for the same depth, then takes an upright-phone picture tour of every district. The first run found 14 props in or over the road (hedges, parked cars, a bench and bin, bollards, crates, steam vents, a kiosk, cones, containers), 6 building overlaps and 2 floating neon signs. Scenery placement (`_placeItems` in `src/engine/Renderer.js`) now checks every prop against the road; one that reaches into it slides sideways until it is clear, and is dropped only if it can't be moved clear (none were). Bridges and other road-spanning models are left alone. The same check runs on the Hundred Block Dash board along its path. The `Screenshots` workflow can now run a chosen set of probes.
 - **Verified:** `cityaudit` in CI: 0 props reach into the track, 14 slid clear, 0 removed; z-fighting 3 pass, 0 fail; no page errors; 46 tour pictures. HBD CI passes.
 - **Left:** The 6 building overlaps and 2 floating neon signs are next. Clutter just beside the road (Back Alley tables, crates, bins, washing lines), low gantries that block the camera, flat facades and the slab-tile ground are ranked after that. Phone check still needed.
+## 2026-12-16 · Tokens queue at a closed gate instead of standing in each other
+
+- **Did:** Three or four players waiting at a closed gate stood in one straight row 0.95 apart, but the figures are 1.2 to 1.7 wide, so they stood inside each other. They now wait in two staggered rows in front of the bars (`restPoint` in `src/engine/TokenRest.js`): with three, two at the bars and one behind between them; with four, the outside two at the bars and the inside two behind. One or two players are unchanged.
+- **Verified:** `qa/tokens.mjs` (17 figures, every seat count) passes, with the gate's minimum gap between seats raised from 0.9 to 1.1; `qa/parsecheck.sh src` and `qa/turnsim.mjs 8` pass.
+- **Left:** Phone check with four players at the City gate.
 
 ## 2026-12-15 · Hundred Block Dash ground, space icons, board pictures from CI
 
