@@ -56,6 +56,11 @@ jobs:
           if want boardlook; then node qa/boardlook.js         || echo "boardlook failed"; fi
           if want cards;     then node qa/cards.js             || echo "cards failed"; fi
           if want hud;       then node qa/hud.js               || echo "hud failed"; fi
+          if want screens;   then node qa/screens.js           || echo "screens failed"; fi
+          if want polish;    then node qa/polish.js            || echo "polish failed"; fi
+          if want release;   then node qa/release.js           || echo "release failed"; fi
+          if want winscreen; then node qa/winscreen.js         || echo "winscreen failed"
+                                  node qa/winscreen.js city_circuit || echo "winscreen city failed"; fi
           if want rounds;    then node qa/rounds.js            || echo "rounds failed"; fi
           if want readouts;  then node qa/readouts.js          || echo "readouts failed"; fi
           if want doublecoins; then node qa/doublecoins.js        || echo "doublecoins failed"; fi

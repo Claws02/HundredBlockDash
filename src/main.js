@@ -17,6 +17,8 @@ import * as Lobby from './ui/Lobby.js';
 import * as MinigameLayout from './claw-core/config/MinigameLayout.js';
 import * as NetGame from './net/NetGame.js';
 import * as Session from './net/NetSession.js';
+import * as IntroCard from './ui/IntroCard.js';
+import * as DualRead from './ui/DualRead.js';
 
 window.addEventListener('error', e => {
     console.error('[HundredBlockDash] Uncaught error:', e.message, e.filename, e.lineno);
@@ -34,6 +36,9 @@ Audio.setMusicMood('menu');
 UIManager.init(GameController);
 ModalManager.init(GameController);
 MinigameManager.init(GameController);
+// The minigame title card: a coloured band, short rules and who is playing,
+// added to claw-core's rules card each time it is shown.
+IntroCard.init({ present: DualRead.beforePresent, refresh: DualRead.refresh, roster: MinigameManager.roster });
 Onboarding.init();
 PauseMenu.init({ onQuit: () => GameController.quitMatch() });
 Onboarding.refreshSplashStats();

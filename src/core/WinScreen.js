@@ -101,6 +101,11 @@ export function calculateWinner(applyBonuses = true) {
     ModalManager.closeAllModals();
     document.getElementById('ui-layer').style.display = 'none';
     document.getElementById('win-name').textContent = isTie ? 'TIE GAME!' : winner.name.toUpperCase();
+    const totalEl = document.getElementById('win-total');
+    if (totalEl) {
+        const unit = ActiveMap.has('stars') ? 'STARS' : 'COINS';
+        totalEl.innerHTML = `<i>${unit === 'STARS' ? '⭐' : '🪙'}</i><b>${scores.get(winner.id)}</b> ${unit}`;
+    }
     document.getElementById('win-subtitle').textContent = isTie
         ? (players.length > 2 ? 'The top of the table finishes equal.' : 'Both players finish equal.')
         : subtitle;
@@ -110,16 +115,18 @@ export function calculateWinner(applyBonuses = true) {
     // they ran past the chart and pushed REMATCH off the edge entirely. Two
     // columns halves the height, and the list scrolls inside the card so the
     // buttons below it can never be displaced again.
+    // Labels are whole words that fit a tile — they wrap rather than truncate
+    // ("earn…" and "finis…" told nobody anything).
     function stat(icon, label, val) {
-        return `<div class="ws-tile"><span class="ws-ic">${icon}</span>` +
-               `<span class="ws-v">${val}</span><span class="ws-l">${label}</span></div>`;
+        return `<div class="ws-tile"><span class="ws-vrow"><span class="ws-ic">${icon}</span>` +
+               `<span class="ws-v">${val}</span></span><span class="ws-l">${label}</span></div>`;
     }
     function districtStrip(pl) {
         // On City the crown means "controlled" and pays a bonus. Star Territory
         // pays nothing for it, so the chips are a record of WHERE YOU RODE and
         // the crown is dropped rather than shown for a bonus that does not exist.
         const dominance = ActiveMap.has('hqBonus');
-        const label = dominance ? 'DISTRICTS' : 'TERRITORIES';
+        const label = dominance ? 'Districts' : 'Territories';
         const chips = ActiveMap.regionKeys().map(dk => {
             const icon = HQ_META[dk]?.icon || '🏛️';
             const mine = pl.districtsVisited[dk] || 0;
@@ -132,45 +139,51 @@ export function calculateWinner(applyBonuses = true) {
         }).join('');
         return `<div class="ws-districts"><span class="ws-dlabel">${label}</span><span class="ws-chips">${chips}</span></div>`;
     }
-    function card(p, s) {
+    const RANK = ['1ST', '2ND', '3RD', '4TH'];
+    function card(p, s, i) {
         const isW = !isTie && p === winner;
         let details;
         if (ActiveMap.has('finishBonus')) {
             const fin = p.pos >= HBD_FIN ? HBD_FINISH_BONUS : 0;
             details = `<div class="ws-grid">${
-                stat('💰', 'earned', p.coinsEarned)}${
-                stat('💵', 'left', p.coins)}${
-                stat('🏆', 'minigames', p.mgWins)}${
-                stat('📍', 'final space', p.pos >= HBD_FIN ? '🏁' : p.pos)}${
-                fin ? stat('🏁', 'finish bonus', '+' + fin) : ''}</div>`;
+                stat('💰', 'Earned', p.coinsEarned)}${
+                stat('💵', 'Left', p.coins)}${
+                stat('🏆', 'Minigames', p.mgWins)}${
+                stat('📍', 'Space', p.pos >= HBD_FIN ? '🏁' : p.pos)}${
+                fin ? stat('🏁', 'Finish bonus', '+' + fin) : ''}</div>`;
         } else if (ActiveMap.has('stars')) {
             // The two LANES are reported separately — bought and fused — because
             // "how did you get there" is the argument people actually have about
             // this board, and one combined total answers it for nobody.
             details = `<div class="ws-grid">${
-                stat('⭐', 'stars', p.stars || 0)}${
-                stat('🤠', 'bought', p.starsBought || 0)}${
-                stat('✨', 'from shards', p.shardStars || 0)}${
-                stat('💵', 'coins left', p.coins)}${
-                stat('🏆', 'minigames', p.mgWins)}${
-                stat('🔄', 'hub laps', p.fullCircuitsCompleted)}</div>${districtStrip(p)}`;
+                stat('⭐', 'Stars', p.stars || 0)}${
+                stat('🤠', 'Bought', p.starsBought || 0)}${
+                stat('✨', 'Shards', p.shardStars || 0)}${
+                stat('💵', 'Coins', p.coins)}${
+                stat('🏆', 'Minigames', p.mgWins)}${
+                stat('🔄', 'Laps', p.fullCircuitsCompleted)}</div>${districtStrip(p)}`;
         } else {
             details = `<div class="ws-grid">${
-                stat('💰', 'earned', p.coinsEarned)}${
-                stat('💵', 'final', p.coins)}${
-                stat('🏆', 'minigames', p.mgWins)}${
-                stat('🔄', 'circuits', p.fullCircuitsCompleted)}${
-                stat('🎯', 'bounties', p.contractsClaimed)}${
-                stat('⚔️', 'duels', p.duelsWon)}</div>${districtStrip(p)}`;
+                stat('💰', 'Earned', p.coinsEarned)}${
+                stat('💵', 'Coins', p.coins)}${
+                stat('🏆', 'Minigames', p.mgWins)}${
+                stat('🔄', 'Laps', p.fullCircuitsCompleted)}${
+                stat('🎯', 'Bounties', p.contractsClaimed)}${
+                stat('⚔️', 'Duels', p.duelsWon)}</div>${districtStrip(p)}`;
         }
-        return `<div class="win-card${isW ? ' winner-card' : ''}">` +
-               `<div class="win-card-head"><div class="win-card-name">${isW ? '👑 ' : ''}${p.name}</div>` +
+        const hex = (PLAYER_SLOTS[p.id] || PLAYER_SLOTS[0]).hex;
+        // A tie shares the top place, so both read 1ST.
+        const rank = isTie && sameChain(p, winner) ? 0 : i;
+        return `<div class="win-card${isW ? ' winner-card' : ''}" style="--pc:${hex}">` +
+               `<div class="win-card-head"><span class="win-rank">${RANK[rank] || ''}</span>` +
+               `<span class="win-face" data-seat="${p.id}"></span>` +
+               `<div class="win-card-name">${isW ? '👑 ' : ''}${_esc(p.name)}</div>` +
                `<div class="win-card-score">${s}</div></div>` +
                `<div class="win-card-stats">${details}</div></div>`;
     }
     // Best first, so a four-way result reads as a table rather than as seat order.
     document.getElementById('win-cards').innerHTML =
-        ranked.map(p => card(p, scores.get(p.id))).join('');
+        ranked.map((p, i) => card(p, scores.get(p.id), i)).join('');
     document.getElementById('win-cards').classList.toggle('win-cards-many', players.length > 2);
 
     // Persist 1-player record and surface a streak/record line.
@@ -186,7 +199,6 @@ export function calculateWinner(applyBonuses = true) {
         }
     }
 
-    _renderRaceChart();
     _wireRotate();
     // Upright in whatever way the phone is actually held. The screen used to
     // open rotated 90° unconditionally — right for TABLETOP, where the phone lies
@@ -194,18 +206,78 @@ export function calculateWinner(applyBonuses = true) {
     // held upright in 1P or pass-and-play the match's payoff appeared on its side
     // (RELEASE_AUDIT UX-04). Tabletop keeps the rotated read; ROTATE flips either.
     const upright = window.innerHeight > window.innerWidth && state.playStyle !== 'tabletop';
-    document.getElementById('win-screen').classList.toggle('portrait', upright);
+    const scr = document.getElementById('win-screen');
+    scr.classList.toggle('portrait', upright);
 
+    // Confetti for a few seconds, then gone — and none at all under reduce
+    // motion (the game's own setting or the system's).
     const confettiEl = document.getElementById('win-confetti'); confettiEl.innerHTML = '';
-    const colors = ['#f59e0b','#a855f7','#3b82f6','#ef4444','#4ade80','#fbbf24','#ec4899'];
-    for (let i = 0; i < 80; i++) {
-        const el = document.createElement('div'); el.className = 'confetti-piece';
-        el.style.cssText = `left:${Math.random()*100}%;top:-10px;background:${colors[Math.floor(Math.random()*colors.length)]};width:${6+Math.random()*8}px;height:${6+Math.random()*8}px;animation-duration:${2+Math.random()*2}s;animation-delay:${Math.random()*1.5}s;`;
-        confettiEl.appendChild(el);
+    clearTimeout(_confettiT);
+    if (!_reduceMotion()) {
+        const colors = ['#f59e0b','#a855f7','#3b82f6','#ef4444','#4ade80','#fbbf24','#ec4899'];
+        for (let i = 0; i < 60; i++) {
+            const el = document.createElement('div'); el.className = 'confetti-piece';
+            el.style.cssText = `left:${Math.random()*100}%;top:-10px;background:${colors[Math.floor(Math.random()*colors.length)]};width:${6+Math.random()*8}px;height:${6+Math.random()*8}px;animation-duration:${2+Math.random()*1.6}s;animation-delay:${Math.random()*1.2}s;`;
+            confettiEl.appendChild(el);
+        }
+        _confettiT = setTimeout(() => { confettiEl.innerHTML = ''; }, 4800);
     }
     MatchSave.clear();   // the match is over; there is nothing to come back to
-    document.getElementById('win-screen').style.display = 'flex';
+    scr.style.display = 'flex';
+    // The chart is drawn at the size its row actually has, so its labels are
+    // real 12 px text rather than a squashed picture — which means the screen
+    // has to be laid out first.
+    const inner = document.getElementById('win-inner');
+    if (inner) inner.scrollTop = 0;
+    _renderRaceChart();
+    _paintPortraits(ranked);
     (setMusicMood('menu'), sfx('win'));
+}
+
+let _confettiT = null;
+
+function _reduceMotion() {
+    try {
+        if (document.body.classList.contains('reduce-motion')) return true;
+        return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { return false; }
+}
+
+function _esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// ---- The players' own 3D pieces -------------------------------------------
+//
+// The same render the character picker uses (Renderer.renderCharacterPortraits:
+// one throwaway WebGL context per call, released straight after). Made once per
+// character and colour and kept, so a rematch's win screen costs nothing, and
+// painted a frame after the screen is up so it never holds the screen back. No
+// WebGL: the cards simply have no face.
+const _faceCache = new Map();
+
+function _paintPortraits(ranked) {
+    const hero = document.getElementById('win-portrait');
+    if (hero) { hero.removeAttribute('src'); hero.classList.remove('is-on'); }
+    setTimeout(async () => {
+        let R = null;
+        try { R = await import('../engine/Renderer.js'); } catch (e) { return; }
+        ranked.forEach((p, i) => {
+            const key = `${p.charType}|${p.color}`;
+            let url = _faceCache.get(key);
+            if (url === undefined) {
+                try { url = (R.renderCharacterPortraits([p.charType], p.color, 176) || {})[p.charType] || null; }
+                catch (e) { url = null; }
+                _faceCache.set(key, url);
+            }
+            if (!url) return;
+            if (i === 0 && hero) { hero.src = url; hero.classList.add('is-on'); }
+            document.querySelectorAll(`#win-cards .win-face[data-seat="${p.id}"]`).forEach(el => {
+                el.style.backgroundImage = `url("${url}")`;
+                el.classList.add('is-on');
+            });
+        });
+    }, 60);
 }
 
 // ---- The race, turn by turn ----------------------------------------------
@@ -246,10 +318,7 @@ function _renderRaceChart() {
     if (!host) return;
     const h = state.history || [];
     if (h.length < 2) {
-        host.innerHTML = '<div style="display:flex;height:100%;align-items:center;' +
-            'justify-content:center;color:rgba(255,255,255,.4);' +
-            'font-family:Nunito,system-ui,sans-serif;font-size:12px;">' +
-            'Match too short to chart</div>';
+        host.innerHTML = '<div class="win-chart-empty">Match too short to chart</div>';
         if (legend) legend.innerHTML = '';
         return;
     }
@@ -262,7 +331,13 @@ function _renderRaceChart() {
         : h.map(e => ({ x: e.turn, v: isHBD ? e.prog : e.coins }));
     const unit   = rounds ? 'ROUND' : 'TURN';
 
-    const W = 320, H = 150, padL = 30, padR = 10, padT = 10, padB = 20;
+    // Drawn at the pixel size of its row (1 unit = 1 CSS px), so the axis text
+    // is real 12 px text at any width. It used to be a 320×150 picture
+    // stretched with preserveAspectRatio="none", which squashed every label.
+    const W = Math.max(240, Math.round(host.clientWidth || 320));
+    const H = Math.max(140, Math.round(host.clientHeight || 200));
+    const FS = 12, FONT = `font-size="${FS}" font-family="Nunito,system-ui,sans-serif" font-weight="700"`;
+    const padL = isHBD ? 48 : 36, padR = 14, padT = 18, padB = 34;
     const iw = W - padL - padR, ih = H - padT - padB;
     const maxX = Math.max(...series.map(e => e.x), 1);
     const minX = Math.min(...series.map(e => e.x), 0);
@@ -274,15 +349,17 @@ function _renderRaceChart() {
     // One line per seat, in that seat's colour. Was two hard-coded strings.
     const colors = PLAYER_SLOTS.map(sl => sl.hex);
     const seats  = state.players.map(p => p.id);
+    const last   = series[series.length - 1];
     const paths = seats.map(pi => {
         const pts = series.map(e => `${x(e.x).toFixed(1)},${y(e.v[pi]).toFixed(1)}`);
-        const line = `<polyline fill="none" stroke="${colors[pi]}" stroke-width="2.5" ` +
+        const line = `<polyline fill="none" stroke="${colors[pi]}" stroke-width="3" ` +
                      `stroke-linejoin="round" stroke-linecap="round" points="${pts.join(' ')}"/>`;
         // One dot per round makes the sample points legible — a coin line is a
-        // series of standings, not a continuous quantity.
+        // series of standings, not a continuous quantity. A turn-by-turn race
+        // gets one dot where each runner ended instead.
         const dots = rounds
-            ? series.map(e => `<circle cx="${x(e.x).toFixed(1)}" cy="${y(e.v[pi]).toFixed(1)}" r="2.6" fill="${colors[pi]}"/>`).join('')
-            : '';
+            ? series.map(e => `<circle cx="${x(e.x).toFixed(1)}" cy="${y(e.v[pi]).toFixed(1)}" r="3.2" fill="${colors[pi]}"/>`).join('')
+            : `<circle cx="${x(last.x).toFixed(1)}" cy="${y(last.v[pi]).toFixed(1)}" r="5" fill="${colors[pi]}" stroke="#0d0820" stroke-width="2"/>`;
         return line + dots;
     }).join('');
 
@@ -307,31 +384,39 @@ function _renderRaceChart() {
         `<line x1="${x(e.x).toFixed(1)}" y1="${padT}" x2="${x(e.x).toFixed(1)}" y2="${padT + ih}" ` +
         `stroke="rgba(251,191,36,.45)" stroke-width="1" stroke-dasharray="3 3"/>`).join('');
 
+    // Three faint guide lines: the floor, the middle, the top.
+    const grid = [0, 0.5, 1].map(f =>
+        `<line x1="${padL}" y1="${(padT + ih * (1 - f)).toFixed(1)}" x2="${W - padR}" y2="${(padT + ih * (1 - f)).toFixed(1)}" ` +
+        `stroke="rgba(255,255,255,${f === 0 ? .28 : .09})" stroke-width="1"/>`).join('');
+
+    // As many x labels as fit at ~44 px apart, always including the last.
     const ticks = [];
-    const step = Math.max(1, Math.ceil(spanX / 5));
+    const step = Math.max(1, Math.ceil(spanX / Math.max(2, Math.floor(iw / 44))));
     for (let t = minX; t <= maxX; t += step) {
-        ticks.push(`<text x="${x(t).toFixed(1)}" y="${H - 6}" fill="rgba(255,255,255,.45)" ` +
-                   `font-size="9" font-family="Nunito,sans-serif" text-anchor="middle">${t}</text>`);
+        if (maxX - t < step * 0.6 && t !== maxX) continue;
+        ticks.push(`<text x="${x(t).toFixed(1)}" y="${padT + ih + 17}" fill="rgba(255,255,255,.62)" ${FONT} text-anchor="middle">${t}</text>`);
     }
+    if ((maxX - minX) % step !== 0) {
+        ticks.push(`<text x="${x(maxX).toFixed(1)}" y="${padT + ih + 17}" fill="rgba(255,255,255,.62)" ${FONT} text-anchor="middle">${maxX}</text>`);
+    }
+    const xCaption = `<text x="${W - padR}" y="${H - 2}" fill="rgba(255,255,255,.45)" ${FONT} text-anchor="end" letter-spacing="1">${unit}S →</text>`;
     const finishLine = isHBD
         ? `<line x1="${padL}" y1="${y(1).toFixed(1)}" x2="${W - padR}" y2="${y(1).toFixed(1)}" ` +
-          `stroke="rgba(251,191,36,.55)" stroke-width="1.5" stroke-dasharray="5 4"/>` +
-          `<text x="${W - padR}" y="${(y(1) - 4).toFixed(1)}" fill="rgba(251,191,36,.8)" font-size="9" ` +
-          `font-family="Nunito,sans-serif" text-anchor="end">👑 CROWN</text>`
+          `stroke="rgba(251,191,36,.65)" stroke-width="1.5" stroke-dasharray="6 4"/>` +
+          `<text x="${W - padR}" y="${(y(1) - 5).toFixed(1)}" fill="rgba(251,191,36,.9)" ${FONT} ` +
+          `text-anchor="end">👑 CROWN</text>`
         : '';
     // A coin axis needs numbers on it; a normalised progress axis does not.
+    const yl = (txt, vy) => `<text x="${padL - 6}" y="${(vy + 4).toFixed(1)}" fill="rgba(255,255,255,.62)" ${FONT} text-anchor="end">${txt}</text>`;
     const yLabels = isHBD
-        ? `<text x="4" y="${padT + 8}" fill="rgba(255,255,255,.45)" font-size="9" font-family="Nunito,sans-serif">END</text>` +
-          `<text x="4" y="${padT + ih}" fill="rgba(255,255,255,.45)" font-size="9" font-family="Nunito,sans-serif">START</text>`
-        : `<text x="4" y="${padT + 8}" fill="rgba(255,255,255,.45)" font-size="9" font-family="Nunito,sans-serif">${maxV}</text>` +
-          `<text x="4" y="${padT + ih}" fill="rgba(255,255,255,.45)" font-size="9" font-family="Nunito,sans-serif">0</text>`;
+        ? yl('FINISH', padT) + yl('START', padT + ih)
+        : yl(maxV, padT) + yl(Math.round(maxV / 2), padT + ih / 2) + yl(0, padT + ih);
 
     host.innerHTML =
-        `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" ` +
+        `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" ` +
         `aria-label="${isHBD ? 'Board progress per turn' : 'Coin totals at the end of each round'} for all players">` +
-        `<rect x="${padL}" y="${padT}" width="${iw}" height="${ih}" fill="rgba(255,255,255,.03)"/>` +
-        flipMarks + finishLine + paths + yLabels +
-        ticks.join('') + `</svg>`;
+        grid + flipMarks + finishLine + paths + yLabels +
+        ticks.join('') + xCaption + `</svg>`;
 
     const title = document.querySelector('.win-chart-title');
     if (title) title.textContent = isHBD ? 'THE RACE, TURN BY TURN' : 'COINS, ROUND BY ROUND';
@@ -342,7 +427,7 @@ function _renderRaceChart() {
             : '<span>lead never changed</span>';
         legend.innerHTML =
             state.players.map(pl =>
-                `<span><span class="wc-swatch" style="background:${colors[pl.id]}"></span><b>${pl.name}</b></span>`).join('') +
+                `<span><span class="wc-swatch" style="background:${colors[pl.id]}"></span><b>${_esc(pl.name)}</b></span>`).join('') +
             `<span>${unit.toLowerCase()}s: <b>${maxX}</b></span>` + flipTxt;
     }
 }
@@ -353,5 +438,11 @@ function _wireRotate() {
     const scr = document.getElementById('win-screen');
     if (!btn || !scr || btn._wired) return;
     btn._wired = true;
-    btn.addEventListener('click', () => scr.classList.toggle('portrait'));
+    // The chart is drawn to its row's size, and the row changes shape.
+    btn.addEventListener('click', () => { scr.classList.toggle('portrait'); _renderRaceChart(); });
+    let t = null;
+    window.addEventListener('resize', () => {
+        if (scr.style.display === 'none' || !scr.style.display) return;
+        clearTimeout(t); t = setTimeout(_renderRaceChart, 150);
+    });
 }
