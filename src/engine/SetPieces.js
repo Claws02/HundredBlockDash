@@ -26,8 +26,9 @@
 // ============================================================
 
 import { state } from '../core/GameState.js';
-import { getScene, getCamera, getActiveAnims, getPos, _mkSheriffStar } from './Renderer.js';
+import { getScene, getCamera, getActiveAnims, getPos, _mkSheriffStar, tokenRestPos } from './Renderer.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
+import * as Settings from '../core/Settings.js';
 import { TILE_TOP } from './TokenRest.js';
 
 // Everything this module adds to the scene, so an interruption can clear it.
@@ -39,6 +40,10 @@ function _drop(obj) {
     if (!obj) return;
     const s = getScene();
     if (s) s.remove(obj);
+    _props.delete(obj);
+    // A pooled rig (the moving-space pieces below) is built once and reused on
+    // every landing: it leaves the scene here but keeps its GPU buffers.
+    if (obj.userData && obj.userData.pooled) return;
     obj.traverse && obj.traverse(n => {
         if (n.geometry && n.geometry.dispose) n.geometry.dispose();
         const ms = Array.isArray(n.material) ? n.material : (n.material ? [n.material] : []);
@@ -60,6 +65,9 @@ function _beat(dur, onUpdate, onComplete) {
 
 // Restore the board from a half-finished set piece. Safe to call any time.
 export function clearSetPieces() {
+    // A token in mid-flight is put down on the space it was travelling to:
+    // the rules already sent it there, so that is the consistent board.
+    [..._flights].forEach(f => f.settle());
     [..._props].forEach(_drop);
     _props.clear();
 }
@@ -1010,4 +1018,456 @@ export function branchGag(district, junctionId, chosenId, { reduceMotion = false
     if (!play || reduceMotion || !getScene()) return false;
     try { play(_gagFrame(junctionId, chosenId)); return true; }
     catch (e) { console.warn('[gag]', e && e.message); return false; }
+}
+
+// ===========================================================================
+// MOVING SPACES — Boost, Shortcut, Launch, Pulled Back and the Anchor's drag
+// ===========================================================================
+// "All moving spaces should have animations." Before this, a Launch walked ten
+// ordinary hops on Hundred Block Dash and on City Circuit the token simply
+// appeared five or ten spaces away; a Boost was a beep and a card.
+//
+//   ⚡ BOOST        a yellow shock ring, the token lunges, afterimages streak
+//                   off behind it                      ~0.9 s, never gates a turn
+//   🚀 LAUNCH       a spring pad winds up under the token and fires it over the
+//                   road in a flipping arc trailing sparks              ~1.5 s
+//   🌀 SHORTCUT     a glass chute grows along the road and the token whooshes
+//                   down it, space by space                              ~1.3 s
+//   🌑 PULLED BACK  a hook on a tether shoots out of the space behind, latches
+//                   on and reels the token back                          ~1.3 s
+//   ⚓ ANCHOR       the drag that follows the anchor's spring: the token is
+//                   hauled backwards along the ground, kicking up dust   ~1.0 s
+//
+// The tiles never move. Only the token and the rig around it do.
+//
+// The camera stays on FOLLOW throughout: the follow camera chases the active
+// token's mesh, so a token in flight is already in shot, and nothing here has
+// to hand a camera back. Input is held because the game is in MOVING (forced
+// travel) or ACKNOWLEDGE (boost) for the whole thing.
+//
+// Cost: every rig is built ONCE, on first use, and reused on every landing —
+// the pieces leave the scene at the end (see `pooled` in _drop) but keep their
+// buffers. The one exception is the chute's tube, whose shape is the road it
+// follows; it is built per play and disposed when it is dropped. Nothing is
+// allocated per frame. Reduce Motion gets a shorter, flatter version with no
+// flip and no trail; Battery saver drops the trail and the dust.
+
+const _flights = new Set();
+const _Y = new THREE.Vector3(0, 1, 0);
+const _tA = new THREE.Vector3(), _tB = new THREE.Vector3(), _tC = new THREE.Vector3();
+const _qFlip = new THREE.Quaternion();
+const _runs = {};
+const _ran = name => { _runs[name] = (_runs[name] || 0) + 1; };
+
+function _calm() { try { return !!Settings.get('reduceMotion'); } catch (e) { return false; } }
+function _lean() { try { return !!Settings.get('batterySaver'); } catch (e) { return false; } }
+
+/** What the moving-space pieces have done, and what is still out (QA). */
+export function movingStats() {
+    let onBoard = 0;
+    const s = getScene();
+    if (s) s.children.forEach(o => { if (o.userData && o.userData.sp) onBoard++; });
+    return { runs: { ..._runs }, flights: _flights.size, props: _props.size, onBoard };
+}
+
+// A rig: a group kept for the life of the page, tagged so QA can count it.
+function _rig(name, build) {
+    const g = new THREE.Group();
+    g.userData.pooled = true;
+    g.userData.sp = name;
+    build(g);
+    return g;
+}
+function _additive(color, opacity) {
+    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false,
+                                         side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+}
+
+// Orient a unit-length Y cylinder so it runs from a to b.
+function _span(mesh, a, b) {
+    _tC.subVectors(b, a);
+    const len = Math.max(0.001, _tC.length());
+    mesh.position.copy(a).addScaledVector(_tC, 0.5);
+    mesh.quaternion.setFromUnitVectors(_Y, _tC.divideScalar(len));
+    mesh.scale.set(1, len, 1);
+}
+
+// ---------------------------------------------------------------------------
+// Shared bits: a ground ring, a puff of dust, a spark trail
+// ---------------------------------------------------------------------------
+let _fx = null;
+function _fxKit() {
+    if (_fx) return _fx;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 1.5, 28), _additive(0xffffff, 0));
+    ring.rotation.x = -Math.PI / 2;
+    const puffGeo = new THREE.SphereGeometry(0.55, 8, 6);
+    const puffMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc4, roughness: 1, transparent: true, opacity: 0.7, depthWrite: false });
+    const puffs = [];
+    for (let i = 0; i < 6; i++) puffs.push(new THREE.Mesh(puffGeo, puffMat));
+    const sparkGeo = new THREE.OctahedronGeometry(0.3, 0);
+    const sparkMat = _additive(0xfb923c, 0.95);
+    const sparks = [];
+    for (let i = 0; i < 12; i++) sparks.push(new THREE.Mesh(sparkGeo, sparkMat));
+    _fx = {
+        ring:   _rig('ring', g => g.add(ring)), ringMesh: ring,
+        dust:   _rig('dust', g => puffs.forEach(m => g.add(m))), puffs,
+        trail:  _rig('trail', g => sparks.forEach(m => g.add(m))), sparks, sparkMat,
+    };
+    return _fx;
+}
+
+// A ring that flashes out across the ground at `at`.
+function _ringAt(at, color, k, maxScale) {
+    const f = _fxKit();
+    if (k <= 0 || k >= 1) { f.ring.visible = false; return; }
+    f.ring.visible = true;
+    f.ring.position.set(at.x, at.y + 0.08, at.z);
+    f.ringMesh.material.color.setHex(color);
+    f.ringMesh.material.opacity = Math.sin(k * Math.PI) * 0.85;
+    f.ring.scale.setScalar(0.6 + k * (maxScale - 0.6));
+}
+
+// Six puffs thrown out of `at` and fading, k from 0 to 1.
+function _dustAt(at, k, spread) {
+    const f = _fxKit();
+    f.dust.visible = k > 0 && k < 1;
+    if (!f.dust.visible) return;
+    f.dust.position.copy(at);
+    f.puffs.forEach((m, i) => {
+        const a = i / f.puffs.length * Math.PI * 2;
+        const r = 0.4 + k * spread;
+        m.position.set(Math.cos(a) * r, 0.4 + k * 0.9, Math.sin(a) * r);
+        m.scale.setScalar(Math.max(0.01, (0.5 + k) * (1 - k)));
+    });
+}
+
+function _show(rig) { rig.visible = true; _add(rig); return rig; }
+
+// ---------------------------------------------------------------------------
+// ⚡ BOOST — a speed burst and an afterimage trail before the re-roll  ~0.9 s
+// ---------------------------------------------------------------------------
+let _boostRig = null;
+function _boostKit() {
+    if (_boostRig) return _boostRig;
+    const ghostGeo = new THREE.CylinderGeometry(0.55, 0.75, 2.3, 12);
+    const ghosts = [0.42, 0.3, 0.2, 0.12].map(o => new THREE.Mesh(ghostGeo, _additive(0xffffff, o)));
+    const streakGeo = new THREE.BoxGeometry(0.09, 0.09, 2.8);
+    const streakMat = _additive(0xfde047, 0.9);
+    const streaks = [];
+    for (let i = 0; i < 6; i++) streaks.push(new THREE.Mesh(streakGeo, streakMat));
+    const g = _rig('boost', r => { ghosts.forEach(m => r.add(m)); streaks.forEach(m => r.add(m)); });
+    _boostRig = { g, ghosts, streaks };
+    return _boostRig;
+}
+
+export function boostBurst(player) {
+    const m = player && player.mesh;
+    if (!m || !getScene()) return;
+    _ran('boost');
+    const calm = _calm();
+    const dur = calm ? 0.5 : 0.9;
+    const kit = _boostKit();
+    const base = m.position.clone();
+    const { fwd } = tokenRestPos(player, player.pos);
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    kit.ghosts.forEach(gh => gh.material.color.setHex(player.color || 0xfde047));
+    _show(kit.g);
+    _show(_fxKit().ring); _ringAt(base, 0xfde047, 0, 1);
+    const lunge = calm ? 0 : 1.5;
+    // Owns the token's position for its length, so a cheer or the waiting
+    // breath stands aside (Renderer._meshBusy), then puts it back exactly.
+    // If anything else starts moving the token meanwhile (a hop), the lunge
+    // lets go of it at once and never puts it back.
+    const anims = getActiveAnims();
+    const self = { obj: m.position, dur };
+    const moved = () => anims.some(a => a !== self && (a.obj === m.position || a.obj === m));
+    let free = false;
+    self.onUpdate = (pr) => {
+        if (free || (free = moved())) { _drop(kit.g); _drop(_fxKit().ring); return; }
+        const out = Math.sin(Math.min(1, pr / 0.7) * Math.PI);
+        m.position.copy(base).addScaledVector(fwd, out * lunge);
+        _ringAt(base, 0xfde047, pr / 0.75, calm ? 2.2 : 3.4);
+        // The afterimages hang back along the road and fade as it settles.
+        const spread = Math.min(1, pr / 0.3) * (1 - Math.max(0, (pr - 0.55) / 0.45));
+        kit.ghosts.forEach((gh, i) => {
+            gh.visible = !calm || i < 2;
+            gh.position.copy(m.position).addScaledVector(fwd, -(i + 1) * 0.95 * spread).setY(base.y + 1.15);
+            gh.scale.setScalar(Math.max(0.01, spread));
+        });
+        // Speed lines rushing past, front to back.
+        kit.streaks.forEach((st, i) => {
+            const lane = (i % 3) - 1, high = i < 3 ? 0.8 : 2.1;
+            const t = (pr * 2.2 + i * 0.17) % 1;
+            st.visible = !calm && pr < 0.8;
+            st.position.copy(m.position).addScaledVector(fwd, 2.4 - t * 5).addScaledVector(side, lane * 1.1).setY(base.y + high);
+            st.lookAt(_tA.copy(st.position).add(fwd));
+            st.scale.set(1, 1, Math.max(0.01, Math.sin(t * Math.PI)));
+        });
+    };
+    self.onComplete = () => {
+        if (!free && !moved()) m.position.copy(base);
+        _drop(kit.g);
+        _drop(_fxKit().ring);
+    };
+    anims.push(self);
+}
+
+// ---------------------------------------------------------------------------
+// The rigs for forced travel
+// ---------------------------------------------------------------------------
+let _padRig = null;
+function _padKit() {
+    if (_padRig) return _padRig;
+    const steel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.35, emissive: 0x1e293b, emissiveIntensity: 0.4 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.3, roughness: 0.5, emissive: 0x7f1d1d, emissiveIntensity: 0.5 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.4, 0.3, 18), red);
+    base.position.y = 0.15;
+    const coilGeo = new THREE.TorusGeometry(0.75, 0.11, 6, 18);
+    const coils = [0, 1, 2].map(() => { const c = new THREE.Mesh(coilGeo, steel); c.rotation.x = Math.PI / 2; return c; });
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.16, 18), red);
+    const g = _rig('pad', r => { r.add(base); coils.forEach(c => r.add(c)); r.add(top); });
+    _padRig = { g, coils, top };
+    return _padRig;
+}
+// The coil, compressed (0) to sprung (1). Returns the height of the plate the
+// token stands on, so the token can ride it down and be fired off it.
+function _padSet(kit, open) {
+    const gap = 0.06 + open * 0.22;
+    kit.coils.forEach((c, i) => { c.position.y = 0.36 + i * gap; });
+    kit.top.position.y = 0.36 + 3 * gap;
+    return kit.top.position.y + 0.08;
+}
+const _PAD_SHUT = 0.05;
+
+let _hookRig = null;
+function _hookKit() {
+    if (_hookRig) return _hookRig;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xc084fc, metalness: 0.6, roughness: 0.3, emissive: 0x6b21a8, emissiveIntensity: 0.9 });
+    const tether = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 6), mat);
+    const head = new THREE.Group();
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.12, 6, 14, Math.PI * 1.3), mat);
+    hook.rotation.z = -Math.PI * 0.15;
+    head.add(hook);
+    const g = _rig('hook', r => { r.add(tether); r.add(head); });
+    _hookRig = { g, tether, head, mat };
+    return _hookRig;
+}
+
+let _chuteMat = null;
+// The tube runs a body's height above the road, so the token rides inside it.
+function _chute(curve, segs) {
+    const raised = new THREE.CatmullRomCurve3(curve.points.map(p => p.clone().setY(p.y + 1.05)));
+    if (!_chuteMat) _chuteMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32,
+        depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    _chuteMat.opacity = 0.32;
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(raised, segs, 1.25, 10, false), _chuteMat);
+    tube.userData.sp = 'chute';
+    return tube;
+}
+function _dropChute(tube) {
+    if (!tube) return;
+    const s = getScene();
+    if (s) s.remove(tube);
+    _props.delete(tube);
+    tube.geometry.dispose();
+}
+
+// ---------------------------------------------------------------------------
+// 🚀 🌀 🌑 ⚓ — forced travel
+//
+// `path` is every space the token passes, start and end included, named by id
+// so another phone resolves the same road. The token is left on `toNode`'s
+// own seat, facing down the road, whatever happens — including an interrupted
+// play, which puts it there at once (clearSetPieces → settle).
+// ---------------------------------------------------------------------------
+const TRAVEL = {
+    launch: { dur: 1.55, calm: 0.75, wind: 0.28, land: 0.22 },
+    chute:  { dur: 1.3,  calm: 0.7,  wind: 0.22, land: 0.18 },
+    yank:   { dur: 1.3,  calm: 0.7,  wind: 0.3,  land: 0.2  },
+    drag:   { dur: 1.0,  calm: 0.6,  wind: 0.1,  land: 0.2  },
+};
+export const TRAVEL_STYLES = Object.keys(TRAVEL);
+
+/** How long `style` runs, in ms, at the current Reduce Motion setting. */
+export function travelMs(style) {
+    const T = TRAVEL[style] || TRAVEL.drag;
+    return Math.round((_calm() ? T.calm : T.dur) * 1000);
+}
+
+export function forcedTravel(player, toNode, path, style, onDone) {
+    let called = false;
+    const done = () => { if (called) return; called = true; if (onDone) onDone(); };
+    const m = player && player.mesh;
+    if (!m || !getScene() || toNode === undefined || toNode === null) { done(); return; }
+    const T = TRAVEL[style] ? TRAVEL[style] : TRAVEL.drag;
+    style = TRAVEL[style] ? style : 'drag';
+    _ran(style);
+    const calm = _calm(), lean = _lean();
+    const dur = calm ? T.calm : T.dur;
+    const wind = calm ? 0 : T.wind / T.dur;        // shares of the run
+    const land = (calm ? T.land * 0.6 : T.land) / T.dur;
+    const fly0 = wind, fly1 = 1 - land;
+
+    const start = m.position.clone();
+    const { pos: dest, fwd: destFwd } = tokenRestPos(player, toNode);
+    const q0 = m.quaternion.clone();
+    // The facing it lands with: down the road, as a hop leaves it.
+    m.lookAt(_tA.copy(dest).add(destFwd));
+    const qEnd = m.quaternion.clone();
+    m.quaternion.copy(q0);
+    const dist = start.distanceTo(dest);
+
+    // Where the token is at flight progress t (0..1).
+    let at;
+    let curve = null;
+    if (style === 'chute' || style === 'drag') {
+        const pts = [start];
+        (path || []).slice(1, -1).forEach(n => pts.push(tokenRestPos(player, n).pos));
+        pts.push(dest.clone());
+        curve = new THREE.CatmullRomCurve3(pts.map(p => p.clone()));
+        // A chute rider skims a little above the floor of the tube, easing up
+        // at the mouth and back down at the end.
+        const lift = style === 'chute' ? 0.3 : 0;
+        at = (t, out) => {
+            const c = Math.min(1, Math.max(0, t));
+            curve.getPointAt(c, out);
+            out.y += lift * Math.min(1, c * 5) * Math.min(1, (1 - c) * 5);
+            return out;
+        };
+    } else {
+        const H = style === 'launch' ? Math.min(9, 3.5 + dist * 0.12) * (calm ? 0.45 : 1)
+                                     : Math.min(4, 1.5 + dist * 0.05) * (calm ? 0.5 : 1);
+        // A launch leaves from the top of its spring pad, not from the tile.
+        const from = style === 'launch' && !calm ? start.clone().setY(start.y + 0.6) : start;
+        at = (t, out) => { out.lerpVectors(from, dest, t); out.y += H * 4 * t * (1 - t); return out; };
+    }
+
+    const pad = style === 'launch' ? _padKit() : null;
+    const hook = style === 'yank' ? _hookKit() : null;
+    const fx = _fxKit();
+    const sparks = !calm && !lean && (style === 'launch' || style === 'yank');
+    const tube = style === 'chute' ? _chute(curve, Math.max(24, (path ? path.length : 4) * 8)) : null;
+    const tubeCount = tube ? tube.geometry.index.count : 0;
+    if (pad) { pad.g.position.copy(start).setY(start.y - 0.05); pad.g.rotation.y = Math.atan2(destFwd.x, destFwd.z); pad.g.scale.setScalar(0.01); _padSet(pad, 0.6); _show(pad.g); }
+    if (hook) { hook.tether.visible = false; hook.head.visible = false; _show(hook.g); }
+    if (tube) { tube.geometry.setDrawRange(0, 0); _add(tube); }
+    _show(fx.ring); _ringAt(start, 0xffffff, 0, 1);
+    if (!lean) { _show(fx.dust); _dustAt(start, 0, 1); }
+    if (sparks) {
+        fx.sparkMat.color.setHex(style === 'launch' ? 0xfb923c : 0xc084fc);
+        fx.sparks.forEach(s => { s.visible = false; s.userData.on = false; });
+        _show(fx.trail);
+    }
+    const anchorPt = dest.clone().setY(dest.y + 1.4);   // where the hook comes from
+    const spinAxis = new THREE.Vector3(1, 0, 0);
+    let cue = 0;
+    m.userData.spFlight = true;
+
+    const flight = {
+        dead: false,
+        settle() {
+            if (flight.dead) return;
+            flight.dead = true;
+            _flights.delete(flight);
+            m.position.copy(dest);
+            m.quaternion.copy(qEnd);
+            m.scale.setScalar(1);
+            m.userData.spFlight = false;
+            if (tube) _dropChute(tube);
+        },
+    };
+    _flights.add(flight);
+
+    const sq = (k) => { const s = Math.sin(k * Math.PI); m.scale.set(1 + s * 0.16, 1 - s * 0.26, 1 + s * 0.16); };
+
+    getActiveAnims().push({ obj: m.position, dur, onUpdate: (pr) => {
+        if (flight.dead) return;
+        // ---- wind-up, on the start space
+        if (pr < fly0) {
+            const k = pr / fly0;
+            if (pad) {
+                // The pad rises under the token, then the spring winds down.
+                const grow = Math.min(1, k * 2.2);
+                pad.g.scale.setScalar(Math.max(0.01, grow));
+                const top = _padSet(pad, k < 0.45 ? 0.6 : 0.6 - (k - 0.45) / 0.55 * (0.6 - _PAD_SHUT));
+                m.position.copy(start).setY(start.y - 0.05 + top * grow);
+                sq(Math.max(0, (k - 0.45) / 0.55) * 0.5);
+            }
+            if (tube) { tube.geometry.setDrawRange(0, Math.floor(tubeCount * k)); _ringAt(start, 0x38bdf8, k, 2.6); }
+            if (hook) {
+                hook.tether.visible = hook.head.visible = true;
+                _tB.lerpVectors(anchorPt, _tA.copy(start).setY(start.y + 1.2), k);
+                _span(hook.tether, anchorPt, _tB);
+                hook.head.position.copy(_tB);
+                hook.head.lookAt(start);
+            }
+            if (style === 'drag') sq(k * 0.5);
+            return;
+        }
+        // ---- the move
+        if (cue === 0) {
+            cue = 1;
+            if (style === 'launch') sfx('boom');
+            else if (style === 'chute') sfx('swap');
+            else if (style === 'yank') sfx('clack');
+            else sfx('land_bad');
+        }
+        if (tube) tube.geometry.setDrawRange(0, tubeCount);
+        const k = Math.min(1, (pr - fly0) / Math.max(0.001, fly1 - fly0));
+        // Ease: a launch leaves fast, a yank starts slow then snaps, a slide is even.
+        const e = style === 'launch' ? 1 - Math.pow(1 - k, 1.6)
+                : style === 'yank'   ? k * k * (3 - 2 * k)
+                : k;
+        at(e, m.position);
+        if (k < 1) m.scale.setScalar(1);
+        if (pad) {
+            _padSet(pad, Math.min(1, k * 4));
+            pad.g.scale.setScalar(Math.max(0.01, 1 - Math.max(0, k - 0.5) * 2));
+            _ringAt(start, 0xfbbf24, k * 2.2, 3.6);
+            if (!lean) _dustAt(start, Math.min(0.999, k * 1.6), 2.2);
+        }
+        if (style === 'launch' && !calm) {
+            // One forward flip over the top of the arc.
+            const flip = Math.max(0, Math.min(1, (k - 0.12) / 0.7));
+            _qFlip.setFromAxisAngle(spinAxis, flip * Math.PI * 2);
+            m.quaternion.copy(q0).multiply(_qFlip);
+        } else {
+            m.quaternion.slerpQuaternions(q0, qEnd, Math.min(1, k * 1.5));
+        }
+        if (hook) {
+            _tB.copy(m.position).setY(m.position.y + 1.2);
+            _span(hook.tether, anchorPt, _tB);
+            hook.head.position.copy(_tB);
+        }
+        if (style === 'drag' && !lean) _dustAt(_tC.copy(m.position), (k * 4) % 1, 1.2);
+        if (tube) _ringAt(start, 0x38bdf8, 1, 2.6);
+        if (sparks) {
+            fx.trail.position.set(0, 0, 0);
+            fx.sparks.forEach((s, i) => {
+                const born = i / fx.sparks.length * 0.85;
+                if (k < born) { s.visible = false; return; }
+                if (!s.userData.on) { s.userData.on = true; at(born, s.position); s.position.y += 0.8; }
+                const age = (k - born) / 0.3;
+                s.visible = age < 1;
+                s.scale.setScalar(Math.max(0.01, 1 - age));
+                s.rotation.y += 0.2;
+            });
+        }
+        if (k >= 1) {
+            // ---- touchdown
+            const l = Math.min(1, (pr - fly1) / Math.max(0.001, 1 - fly1));
+            if (cue === 1) { cue = 2; sfx(style === 'chute' ? 'land_good' : 'slam'); }
+            m.position.copy(dest);
+            m.quaternion.copy(qEnd);
+            if (!calm) sq(l);
+            _ringAt(dest, style === 'launch' ? 0xfbbf24 : style === 'chute' ? 0x38bdf8 : style === 'yank' ? 0xc084fc : 0xf97316, l, 2.8);
+            if (!lean && style !== 'chute') _dustAt(dest, Math.min(0.999, l), 1.6);
+            if (tube) { _chuteMat.opacity = 0.32 * (1 - l); }
+            if (hook) { hook.tether.visible = hook.head.visible = l < 0.5; }
+        }
+    }, onComplete: () => {
+        flight.settle();
+        [pad && pad.g, hook && hook.g, fx.ring, fx.dust, fx.trail].forEach(r => { if (r) _drop(r); });
+        done();
+    } });
 }

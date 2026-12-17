@@ -1,0 +1,292 @@
+// ============================================================
+// MOVING SPACES — every space that moves a token has a set piece.
+//   Boost:        a speed burst + afterimages; the token stays put, re-roll armed.
+//   Launch:       fired off a spring pad in an arc (cfwd, +10).
+//   Shortcut:     a chute down the road (+3..8).
+//   Pulled Back:  a hook on a tether reels it back (cbwd, −10).
+//   Anchor:       after the spring, the token is dragged back 5.
+// For each one, on each map it appears on: the set piece ran, the token ended
+// on exactly the right space (seat and all), the camera is back on FOLLOW,
+// nothing the set piece added is left in the scene, a bot's turn still
+// advances through one, Reduce Motion plays a shorter one, a joined phone's
+// replay lands the same, and no page errors. A mid-animation picture of each.
+// usage: node movespaces.js     (writes qa/shot-movespaces-*.png)
+// ============================================================
+const { chromium } = require('/opt/node22/lib/node_modules/playwright');
+const fs = require('fs');
+const path = require('path');
+const AGENT = fs.readFileSync(path.join(__dirname, 'agent.js'), 'utf8');
+const BASE = process.env.QA_BASE || 'http://127.0.0.1:8129/index.html';
+const pass = [], fail = [];
+const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
+
+async function boot(page, map) {
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.CITY_GRAPH_REF, null, { timeout: 30000 });
+    await page.addScriptTag({ content: AGENT });
+    await page.evaluate(() => window.__QA.bind());
+    await page.evaluate(m => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: m, players: 2 }), map);
+    const t0 = Date.now();
+    let st = '';
+    while (Date.now() - t0 < 240000) {
+        st = await page.evaluate(async () => {
+            (await import('/src/engine/Renderer.js')).skipFlyover();
+            for (const id of ['btn-msg-continue', 'btn-cb-start']) { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }
+            const S = window.__QA.snapshot();
+            return S.gameState + ':' + S.activePlayer;
+        }).catch(() => '');
+        if (st === 'PRE_ROLL:0') break;
+        await page.waitForTimeout(700);
+    }
+    return st === 'PRE_ROLL:0';
+}
+
+// Put seat `seat` on `start`, make that space `type`, land on it. Returns once
+// the result card is up (or the bot is past it).
+const land = (page, seat, type, start) => page.evaluate(async ({ seat, type, start }) => {
+    const { state } = await import('/src/core/GameState.js');
+    const GC = await import('/src/core/GameController.js');
+    const R = await import('/src/engine/Renderer.js');
+    const ActiveMap = await import('/src/config/ActiveMap.js');
+    const p = state.players[seat];
+    state.activePlayer = seat;
+    state.rollAgainPending = false;
+    p.pos = start;
+    R.placeToken(p);
+    R.snapCameraToActive();
+    if (!state.board[start]) state.board[start] = {};
+    state.board[start].type = type;
+    if (type === 'anchor_trap') state.board[start].owner = seat === 0 ? 1 : 0;
+    window.__mvBefore = { pos: start, turns: state.totalTurns, linear: ActiveMap.isLinear() };
+    GC.resolveSpace(p);
+}, { seat, type, start });
+
+// The destination by the board's own rules, written out independently of the
+// game's planner: clamp on the linear board; next[0] over junctions forward
+// and the ordered ring backward on a graph.
+const expectAndClear = (page, seat) => page.evaluate(async (seat) => {
+    const { state } = await import('/src/core/GameState.js');
+    const ActiveMap = await import('/src/config/ActiveMap.js');
+    const p = state.players[seat];
+    const steps = state.pendingForcedMove, style = state.pendingForcedStyle;
+    let to = p.pos;
+    if (ActiveMap.isLinear()) to = Math.max(0, Math.min(state.hbd.finish, p.pos + steps));
+    else if (steps >= 0) {
+        for (let i = 0; i < steps; i++) { const n = ActiveMap.graph()[to].next[0]; to = ActiveMap.isJunction(n) ? ActiveMap.graph()[n].next[0] : n; }
+    } else {
+        const ring = ActiveMap.ordered();
+        to = ring[((ring.indexOf(p.pos) + steps) % ring.length + ring.length) % ring.length];
+    }
+    // Land somewhere quiet, so the space under it does not start its own scene.
+    if (state.board[to]) state.board[to].type = 'coin';
+    return { steps, style, to };
+}, seat);
+
+const stats = page => page.evaluate(async () => {
+    const SP = await import('/src/engine/SetPieces.js');
+    const { state } = await import('/src/core/GameState.js');
+    return { ...SP.movingStats(), cam: state.cameraState, gs: state.gameState };
+});
+
+const cardUp = page => page.waitForFunction(async () => {
+    const { state } = await import('/src/core/GameState.js');
+    const b = document.getElementById('btn-msg-continue');
+    return state.gameState === 'ACKNOWLEDGE' && b && b.offsetParent && !state.msgModalResolving;
+}, null, { timeout: 15000, polling: 100 }).then(() => true).catch(() => false);
+
+// Where the token is against where it should stand on `to`.
+const restCheck = (page, seat, to) => page.evaluate(async ({ seat, to }) => {
+    const { state } = await import('/src/core/GameState.js');
+    const R = await import('/src/engine/Renderer.js');
+    const p = state.players[seat];
+    const want = R.tokenRestPos(p, to).pos;
+    return { pos: p.pos, off: +p.mesh.position.distanceTo(want).toFixed(3), scale: +p.mesh.scale.y.toFixed(3) };
+}, { seat, to });
+
+// Back to seat 0 at the roll, with the board quiet.
+const reset = page => page.evaluate(async () => {
+    const { state } = await import('/src/core/GameState.js');
+    const GC = await import('/src/core/GameController.js');
+    const Director = await import('/src/core/Director.js');
+    const MM = await import('/src/ui/ModalManager.js');
+    Director.reset();
+    MM.closeAllModals();
+    state.msgModalResolving = false;
+    state.rollAgainPending = false;
+    state.pendingForcedMove = 0;
+    state.activePlayer = 0;
+    state.gateOpen = true;          // a token parked on a shut gate would open the gate scene
+    GC.startPreRoll();
+});
+
+async function shot(page, name) { await page.screenshot({ path: path.join(__dirname, `shot-movespaces-${name}.png`) }); }
+
+// One forced-travel space, end to end, for the human seat.
+async function forced(page, map, type, start, label) {
+    const tag = `${map}/${label}`;
+    const before = await stats(page);
+    await land(page, 0, type, start);
+    ok(`${tag}: the result card comes up`, await cardUp(page));
+    const exp = await expectAndClear(page, 0);
+    ok(`${tag}: the move is queued with its animation style`, exp.steps !== 0 && !!exp.style, JSON.stringify(exp));
+    await page.evaluate(async () => (await import('/src/core/GameController.js')).resolveMsgModal());
+    // Wait for the token to leave, then catch it mid-flight.
+    let s = null, t0 = Date.now(), seenFlight = false, seenCam = new Set(), flightMs = 0, tFly = 0, pictured = false;
+    const ms = await page.evaluate(async st => (await import('/src/engine/SetPieces.js')).travelMs(st), exp.style);
+    while (Date.now() - t0 < 12000) {
+        s = await stats(page);
+        seenCam.add(s.cam);
+        if (s.flights > 0 && !seenFlight) { seenFlight = true; tFly = Date.now(); }
+        if (seenFlight && !pictured && Date.now() - tFly > ms * 0.42) { pictured = true; await shot(page, `${map}-${label}`); }
+        if (seenFlight && s.flights === 0) { flightMs = Date.now() - tFly; break; }
+        await page.waitForTimeout(40);
+    }
+    ok(`${tag}: the set piece ran (${exp.style})`, seenFlight && (s.runs[exp.style] || 0) > (before.runs[exp.style] || 0), JSON.stringify(s.runs));
+    ok(`${tag}: the camera stayed on FOLLOW`, seenCam.size === 1 && seenCam.has('FOLLOW'), [...seenCam].join(','));
+    const r = await restCheck(page, 0, exp.to);
+    ok(`${tag}: the token ended on exactly the right space`, r.pos === exp.to && r.off < 0.05 && Math.abs(r.scale - 1) < 0.01, JSON.stringify({ ...r, want: exp.to }));
+    ok(`${tag}: the landing space resolves (its card comes up)`, await cardUp(page));
+    await page.waitForTimeout(900);
+    const after = await stats(page);
+    ok(`${tag}: camera FOLLOW and nothing left in the scene`, after.cam === 'FOLLOW' && after.onBoard === 0 && after.props === 0 && after.flights === 0, JSON.stringify(after));
+    await reset(page);
+    return flightMs;
+}
+
+async function boost(page, map, start) {
+    const tag = `${map}/boost`;
+    const before = await stats(page);
+    await land(page, 0, 'boost', start);
+    const t0 = Date.now();
+    let s = null, seen = false;
+    while (Date.now() - t0 < 6000) {
+        s = await stats(page);
+        if ((s.runs.boost || 0) > (before.runs.boost || 0)) { seen = s.onBoard > 0; break; }
+        await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(280);
+    await shot(page, `${map}-boost`);
+    ok(`${tag}: the speed burst ran, on the board`, seen, JSON.stringify(s));
+    ok(`${tag}: the result card comes up`, await cardUp(page));
+    await page.waitForTimeout(700);
+    const r = await restCheck(page, 0, start);
+    const flags = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.rollAgainPending);
+    ok(`${tag}: the token is back on its own space, the re-roll is armed`, r.pos === start && r.off < 0.05 && flags, JSON.stringify(r));
+    const after = await stats(page);
+    ok(`${tag}: camera FOLLOW and nothing left in the scene`, after.cam === 'FOLLOW' && after.onBoard === 0 && after.flights === 0, JSON.stringify(after));
+    await reset(page);
+}
+
+// A bot's turn through a forced move still ends and hands on.
+async function botTurn(page, map, type, start) {
+    const tag = `${map}/bot ${type}`;
+    const before = await stats(page);
+    await land(page, 1, type, start);
+    // The bot reads its own card; set the landing quiet once the move is queued.
+    let exp = null;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 15000) {
+        const q = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.pendingForcedMove);
+        if (q) { exp = await expectAndClear(page, 1); break; }
+        await page.waitForTimeout(60);
+    }
+    ok(`${tag}: the move is queued`, !!exp, JSON.stringify(exp));
+    let done = false, s = null;
+    const t1 = Date.now();
+    while (Date.now() - t1 < 25000) {
+        s = await page.evaluate(async () => {
+            const { state } = await import('/src/core/GameState.js');
+            return { turns: state.totalTurns, ap: state.activePlayer, gs: state.gameState, pos: state.players[1].pos };
+        });
+        if (s.turns > 0 && s.ap !== 1) { done = true; break; }
+        await page.waitForTimeout(150);
+    }
+    const st = await stats(page);
+    ok(`${tag}: the set piece ran and the turn handed on`, done && (st.runs[exp && exp.style] || 0) > (before.runs[exp && exp.style] || 0), JSON.stringify({ s, runs: st.runs }));
+    ok(`${tag}: the bot ended on the right space`, exp && s.pos === exp.to, JSON.stringify({ pos: s && s.pos, want: exp && exp.to }));
+}
+
+(async () => {
+    const browser = await chromium.launch({
+        executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+        args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'],
+    });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => { try { localStorage.clear(); localStorage.setItem('hbd_seen_howto', 'true'); localStorage.setItem('hbd_seen_city_briefing', 'true'); } catch (e) {} });
+
+    // ── Hundred Block Dash: every moving space lives here ───────────────────
+    ok('hbd: a match reaches the first roll', await boot(page, 'hundred_block_dash'));
+    const H = await page.evaluate(async () => {
+        const { state } = await import('/src/core/GameState.js');
+        state.gateOpen = true;          // the Rift is its own scene; keep it out of the way
+        state.totalTurns = 0;
+        return { gate: state.hbd.gatePos, fin: state.hbd.finish };
+    });
+    // Starts and ends kept off the Rift and the Crown.
+    const pick = (s, steps) => { let x = s; while ([x, x + steps].some(v => v === H.gate || v <= 0 || v >= H.fin)) x++; return x; };
+    await boost(page, 'hbd', pick(5, 0));
+    const tLaunch = await forced(page, 'hbd', 'cfwd', pick(8, 10), 'launch');
+    await forced(page, 'hbd', 'shortcut', pick(4, 8), 'shortcut');
+    await forced(page, 'hbd', 'cbwd', pick(34, -10), 'pulledback');
+    await forced(page, 'hbd', 'anchor_trap', pick(27, -5), 'anchor');
+    // Reduce Motion: the same move, shorter and calmer, same landing.
+    await page.evaluate(async () => (await import('/src/core/Settings.js')).set('reduceMotion', true));
+    const tCalm = await forced(page, 'hbd', 'cfwd', pick(12, 10), 'launch-calm');
+    ok('hbd: Reduce Motion plays a shorter launch', tCalm > 0 && tCalm < tLaunch && tCalm < 1100, `${tCalm} ms vs ${tLaunch} ms`);
+    await page.evaluate(async () => (await import('/src/core/Settings.js')).set('reduceMotion', false));
+    // A joined phone: the replay flies the other seat's token and lands it on
+    // its seat, and gives nothing back but the camera.
+    const rep = await page.evaluate(async (to) => {
+        const Fx = await import('/src/engine/Fx.js');
+        const SP = await import('/src/engine/SetPieces.js');
+        const { state } = await import('/src/core/GameState.js');
+        const R = await import('/src/engine/Renderer.js');
+        const p = state.players[1];
+        const from = p.pos;
+        Fx.replay('forcedTravel', { seat: 1, to, path: [from, to], style: 'launch' });
+        const mid = SP.movingStats().flights;
+        await new Promise(r => setTimeout(r, SP.travelMs('launch') + 400));
+        const off = p.mesh.position.distanceTo(R.tokenRestPos(p, to).pos);
+        R.placeToken(p);
+        return { mid, off: +off.toFixed(3), cam: state.cameraState, posUnchanged: p.pos === from, ...SP.movingStats() };
+    }, pick(20, 0));
+    ok('hbd: a replayed launch lands the token on its seat and leaves nothing', rep.mid === 1 && rep.off < 0.05 && rep.cam === 'FOLLOW' && rep.onBoard === 0 && rep.flights === 0 && rep.posUnchanged, JSON.stringify(rep));
+    await botTurn(page, 'hbd', 'cfwd', pick(40, 10));
+
+    // ── City Circuit: Boost, and the Anchor (an item sets it) ───────────────
+    ok('city: a match reaches the first roll', await boot(page, 'city_circuit'));
+    const ring = await page.evaluate(async () => {
+        const ActiveMap = await import('/src/config/ActiveMap.js');
+        const { state } = await import('/src/core/GameState.js');
+        state.totalTurns = 0;
+        const g = ActiveMap.gateNode();
+        return ActiveMap.ordered().filter(n => n !== g && n !== 'r1');
+    });
+    await boost(page, 'city', ring[4]);
+    await forced(page, 'city', 'anchor_trap', ring[14], 'anchor');
+    // Launch is not in City's pools, but the graph walk still has to hold if
+    // anything ever puts one there.
+    await forced(page, 'city', 'cfwd', ring[2], 'launch');
+    await botTurn(page, 'city', 'anchor_trap', ring[20]);
+
+    // ── Star Territory: Boost and the Anchor ────────────────────────────────
+    ok('star: a match reaches the first roll', await boot(page, 'star_territory'));
+    const sring = await page.evaluate(async () => {
+        const ActiveMap = await import('/src/config/ActiveMap.js');
+        const { state } = await import('/src/core/GameState.js');
+        state.totalTurns = 0;
+        const g = ActiveMap.gateNode();
+        return ActiveMap.ordered().filter(n => n !== g && state.board[n] && state.board[n].type !== 'plinth');
+    });
+    await boost(page, 'star', sring[5]);
+    await forced(page, 'star', 'anchor_trap', sring[12], 'anchor');
+
+    ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    console.log(pass.map(p => 'PASS ' + p).join('\n'));
+    console.log(fail.map(p => 'FAIL ' + p).join('\n'));
+    console.log(`MOVESPACES ${pass.length}/${pass.length + fail.length}`);
+    await browser.close();
+    process.exit(fail.length ? 1 : 0);
+})();

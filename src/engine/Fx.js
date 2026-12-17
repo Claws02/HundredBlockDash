@@ -71,6 +71,11 @@ const FX = {
     hqPayout:     (a, done) => { _crowd(a.seat, 'slump'); SetPieces.hqPayout(_seat(a.seat), a.amount, done || (() => {})); },
     duelFaceoff:  (a, done) => SetPieces.duelFaceoff(_seat(a.a), _seat(a.b), done || (() => {})),
     swap:         (a, done) => Renderer.playSwapCinematic(_seat(a.a), _seat(a.b), done || (() => {})),
+    // Moving spaces. Named by seat and node ids, so a phone that joined flies
+    // the same token down the same road to the same space. The host moves the
+    // rules (p.pos) only when its own copy lands; a client's copy is the look.
+    boostBurst:   (a, done) => { SetPieces.boostBurst(_seat(a.seat)); done && done(); },
+    forcedTravel: (a, done) => SetPieces.forcedTravel(_seat(a.seat), a.to, a.path, a.style, done || (() => {})),
     // Star Territory. Both are named entirely by DATA a client can resolve on
     // its own — a seat, two node ids — so the comet crosses every device's
     // board, which is the whole point of beat 4: it is how the OTHER player

@@ -1281,6 +1281,9 @@ export function resolveSpaceEffect(p, spaceType, space) {
         }
         case 'boost': {
             state.rollAgainPending = true; sfx('boost'); haptic([30,50,30]);
+            // A speed burst under the result card, before the re-roll. It
+            // never holds the turn: the card's own floor is longer than it.
+            Fx.play('boostBurst', { seat: p.id, node: p.pos });
             _checkContract(p, 'land_type', 'boost');
             return `⚡ BOOST! ${p.name} rolls again!`;
         }
@@ -1289,6 +1292,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
             if (!_canForceMove()) return _FORCE_SPENT;
             const skip = 3 + Math.floor(Math.random() * 6);
             state.pendingForcedMove = skip;
+            state.pendingForcedStyle = 'chute';
             return `🌀 A shortcut! Skipping ahead ${skip} spaces.`;
         }
         // These two used to return null, which meant no notification at all —
@@ -1296,11 +1300,13 @@ export function resolveSpaceEffect(p, spaceType, space) {
         case 'cfwd': {
             if (!_canForceMove()) return _FORCE_SPENT;
             state.pendingForcedMove = 10;
+            state.pendingForcedStyle = 'launch';
             return '🚀 LAUNCH! Blasted 10 spaces forward.';
         }
         case 'cbwd': {
             if (!_canForceMove()) return _FORCE_SPENT;
             state.pendingForcedMove = -10;
+            state.pendingForcedStyle = 'yank';
             return '🌑 PULLED BACK! Dragged 10 spaces backward.';
         }
         case 'swap_space': {
@@ -1331,6 +1337,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
                 if (_spendBodyguard(p, 'Anchor')) return `🦺 Bodyguard holds you steady — the Anchor slides off.`;
                 if (!_canForceMove()) return _FORCE_SPENT;
                 state.pendingForcedMove = -5;
+                state.pendingForcedStyle = 'drag';
                 // Springing it BEFORE the drag is the point: without this the
                 // token simply appears five spaces earlier and it is genuinely
                 // hard to tell why you moved backwards.
@@ -1519,34 +1526,81 @@ function _playSwap(p, opp, message) {
 const _FORCE_SPENT = '💫 Still spinning from the last jump, so this space has no pull on you this time.';
 function _canForceMove() { return _forcedMovesThisTurn < 1; }
 
-function _skipForward(p, steps) {
-    if (ActiveMap.isLinear()) { _movePlayerHBD(p, steps, true); return; }
-    let cur = p.pos;
-    let left = steps;
-    while (left > 0) {
-        const gn = ActiveMap.graph()[cur];
-        if (!gn) break;
-        const nextId = gn.next[0];
-        if (ActiveMap.isJunction(nextId)) {
-            cur = ActiveMap.graph()[nextId].next[0];
-        } else {
-            cur = nextId;
+// Where a forced move ends, and every space it passes on the way (start and
+// end included, so another phone can draw the same road). The rules are the
+// ones the walk and the teleport used before the move was animated:
+//
+//   Hundred Block Dash: clamped to the board; a forward move stops at a Rift
+//   that is still shut and banks the steps it ate, exactly as _movePlayerHBD.
+//   City Circuit: forward follows next[0] and steps over junction nodes;
+//   backward counts back along the ordered ring.
+//
+// One change from the walk: a token flying past an Item Shop on Hundred Block
+// Dash is not offered a pass-through stop (City Circuit never offered one on a
+// forced move). It is a launch, not a stroll.
+function _forcedPlan(p, steps) {
+    const path = [p.pos];
+    if (ActiveMap.isLinear()) {
+        const cfg = state.hbd || HBD_DEFAULT_CONFIG;
+        let target = Math.max(0, Math.min(cfg.finish, p.pos + steps));
+        let gateSteps = 0;
+        if (!state.gateOpen && steps > 0 && p.pos < cfg.gatePos && target >= cfg.gatePos) {
+            gateSteps = target - cfg.gatePos;
+            target = cfg.gatePos;
         }
-        left--;
+        const dir = Math.sign(target - p.pos);
+        for (let i = p.pos + dir; dir && i !== target + dir; i += dir) path.push(i);
+        return { to: target, path, gateSteps };
     }
-    p.pos = cur;
-    Renderer.placeToken(p, cur);
-    resolveSpace(p);
+    let cur = p.pos;
+    if (steps >= 0) {
+        for (let left = steps; left > 0; left--) {
+            const gn = ActiveMap.graph()[cur];
+            if (!gn) break;
+            const nextId = gn.next[0];
+            cur = ActiveMap.isJunction(nextId) ? ActiveMap.graph()[nextId].next[0] : nextId;
+            path.push(cur);
+        }
+    } else {
+        const ring = ActiveMap.ordered();
+        let idx = ring.indexOf(p.pos);
+        if (idx < 0) idx = 0;
+        for (let left = -steps; left > 0; left--) {
+            idx = (idx - 1 + ring.length) % ring.length;
+            path.push(ring[idx]);
+        }
+        cur = ring[idx];
+    }
+    return { to: cur, path, gateSteps: 0 };
 }
 
-function _skipBackward(p, steps) {
-    if (ActiveMap.isLinear()) { _movePlayerHBD(p, -steps, true); return; }
-    let idx = ActiveMap.ordered().indexOf(p.pos);
-    if (idx < 0) idx = 0;
-    idx = ((idx - steps) % ActiveMap.ordered().length + ActiveMap.ordered().length) % ActiveMap.ordered().length;
-    p.pos = ActiveMap.ordered()[idx];
-    Renderer.placeToken(p, p.pos);
-    resolveSpace(p);
+// Play the space's set piece, THEN move the rules and resolve where it landed.
+// p.pos changes only when the token is down, so a snapshot taken mid-flight
+// still says where it took off from. `land` runs exactly once.
+function _forcedTravel(p, steps, style) {
+    const plan = _forcedPlan(p, steps);
+    const from = p.pos;
+    const realmBefore = ActiveMap.isLinear() ? getRealmForSpace(from).key : null;
+    let landed = false;
+    const land = () => {
+        if (landed) return;
+        landed = true;
+        p.prevPos = plan.path.length > 1 ? plan.path[plan.path.length - 2] : from;   // as a walk leaves it
+        p.pos = plan.to;
+        Renderer.placeToken(p, plan.to);
+        UIManager.updateUI();
+        if (ActiveMap.isLinear()) {
+            _pendingStepsAfterGate = plan.gateSteps;
+            _announceRealmChange(p, realmBefore);
+            _resolveHBDSpace(p);
+        } else {
+            resolveSpace(p);
+        }
+    };
+    if (plan.to === from) { land(); return; }
+    state.gameState = 'MOVING';
+    try { Fx.play('forcedTravel', { seat: p.id, to: plan.to, path: plan.path, style: style || 'drag' }, land); }
+    catch (e) { console.error('[forcedTravel] failed:', e); SetPieces.clearSetPieces(); land(); }
 }
 
 
@@ -1579,13 +1633,14 @@ export function resolveMsgModal() {
     // let the space it lands on resolve normally.
     if (state.pendingForcedMove) {
         const steps = state.pendingForcedMove;
+        const style = state.pendingForcedStyle;
         state.pendingForcedMove = 0;
+        state.pendingForcedStyle = '';
         const mover = state.players[state.activePlayer];
         _forcedMovesThisTurn++;
         Director.hold('POST_RESULT', () => {
             state.msgModalResolving = false;
-            if (steps >= 0) _skipForward(mover, steps);
-            else            _skipBackward(mover, -steps);
+            _forcedTravel(mover, steps, style);
         });
         return;
     }
