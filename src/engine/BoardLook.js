@@ -143,9 +143,9 @@ function _mix(a, b, k) { return _mc.set(a).lerp(_mc2.set(b), k).getHex(); }
 
 // ---- Painted ground ----
 
-// A soft, tileable grey (0.72 to 1.0, kept linear) multiplied into the realm
-// ground and the path: darker patches, lighter meadows and a fine grain, so
-// the ground is never one flat value. Drawn once.
+// A soft, tileable grey (0.6 to 1.0, kept linear) multiplied into the realm
+// ground: darker patches, lighter meadows and a fine grain, so the ground is
+// never one flat value. Drawn once.
 let _noiseTex = null;
 export function groundNoise() {
     if (_noiseTex) return _noiseTex;
@@ -191,7 +191,7 @@ export function paintGround(base, dark, x, z, u, out) {
     const patch  = 0.65 * _sm(0.58, 0.9, n2);
     const rim    = 1 - 0.45 * _sm(0.45, 1.0, Math.abs(u));
     for (let k = 0; k < 3; k++) {
-        const b = base[k] * 0.86, d = dark[k];
+        const b = base[k] * 0.8, d = dark[k];
         let v = b + (Math.min(1, b * MEADOW_TINT[k] + 0.015) - b) * meadow;
         v = v + (d - v) * patch;
         out[k] = v * rim;
@@ -227,8 +227,7 @@ export const PATH_TOP = 0.05;        // the middle of the walkway, above its bas
 export function buildPath(env) {
     const { curve, last, keyOf, baseY } = env;
     const rows = Math.max(40, last * 4), ext = 3, P = PROFILE.length;
-    const len = curve.getLength();
-    const verts = [], cols = [], uvs = [], idx = [];
+    const verts = [], cols = [], idx = [];
     const p = new THREE.Vector3(), t = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const ca = new THREE.Color();
     const pal = {};
@@ -243,14 +242,12 @@ export function buildPath(env) {
         n.crossVectors(up, t).normalize();
         const bf = u * last, b0 = Math.floor(bf), b1 = Math.min(last, b0 + 1), f = bf - b0;
         const A = pal[keyOf(b0)] || pal.woods, B = pal[keyOf(b1)] || pal.woods;
-        const along = (u * len + (r === 0 ? -ext : r === total - 1 ? ext : 0));
         for (let k = 0; k < P; k++) {
             const [off, h, which] = PROFILE[k];
             const x = p.x + n.x * off, z = p.z + n.z * off;
             verts.push(x, baseY + h, z);
             ca.copy(A[which]).lerp(B[which], f);
             cols.push(ca.r, ca.g, ca.b);
-            uvs.push(along / 7, off / 7);
         }
         if (r > 0) {
             const a0 = (r - 1) * P, b0i = r * P;
@@ -260,13 +257,13 @@ export function buildPath(env) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     // Face up whichever way round the rows were wound.
     const nrm = geo.attributes.normal;
     if (nrm.getY(Math.floor(P / 2)) < 0) { for (let i = 0; i < idx.length; i += 3) { const s = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = s; } geo.setIndex(idx); geo.computeVertexNormals(); }
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: groundNoise(), roughness: 0.9, metalness: 0 });
+    // Vertex colour only: no texture to sample over a quarter of the screen.
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.name = 'board-path';
