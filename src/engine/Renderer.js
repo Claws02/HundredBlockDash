@@ -4262,6 +4262,169 @@ function _buildCityScene() {
     _buildOverheads();
     _buildDistrictMotes();
     _buildTraffic();
+    if (!_isClover()) _buildCityInfill();
+}
+
+// ---- The rest of the city ----
+//
+// From the map view the ground between the districts was a field of flat
+// squares: a street grid painted on a disc, blocks drawn as tiles, nothing
+// standing on most of them. Painting it better (three attempts) never fixed
+// that, because a flat block reads as a tile however it is drawn. A city has
+// buildings on its blocks.
+//
+// So every free block of the ground texture gets one or two low buildings,
+// sitting exactly on the block the texture draws (the texture's lattice is
+// worked out below), axis-aligned with the street grid, below the height that
+// could get between the play camera and a token. The parks and reservoirs the
+// texture draws stay open. Anything already standing (district buildings,
+// landmarks, lamps, the skyline), the board's road corridor, the ring road,
+// the spurs and the avenues keep their ground.
+//
+// All of it is ONE mesh: positions, normals, colours and window UVs merged
+// into a single geometry, one material, one draw call. UVs are in world units,
+// so a wider building gets more windows rather than stretched ones, and roofs
+// sample a plain texel so they read as roofs.
+const INFILL = {
+    lattice: 260 / 24,          // the texture's block pitch on the ground (CircleGeometry r130, 6 blocks a tile, 4 tiles)
+    pxToWorld: 65 / 256,        // one texture pixel on the ground
+    rMin: 47, rMax: 124,        // outside the ring road; inside the disc's edge
+    trackClear: 13.5,           // board road + the district pavement either side
+    roadClear: 5.6,             // avenues and spurs, from their centre line
+    gap: 1.1,                   // from anything already standing
+    hMin: 2.6, hMax: 8.5,
+};
+const _infillLog = [];
+/** How many infill buildings the city now standing has, and why blocks were left open (QA). */
+export function cityInfillReport() { return _infillLog.slice(); }
+
+function _buildCityInfill() {
+    _infillLog.length = 0;
+    const runs = districtRuns();
+    if (!runs.length || !_cityEnvGroup) return;
+    const segs = _trackSegments(null);
+
+    // Straight roads on the ground, as [x0, z0, x1, z1].
+    const roads = [];
+    _avenues(runs).forEach(av => {
+        const p0 = av.dir.clone().multiplyScalar(TRAFFIC.r0 - 6), p1 = av.dir.clone().multiplyScalar(TRAFFIC.r1 + 8);
+        roads.push([p0.x, p0.z, p1.x, p1.z]);
+    });
+    runs.forEach(run => [0, 1].forEach(end => {
+        const outer = _lobeEnd(run, end);
+        const inner = outer.clone().normalize().multiplyScalar(30);
+        roads.push([inner.x, inner.z, outer.x, outer.z]);
+    }));
+    const segDist = (x, z, r) => {
+        const dx = r[2] - r[0], dz = r[3] - r[1];
+        const t = Math.max(0, Math.min(1, ((x - r[0]) * dx + (z - r[1]) * dz) / (dx * dx + dz * dz || 1)));
+        return Math.hypot(x - (r[0] + dx * t), z - (r[1] + dz * t));
+    };
+
+    // Footprints of everything already standing, in world space.
+    const taken = [];
+    _cityEnvGroup.updateMatrixWorld(true);
+    const bb = new THREE.Box3();
+    _cityEnvGroup.traverse(o => {
+        if (!o.isMesh || o.isInstancedMesh || !o.geometry) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+        if (bb.max.y - bb.min.y < 0.4) return;                         // ground, ribbons, decals
+        if (bb.max.x - bb.min.x > 40 || bb.max.z - bb.min.z > 40) return;
+        taken.push([bb.min.x, bb.min.z, bb.max.x, bb.max.z]);
+    });
+    const overlaps = (x0, z0, x1, z1) => taken.some(t =>
+        x0 < t[2] + INFILL.gap && x1 > t[0] - INFILL.gap && z0 < t[3] + INFILL.gap && z1 > t[1] - INFILL.gap);
+
+    const P = INFILL.lattice, boxes = [];
+    let open = { road: 0, standing: 0, park: 0 };
+    for (let kx = 0; kx < 24; kx++) {
+        for (let kz = 0; kz < 24; kz++) {
+            const cx = -130 + P * (kx + 0.5), cz = -130 + P * (kz + 0.5);
+            const r = Math.hypot(cx, cz);
+            if (r < INFILL.rMin || r > INFILL.rMax) continue;
+            // The texture's own block at this spot: its inset, and whether it
+            // is one of the parks or reservoirs (n > 0.90 in _cityBlockTexture).
+            const bx = kx % 6, by = kz % 6;
+            const n = _sr(bx * 31 + by * 17);
+            if (n > 0.90) { open.park++; continue; }
+            const half = P / 2 - (5 + n * 4) * INFILL.pxToWorld - 0.35;  // a strip of pavement inside the block's edge
+            const near = _nearTrack(cx, cz, segs);
+            if (near && near.d < INFILL.trackClear + half) { open.road++; continue; }
+            if (roads.some(rd => segDist(cx, cz, rd) < INFILL.roadClear + half)) { open.road++; continue; }
+
+            // One building, or two sharing the block along its longer cut.
+            const seed = kx * 131 + kz * 37 + 11;
+            const pair = _sr(seed) > 0.62;
+            const parts = [];
+            if (!pair) {
+                const w = half * (1.35 + _sr(seed + 1) * 0.55), d = half * (1.35 + _sr(seed + 2) * 0.55);
+                parts.push([cx, cz, w, d]);
+            } else {
+                const alongX = _sr(seed + 3) > 0.5, g = 0.5;
+                const a = (2 * half - g) / 2;
+                const o = (a + g) / 2;
+                const w = alongX ? a : 2 * half * 0.92, d = alongX ? 2 * half * 0.92 : a;
+                parts.push(alongX ? [cx - o, cz, w, d] : [cx, cz - o, w, d]);
+                parts.push(alongX ? [cx + o, cz, w, d] : [cx, cz + o, w, d]);
+            }
+            parts.forEach(([x, z, w, d], pi) => {
+                if (overlaps(x - w / 2, z - d / 2, x + w / 2, z + d / 2)) { open.standing++; return; }
+                // Taller further out, so the city rises toward the skyline
+                // rather than standing as a uniform carpet.
+                const out = (r - INFILL.rMin) / (INFILL.rMax - INFILL.rMin);
+                const h = INFILL.hMin + (INFILL.hMax - INFILL.hMin) * (0.25 + 0.75 * out) * (0.45 + _sr(seed + 7 + pi) * 0.55);
+                boxes.push({ x, z, w, d, h, tone: _sr(seed + 13 + pi * 5) });
+                // A roof unit on some.
+                if (_sr(seed + 17 + pi) > 0.55 && w > 2.2 && d > 2.2) {
+                    boxes.push({ x: x + (_sr(seed + 19) - 0.5) * w * 0.3, z: z + (_sr(seed + 23) - 0.5) * d * 0.3,
+                                 w: Math.min(1.6, w * 0.35), d: Math.min(1.3, d * 0.3), h: 0.7, base: h, tone: -1 });
+                }
+            });
+        }
+    }
+    _infillLog.push({ buildings: boxes.filter(b => b.tone >= 0).length, ...open });
+    if (!boxes.length) return;
+
+    // Muted versions of the skyline's tints: background, not decoration.
+    const TONES = [[0.62, 0.66, 0.74], [0.70, 0.64, 0.66], [0.72, 0.68, 0.60], [0.58, 0.64, 0.68], [0.66, 0.62, 0.70], [0.76, 0.74, 0.70]];
+    const ROOF_UV = [0.5 / 32, 1 - 0.5 / 64];      // a plain texel of the window texture
+    const pos = [], nor = [], col = [], uv = [];
+    const quad = (a, b, c, d, nx, ny, nz, rgb, uvs) => {
+        [a, b, c, a, c, d].forEach((p, i) => {
+            pos.push(p[0], p[1], p[2]); nor.push(nx, ny, nz); col.push(rgb[0], rgb[1], rgb[2]);
+            const k = [0, 1, 2, 0, 2, 3][i]; uv.push(uvs[k][0], uvs[k][1]);
+        });
+    };
+    const y0 = CITY_GROUND.walk;
+    boxes.forEach(b => {
+        const base = y0 + (b.base || 0), top = base + b.h;
+        const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
+        const rgb = b.tone < 0 ? [0.55, 0.57, 0.6] : TONES[Math.floor(b.tone * TONES.length) % TONES.length];
+        const roof = rgb.map(c => c * 0.72);
+        const plain = [ROOF_UV, ROOF_UV, ROOF_UV, ROOF_UV];
+        // Windows: a column every 1.5 units, a floor every 1.25.
+        const side = len => b.tone < 0 ? plain
+            : [[0, (base - y0) / 20], [len / 6, (base - y0) / 20], [len / 6, (top - y0) / 20], [0, (top - y0) / 20]];
+        quad([x0, base, z1], [x1, base, z1], [x1, top, z1], [x0, top, z1], 0, 0, 1, rgb, side(b.w));     // +z
+        quad([x1, base, z0], [x0, base, z0], [x0, top, z0], [x1, top, z0], 0, 0, -1, rgb, side(b.w));    // -z
+        quad([x1, base, z1], [x1, base, z0], [x1, top, z0], [x1, top, z1], 1, 0, 0, rgb, side(b.d));     // +x
+        quad([x0, base, z0], [x0, base, z1], [x0, top, z1], [x0, top, z0], -1, 0, 0, rgb, side(b.d));    // -x
+        quad([x0, top, z1], [x1, top, z1], [x1, top, z0], [x0, top, z0], 0, 1, 0, roof, plain);          // roof
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeBoundingSphere();
+    const tex = _skylineTexture();
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02, map: tex || null });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = 'cityInfill';
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;       // a few hundred boxes in the shadow pass is the phone's whole budget
+    _cityEnvGroup.add(mesh);
 }
 
 /** Is the active board the Clover (Star Territory)? */
@@ -4655,13 +4818,9 @@ function _mergeColoured(parts) {
     return out;
 }
 
-function _buildTraffic() {
-    if (_isClover()) return;
-    const runs = districtRuns();
-    if (!runs.length) return;
-
-    // ---- Avenues: the middle of each gap between two districts. ----
-    const avenues = runs.map((run, i) => {
+/** The avenues: one down the middle of each gap between two districts. */
+function _avenues(runs) {
+    return runs.map((run, i) => {
         const next = runs[(i + 1) % runs.length];
         let d = next.deg[0] - run.deg[1];
         while (d > 180) d -= 360;
@@ -4669,6 +4828,15 @@ function _buildTraffic() {
         const a = (run.deg[1] + d / 2) * Math.PI / 180;
         return { dir: new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), side: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)) };
     });
+}
+
+function _buildTraffic() {
+    if (_isClover()) return;
+    const runs = districtRuns();
+    if (!runs.length) return;
+
+    // ---- Avenues: the middle of each gap between two districts. ----
+    const avenues = _avenues(runs);
     avenues.forEach(av => {
         const p0 = av.dir.clone().multiplyScalar(TRAFFIC.r0 - 3), p1 = av.dir.clone().multiplyScalar(TRAFFIC.r1 + 3);
         _cityEnvGroup.add(_ribbon([p0, p1], 9.5, _CM.sidewalk, CITY_GROUND.walk));
