@@ -17,7 +17,13 @@ export const loadUIManager = () => import('./ui/UIManager.js');
 export { DISTRICT_BIOMES } from './config/GameConfig.js';
 export { HBD_BIOMES } from './config/GameConfig.js';
 export { MINIGAME_PLACE_COINS } from './config/GameConfig.js';
-export { MINIGAME_REWARD } from './config/GameConfig.js';
+// A live binding rather than a re-export, so a DOUBLE COINS round
+// (core/DoubleCoins.js) can scale the figure claw-core's win toast quotes —
+// "wins 20 coins" — without claw-core knowing such rounds exist. The ladder it
+// actually pays from is untouched; the board pays the top-up itself.
+import { MINIGAME_REWARD as _MG_REWARD } from './config/GameConfig.js';
+export let MINIGAME_REWARD = _MG_REWARD;
+export function setMinigameRewardScale(m) { MINIGAME_REWARD = _MG_REWARD * (m || 1); }
 export { RELEASE } from './config/Release.js';
 // The signaling namespace online rooms live in. Changing it splits HBD players
 // on different versions into different worlds; leave it alone.

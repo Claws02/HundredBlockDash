@@ -51,6 +51,9 @@ jobs:
           if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
           if want districts; then node qa/districts.js           || echo "districts failed"; fi
           if want crowd;     then node qa/crowd.js             || echo "crowd failed"; fi
+          if want rounds;    then node qa/rounds.js            || echo "rounds failed"; fi
+          if want readouts;  then node qa/readouts.js          || echo "readouts failed"; fi
+          if want doublecoins; then node qa/doublecoins.js        || echo "doublecoins failed"; fi
           if want movespaces; then node qa/movespaces.js   || echo "movespaces failed"; fi
           if want branchgag; then node qa/branchgag.js city_circuit   || echo "branchgag city failed"
                                   node qa/branchgag.js star_territory || echo "branchgag star failed"; fi

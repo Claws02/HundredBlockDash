@@ -25,6 +25,7 @@ import { initContracts, checkContract as _checkContract } from './Contracts.js';
 import { earnCoins, loseCoins } from './Economy.js';
 import * as Storage from './Storage.js';
 import * as Director from './Director.js';
+import * as Rounds from './Rounds.js';
 import { SCENE, BOT_THINK } from '../config/SceneTiming.js';
 import { sfx, haptic, setMusicMood } from '../claw-core/engine/AudioManager.js';
 import * as Renderer from '../engine/Renderer.js';
@@ -40,6 +41,9 @@ import * as MinigameLayout from '../claw-core/config/MinigameLayout.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as PauseMenu from '../ui/PauseMenu.js';
 import * as MatchSave from './MatchSave.js';
+import * as DoubleCoins from './DoubleCoins.js';
+import * as DoubleCoinsUI from '../ui/DoubleCoinsUI.js';
+import { setMinigameRewardScale } from '../AppHost.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
 const _coins = n => `${n} coin${n === 1 ? '' : 's'}`;
@@ -403,12 +407,14 @@ export function startGame(resume = null) {
     _pendingStepsAfterGate = 0;
     _buddyRemindedRound = -1;
     _finalRoundAnnounced = false;
+    _stretchAnnounced = false;
     if (resume) {
         const m = resume.extra || {};
         _gateFromTurnStart    = !!m.gateFromTurnStart;
         _pendingStepsAfterGate = m.pendingStepsAfterGate || 0;
         _buddyRemindedRound   = m.buddyRemindedRound ?? -1;
         _finalRoundAnnounced  = !!m.finalRoundAnnounced;
+        _stretchAnnounced     = !!m.stretchAnnounced;
     } else {
         MatchSave.clear();     // a new match: the old save is no longer the game in hand
     }
@@ -607,10 +613,25 @@ export function startPreRoll() {
     // banner nobody has time to read is not an announcement.
     if (_finalRoundDue()) {
         _finalRoundAnnounced = true;
+        _stretchAnnounced = true;    // the last call supersedes the heads-up
+        // ...and takes over its beat. A stretch hold still on the clock would
+        // re-enter the turn start under the final banner and take it down.
+        Director.cancel(_stretchHold); _stretchHold = null;
         state.gameState = 'ACKNOWLEDGE';
         UIManager.showFinalRoundBanner(_cityRounds());
         sfx('land_bad');
         Director.hold('FINAL_ROUND', startPreRoll);
+        return;
+    }
+    // The start of the last stretch — "LAST 5 ROUNDS" in City, "FINAL STRETCH"
+    // when the Dash leader is about five rolls from the Crown. Once a match,
+    // and it holds the beat the same way the final round does.
+    if (_stretchDue()) {
+        _stretchAnnounced = true;
+        state.gameState = 'ACKNOWLEDGE';
+        UIManager.showStretchBanner();
+        sfx('land_bad');
+        _stretchHold = Director.hold('FINAL_ROUND', () => { _stretchHold = null; startPreRoll(); });
         return;
     }
     // The round's buddy news, before anybody rolls — and before PRE_ROLL is
@@ -1737,7 +1758,9 @@ export function maybeTriggerMinigame() {
         // LIVE game with every seat in it at the same time, so the roster is
         // simply the table.
         const pair = state.players.map((_, i) => i);
-        UIManager.announceMinigameIncoming(pair);
+        // Decided here, before the banner, so the banner can say so; the
+        // contest asks again and gets the same answer (DoubleCoins.decide).
+        UIManager.announceMinigameIncoming(pair, DoubleCoins.decide());
         Director.hold('PRE_MINIGAME', () =>
             _runRoundContest(winnerId => _resolveMinigameResult(winnerId), pair));
     } else {
@@ -1780,10 +1803,31 @@ function _runRoundContest(done, pair) {
     // and sitting two of four players out of every round would be a rule kept
     // only out of habit.
     const seats = pair || state.players.map((_, i) => i);
-    _contest(seats, done, {
+    // DOUBLE COINS. Only the round's own minigame is ever rolled — a duel and a
+    // buddy fight settle their own stakes. Online this runs on the host alone:
+    // a client never reaches the round contest, it is told.
+    const double = DoubleCoins.decide();
+    _contest(seats, winner => {
+        _lastRoundDoubled = double;
+        DoubleCoins.finish();
+        done(winner);
+    }, {
         title: '🎲 ROUND DRAW',
         award: true,
+        double,
     });
+}
+
+// Whether the round game that just finished paid double, for its result card.
+let _lastRoundDoubled = false;
+
+/** Exported for the probe, which runs a round's minigame without playing a round. */
+export function runRoundContest(done, pair) { _runRoundContest(done, pair); }
+
+// The HUD after a top-up: the wallets moved outside the usual paths.
+function _refreshWallets() {
+    state.players.forEach((p, i) => UIManager.animateCoinDisplay(i, p.coins));
+    UIManager.updateUI();
 }
 
 // EVERY route into a minigame goes through here.
@@ -1833,7 +1877,30 @@ function _contest(pair, done, opts = {}) {
         // the round is simply that game with every seat in it. A duel or a
         // buddy fight still passes an explicit pair and still gets a two-slot
         // game, which is right: those ARE between two people.
-        MinigameManager.trigger(done, pair);
+        if (!opts.double) {
+            DoubleCoinsUI.setIntroBadge(false);
+            MinigameManager.trigger(done, pair);
+            return;
+        }
+        // A doubled game: the badge on the card, the win toast's figure
+        // doubled, and the top-up paid the moment the scoreboard goes up so
+        // its cards can show the sum. Settled again at the end in case the
+        // scoreboard never appeared.
+        DoubleCoins.armOffline(pair);
+        DoubleCoinsUI.setIntroBadge(true);
+        setMinigameRewardScale(DoubleCoins.DOUBLE_MULT);
+        DoubleCoinsUI.watchScoreboard(() => {
+            const paid = DoubleCoins.topUpOffline();
+            if (paid) _refreshWallets();
+            return paid;
+        }, slot => MinigameManager.seatFor(slot));
+        MinigameManager.trigger(winner => {
+            DoubleCoinsUI.unwatch();
+            DoubleCoinsUI.setIntroBadge(false);
+            setMinigameRewardScale(1);
+            if (DoubleCoins.disarmOffline()) _refreshWallets();
+            done(winner);
+        }, pair);
         return;
     }
 
@@ -1854,8 +1921,11 @@ function _contest(pair, done, opts = {}) {
                     ? table.map(t => Number(t.score) || 0)
                     : pair.map(id => (id === winner ? 1 : 0));
                 const coins = MinigameManager.placeCoins(scores);
+                // A double coins game pays the ladder twice. The host decided
+                // it and told every phone in the round's announcement.
+                const m = opts.double ? DoubleCoins.DOUBLE_MULT : 1;
                 seats.forEach((seat, i) => {
-                    if (coins[i] > 0 && state.players[seat]) earnCoins(state.players[seat], coins[i]);
+                    if (coins[i] > 0 && state.players[seat]) earnCoins(state.players[seat], coins[i] * m);
                 });
             }
             UIManager.updateUI();
@@ -1873,7 +1943,7 @@ function _contest(pair, done, opts = {}) {
     const winner = pair[Math.floor(Math.random() * pair.length)];
     ModalManager.showMessage(
         opts.title || '🎲 DRAW',
-        `${who} — ${state.players[winner].name} takes it.`,
+        `${who} — ${state.players[winner].name} takes it.${opts.double ? ' 🪙 Double coins — every payout ×2!' : ''}`,
         '🎲', { tier: 'shared' });
     if (opts.award) {
         state.players[winner].mgWins++;
@@ -1881,8 +1951,9 @@ function _contest(pair, done, opts = {}) {
         // takes first place and the rest share what is left, which is what the
         // ladder does with a result it cannot rank.
         const coins = MinigameManager.placeCoins(pair.map(id => (id === winner ? 1 : 0)));
+        const m = opts.double ? DoubleCoins.DOUBLE_MULT : 1;
         pair.forEach((seat, i) => {
-            if (coins[i] > 0 && state.players[seat]) earnCoins(state.players[seat], coins[i]);
+            if (coins[i] > 0 && state.players[seat]) earnCoins(state.players[seat], coins[i] * m);
         });
     }
     UIManager.updateUI();
@@ -1924,6 +1995,8 @@ function _resolveMinigameResult(winnerId) {
         msg = `${state.players[winnerId].name} wins — they roll first next turn!`;
         icon = '🏆';
     }
+    if (_lastRoundDoubled) msg += ' 🪙 Double coins round — every payout ×2.';
+    _lastRoundDoubled = false;
     // Track consecutive wins for contracts. Only the two who actually played
     // move: in a three- or four-player match the spectators neither won nor
     // lost, and breaking their streak for a game they were not in is wrong.
@@ -2020,6 +2093,24 @@ function _finalRoundDue() {
     return total > 1 && state.currentRound === total - 1;
 }
 
+// The last stretch. City: the first round of the last five (the last three in
+// a 6-round match), but never the final round itself, which has its own banner.
+// Hundred Block Dash has no fixed end, so it is the leader's distance to the
+// Crown: within about five average d6 rolls.
+let _stretchAnnounced = false;
+let _stretchHold = null;
+function _stretchDue() {
+    if (_stretchAnnounced) return false;
+    if (state.selectedMap === 'hundred_block_dash') {
+        const gap = Rounds.hbdLeaderGap();
+        return gap > 0 && gap <= Rounds.HBD_STRETCH_BLOCKS;
+    }
+    if (!ActiveMap.has('roundLimit')) return false;
+    const total = _cityRounds();
+    const n = Rounds.cityStretchLen(total);
+    return total > 2 && state.currentRound >= total - n && state.currentRound < total - 1;
+}
+
 let _buddyRemindedRound = -1;
 function _buddyReportDue() {
     if (!ActiveMap.has('buddies')) return false;
@@ -2061,7 +2152,8 @@ export function buddyReport() {
 // uninterrupted one would have.
 function _turnMemory() {
     return { gateFromTurnStart: _gateFromTurnStart, pendingStepsAfterGate: _pendingStepsAfterGate,
-             finalRoundAnnounced: _finalRoundAnnounced, buddyRemindedRound: _buddyRemindedRound };
+             finalRoundAnnounced: _finalRoundAnnounced, stretchAnnounced: _stretchAnnounced,
+             buddyRemindedRound: _buddyRemindedRound };
 }
 
 export function proceedTurn() {
