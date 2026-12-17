@@ -129,21 +129,33 @@ async function boot(browser, cfg, errors) {
     return { page, st };
 }
 
-// Roll for the human at the roll and wait, in the page, until a token is
-// moving — polled every 30 ms so a short hop is not missed between round trips.
-async function toMoving(page) {
-    return page.evaluate(async () => {
+// Roll for the human at the roll and measure the HUD the moment a token is
+// moving — in the page, polled every 30 ms, so a short hop on City (which can
+// land and open a shop or a card within a beat) is not missed between round
+// trips. Returns the measurement plus the states seen on the way.
+async function measureMoving(page) {
+    return page.evaluate(async (src) => {
+        const measure = eval('(' + src + ')');
         const U = await import('/src/ui/UIManager.js');
         U.hideTurnBanner && U.hideTurnBanner();
         const { state } = await import('/src/core/GameState.js');
         const b = document.querySelector(`[data-roll="${state.activePlayer}"]`);
         if (b) b.click();
+        const seen = [];
         for (let i = 0; i < 300; i++) {
-            if (state.gameState === 'MOVING') return true;
+            if (seen[seen.length - 1] !== state.gameState) seen.push(state.gameState);
+            if (state.gameState === 'MOVING') {
+                await new Promise(r => requestAnimationFrame(() => r()));
+                const m = await measure();
+                m.seen = seen;
+                return m;
+            }
             await new Promise(r => setTimeout(r, 30));
         }
-        return false;
-    });
+        const m = await measure();
+        m.seen = seen;
+        return m;
+    }, MEASURE.toString());
 }
 
 const CONFIGS = [
@@ -285,10 +297,10 @@ const CONFIGS = [
         }
 
         // ---- mid-move ----
-        await toMoving(page);
-        const mv = await page.evaluate(MEASURE);
+        const mv = await measureMoving(page);
         await page.screenshot({ path: path.join(__dirname, `shot-hud-${T}-moving.png`) });
-        ok(`${T}: no HUD piece over the middle half while a token moves`, mv.overMiddle.length === 0 && mv.gs === 'MOVING', `${mv.gs} ${mv.overMiddle.join(' | ')}`);
+        ok(`${T}: no HUD piece over the middle half while a token moves`, mv.overMiddle.length === 0 && mv.gs === 'MOVING',
+            `${mv.gs} (seen ${mv.seen.join('>')}) ${mv.overMiddle.join(' | ')}`);
         if (city && cfg.tag === 'city-2p-1p') {
             const peek = await page.evaluate(async () => {
                 const { state } = await import('/src/core/GameState.js');
