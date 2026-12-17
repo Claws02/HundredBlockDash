@@ -7,7 +7,8 @@ import { state } from '../core/GameState.js';
 import * as Scenes from './Scenes.js';
 import * as Commands from '../core/Commands.js';
 import { ITEMS, MAX_INV, DISTRICT_SHOPS, BA_DISCOUNT, GRAND_MALL_DISCOUNT, DUEL_BET_OPTIONS,
-         PLAYER_SLOTS, CHAR_ICONS } from '../config/GameConfig.js';
+         PLAYER_SLOTS, CHAR_ICONS, SPACE_META } from '../config/GameConfig.js';
+import { toneFor, applyTone, amountText } from './CardTone.js';
 import * as DualRead from './DualRead.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as Stars from '../core/Stars.js';
@@ -43,6 +44,7 @@ export function showModal(id) {
 
 export function closeAllModals() {
     Scenes.emit('closeAll', {});
+    _landing = null;
     document.getElementById('modal-overlay').classList.remove('act');
     document.querySelectorAll('.modal-box').forEach(b => b.style.display = 'none');
     document.body.classList.remove('modal-open');
@@ -57,7 +59,32 @@ export function closeAllModals() {
 //   'owner'  — the turn-taker's business (space result, item pickup). They get
 //              the card; the opponent gets a headline strip on their own edge.
 // Default is 'owner', which is what the great majority of these are.
+// The coins a player had the moment they landed, so the result card can show
+// what the space did to them as one big signed number. Taken by the next card
+// raised for that seat; dropped with the modals, so it can never leak into an
+// unrelated card later.
+let _landing = null;
+export function markLanding(seat, coins, kind) {
+    _landing = { seat, coins, kind, at: Date.now() };
+}
+
 export function showMessage(title, desc, icon, opts = {}) {
+    // What the card is about decides its colour (CardTone). `kind` and `coins`
+    // can be passed; a landing result reads them from the mark instead.
+    let kind  = opts.kind || null;
+    let coins = opts.coins;
+    const mark = _landing;
+    if (mark && mark.seat === state.activePlayer && Date.now() - mark.at < 30000) {
+        _landing = null;
+        if (!kind) kind = mark.kind;
+        const p = state.players[mark.seat];
+        if (coins == null && p) coins = p.coins - mark.coins;
+    }
+    coins = +coins || 0;
+    // A set piece raises its card with no icon of its own; the tile's is it.
+    if (!icon && kind && SPACE_META[kind]) icon = SPACE_META[kind].ic;
+    const tone = toneFor(kind, coins);
+
     // `seat` matters as much as the text. An owner-tier card is routed to ONE
     // phone, and a card with no seat on it has nowhere to go — it was being
     // dropped rather than delivered. That is the RESULT CARD, the most common
@@ -67,18 +94,35 @@ export function showMessage(title, desc, icon, opts = {}) {
         title, desc, icon, ticker: opts.ticker,
         tier: opts.tier || 'owner',
         seat: state.activePlayer,
+        kind, coins,
     });
     state.msgModalResolving = false;
-    document.getElementById('msg-icon').textContent  = icon || '';
+    const iconEl = document.getElementById('msg-icon');
+    iconEl.textContent   = icon || '';
+    iconEl.style.display = icon ? '' : 'none';
     document.getElementById('msg-title').textContent = title;
-    document.getElementById('msg-desc').textContent  = desc;
+    const descEl = document.getElementById('msg-desc');
+    descEl.textContent = desc;
+    // "-8 coins!" under a big "−8 🪙" says the same thing twice; the amount
+    // line is the readable one, so the echo steps aside.
+    descEl.style.display = coins && /^[-+\u2212]?\s*\d+\s*coins?!?$/i.test(String(desc || '').trim()) ? 'none' : '';
+    const amt = document.getElementById('msg-amount');
+    if (amt) {
+        amt.textContent = amountText(coins);
+        amt.classList.toggle('up', coins > 0);
+        amt.classList.toggle('down', coins < 0);
+        amt.style.display = coins ? '' : 'none';
+    }
+    // Before showModal/present, so the mirrored copy is snapshotted in tone.
+    applyTone(document.getElementById('msg-modal'), tone);
     showModal('msg-modal');
     const tier = opts.tier || 'owner';
     const mirrored = DualRead.present(document.getElementById('msg-modal'), { tier });
     // A mirrored card is already in front of both people; a strip on top of it
     // would just be a third copy of the same sentence.
     if (mirrored) DualRead.hideTicker();
-    else          DualRead.ticker(icon, opts.ticker || title);
+    else          { DualRead.ticker(icon, opts.ticker || title);
+                    applyTone(document.getElementById('opp-ticker'), tone); }
 }
 
 // ---- Shop ----
@@ -266,11 +310,11 @@ export function showDuelModal(p, opp, callback) {
         betsEl.style.display = canAny ? '' : 'none';
         const coinBtns = !canWager ? '' : DUEL_BET_OPTIONS.map(amount => {
             const valid = amount <= maxBet;
-            return `<button class="duel-bet-btn bfont" data-bet="${amount}"${valid ? '' : ' disabled'}>${amount}<br><span style="font-size:11px;font-family:'Nunito'">coins</span></button>`;
+            return `<button class="duel-bet-btn bfont" data-bet="${amount}"${valid ? '' : ' disabled'}>${amount}<br><span style="font-size:14px;font-family:'Nunito'">coins</span></button>`;
         }).join('');
         const shardBtn = !canShard ? ''
             : `<button class="duel-bet-btn duel-bet-shard bfont" data-bet="shard">✨<br>` +
-              `<span style="font-size:11px;font-family:'Nunito'">1 shard</span></button>`;
+              `<span style="font-size:14px;font-family:'Nunito'">1 shard</span></button>`;
         betsEl.innerHTML = coinBtns + shardBtn;
     }
     // The escape hatch. Present whenever no bet is possible, so this screen can

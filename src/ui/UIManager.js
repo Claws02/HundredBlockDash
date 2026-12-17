@@ -12,6 +12,7 @@ import { ITEMS, ALLIES, SPACE_META, SPACE_DESCS, DISTRICT_BIOMES, HQ_META, CHAR_
 import { COUNTED_TYPES } from '../config/ContractPool.js';
 import { SCENE } from '../config/SceneTiming.js';
 import * as DualRead from './DualRead.js';
+import { toneFor, applyTone } from './CardTone.js';
 import { getPos, getTileMeshes, setMapCameraTarget, setMapOverview, mapCamera, onResize, getCamera,
          clampMapTarget, worldToScreen, focusJunction, clearJunctionFocus,
          showJunctionMarkers, junctionMarkerScreens } from '../engine/Renderer.js';
@@ -1576,10 +1577,14 @@ export function clearToastQueue() { _toastQueue.length = 0; }
 
 // ---- Space info card ----
 
-export function showSpaceInfoCard(typeName, desc) {
+export function showSpaceInfoCard(typeName, desc, kind, icon) {
     const card = document.getElementById('space-info-card');
     document.getElementById('sic-type').textContent = typeName;
     document.getElementById('sic-desc').textContent  = desc;
+    // Same colour language as the result card that follows it (CardTone).
+    const ic = document.getElementById('sic-ic');
+    if (ic) { ic.textContent = icon || ''; ic.style.display = icon ? '' : 'none'; }
+    applyTone(card, toneFor(kind, 0));
     card.style.display = 'flex';
     clearTimeout(card._hideTimer);
     card._hideTimer = setTimeout(() => { card.style.display = 'none'; }, SCENE.SPACE_CARD);
