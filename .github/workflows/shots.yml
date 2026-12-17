@@ -5,13 +5,17 @@ name: Screenshots
 # browser of its own. Runs on visual-work branches and on demand.
 on:
   workflow_dispatch:
+    inputs:
+      probes:
+        description: 'Which picture probes to run (space separated), or all'
+        default: all
   push:
     branches: ['claude/visual-*']
 
 jobs:
   shots:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,18 +38,27 @@ jobs:
           npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
           # Old pictures are kept in the repo; clear them so the log only has this run's.
           rm -f qa/shot-*.png
-          node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
-          node qa/mapshot.js city_circuit       || echo "mapshot city failed"
-          node qa/charshots.js                  || echo "charshots failed"
-          node qa/cityview.js                   || echo "cityview failed"
-          node qa/districts.js                  || echo "districts failed"
+          P="${{ github.event.inputs.probes || 'all' }}"
+          want() { [ "$P" = all ] || [[ " $P " == *" $1 "* ]]; }
+          if want cityaudit; then node qa/cityaudit.js          || echo "cityaudit failed"; fi
+          if want hbdaudit; then node qa/hbdaudit.js || echo "hbdaudit failed"
+                                 for n in 50 75; do AUDIT_TOUR=0 node qa/hbdaudit.js $n || echo "hbdaudit $n failed"; done
+                                 node qa/zfight.js hundred_block_dash || echo "zfight hbd failed"; fi
+          if want zfight;    then node qa/zfight.js city_circuit || echo "zfight failed"; fi
+          if want mapshot;   then node qa/mapshot.js hundred_block_dash || echo "mapshot hbd failed"
+                                  node qa/mapshot.js city_circuit       || echo "mapshot city failed"; fi
+          if want charshots; then node qa/charshots.js           || echo "charshots failed"; fi
+          if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
+          if want districts; then node qa/districts.js           || echo "districts failed"; fi
+          if want branchgag; then node qa/branchgag.js city_circuit   || echo "branchgag city failed"
+                                  node qa/branchgag.js star_territory || echo "branchgag star failed"; fi
       - name: Print small copies into the log
         # Artifact downloads come from a storage host some sessions can't
         # reach; the job log comes from GitHub's own API, so small JPEG copies
         # are printed there too, between markers, as base64.
         run: |
           for f in qa/shot-*.png; do
-            python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((1100,1100)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
+            python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((1500,1500)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-BEGIN $(basename "$f" .png)"
             base64 -w 3000 "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-END"

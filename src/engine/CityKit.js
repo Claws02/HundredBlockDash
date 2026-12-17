@@ -860,7 +860,12 @@ function _propAlley(r, seed, live) {
         }
         live({ kind: 'steam', puffs, seed, rise: 4.5, spread: 0.5 });
     } else {                                            // neon sign on a bracket
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.4), dress(0x333333, { rough: 0.6, metal: 0.5 }));
+        // On its own post: the bracket used to hang off nothing, so the sign
+        // floated two metres up with no wall or pole under it.
+        const metal = dress(0x333333, { rough: 0.6, metal: 0.5 });
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.1, 8), metal);
+        post.position.set(0, 1.55, 0); g.add(post);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.4), metal);
         arm.position.set(0, 3.0, 0.7); g.add(arm);
         const col = [0xff2d78, 0x2ddcff, 0xffd12d, 0x8b5cf6][Math.floor(seeded(seed * 9) * 4)];
         const tube = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.09, 6, 18),

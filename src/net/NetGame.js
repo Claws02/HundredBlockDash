@@ -112,11 +112,11 @@ export function init(controller) {
     // Returning false means "not mine" — an offline match, or a client, which
     // never decides what the round is. The host picks the game and the seed;
     // every other device hears about both in the announcement.
-    GC.setOnlineContest((seats, done) => {
+    GC.setOnlineContest((seats, done, opts) => {
         if (!Session.isHost()) return true;   // a client waits to be told
         const type = NetMinigame.pickGame(state.totalTurns + (state.currentRound || 0) * 7);
         if (!type) return false;
-        NetMinigame.hostRun(type, seats, done);
+        NetMinigame.hostRun(type, seats, done, !!(opts && opts.award));
         return true;
     });
 

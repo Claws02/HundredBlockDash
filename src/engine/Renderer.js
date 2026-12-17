@@ -369,9 +369,15 @@ const HBD_REALM_STYLE = {
 // Stable pseudo-random from an integer seed (no flicker frame-to-frame).
 function _sr(n) { const x = Math.sin(n * 127.1 + 0.7) * 43758.5453; return x - Math.floor(x); }
 
-// Perpendicular (in XZ) to the path at parametric t.
+// Perpendicular (in XZ) to the path at t = block / _hbdMax. The blocks are
+// spaced evenly by distance along the curve (getSpacedPoints), so the
+// direction is read by distance too (getTangentAt). getTangent(t) reads the
+// curve's own parameter, which runs at another rate: on the bends it pointed
+// up to 45 degrees off the path, which skewed the realm ground until it folded
+// back over itself, and turned the camera, the tokens, the Gate and the shops
+// the same amount.
 function _pathNormal(t) {
-    const tan = boardCurve.getTangent(Math.max(0.001, Math.min(t, 0.999))).setY(0).normalize();
+    const tan = boardCurve.getTangentAt(Math.max(0.001, Math.min(t, 0.999))).setY(0).normalize();
     return new THREE.Vector3(0, 1, 0).cross(tan).normalize();
 }
 
@@ -384,6 +390,10 @@ function _hbdLaid(cfg) {
 }
 
 function _buildHBDScene() {
+    _trackClearLog.length = 0; _kerbLog.length = 0;
+    _hbdGround.length = 0;
+    _hbdCapCache.clear();
+    for (const k in _hbdRealmY) delete _hbdRealmY[k];
     const cfg     = state.hbd || HBD_DEFAULT_CONFIG;
     const laid    = _hbdLaid(cfg);
     const realmGroups = {};   // key → list of block indices
@@ -397,13 +407,15 @@ function _buildHBDScene() {
     _buildHBDSkirt(cfg.finish);
 
     // 2) Per-realm layers: ground ribbon, ambient motes, accent light, landmark.
+    const realmOrder = Object.keys(realmGroups);
     Object.entries(realmGroups).forEach(([key, idxs], order) => {
         const ext = [idxs[0] - 1, ...idxs, idxs[idxs.length - 1] + 1].filter(i => i >= 0 && i <= cfg.finish);
         // The ground runs on past the start and past the Crown and rounds
         // off, so neither end tile sits on a ruler-straight cliff edge.
         if (ext[0] === 0) for (const o of _hbdPadSteps()) ext.unshift(-o);
         if (ext[ext.length - 1] === cfg.finish) for (const o of _hbdPadSteps()) ext.push(cfg.finish + o);
-        _buildHBDRibbon(ext, key, order, cfg.finish);
+        _buildHBDRibbon(ext, key, order, cfg.finish, order > 0 ? realmOrder[order - 1] : null);
+        _hbdRealmY[key] = GROUND_Y + order * GROUND_STEP;
         _buildRealmParticles(idxs, key);
         _buildRealmAccentLight(idxs, key);
         if (!laid) _buildRealmLandmark(idxs, key);
@@ -413,7 +425,7 @@ function _buildHBDScene() {
     _buildHBDPath();
 
     // 4) Scenery lining both sides of every block: the layout's, or automatic.
-    if (laid) _placeItems(laid, boardGrp, GROUND_Y, { float: _float });
+    if (laid) _placeItems(laid, boardGrp, GROUND_Y, { float: _float, clear: 'path', island: true });
     else for (let i = 1; i < cfg.finish; i++) {
         const key = getBiomeForSpace(i).key;
         const t   = i / _hbdMax;
@@ -537,7 +549,7 @@ function _buildGroundScatter(cfg) {
         const key = getBiomeForSpace(i).key;
         const t   = i / _hbdMax;
         const nrm = _pathNormal(t);
-        const tan = boardCurve.getTangent(Math.max(0.001, Math.min(t, 0.999))).setY(0).normalize();
+        const tan = boardCurve.getTangentAt(Math.max(0.001, Math.min(t, 0.999))).setY(0).normalize();
         const base = getPos(i).clone(); base.y = GROUND_Y;
         for (let k = 0; k < 2; k++) {
             if (_sr(i * 31 + k * 7) > 0.62) continue;     // ~40% fill per slot
@@ -575,7 +587,7 @@ function _hbdPadSteps() { const o = []; for (let k = 1; k <= HBD_END_PAD * 2; k+
 function _hbdRow(i, last) {
     if (i >= 0 && i <= last) return { p: getPos(i).clone(), n: _pathNormal(i / _hbdMax), taper: 1 };
     const end  = i < 0 ? 0 : last;
-    const tan  = boardCurve.getTangent(Math.max(0.001, Math.min(end / _hbdMax, 0.999))).setY(0).normalize();
+    const tan  = boardCurve.getTangentAt(Math.max(0.001, Math.min(end / _hbdMax, 0.999))).setY(0).normalize();
     const over = i < 0 ? -i : i - last;
     const step = getPos(0).distanceTo(getPos(1)) || 4;
     const p = getPos(end).clone().addScaledVector(tan, (i < 0 ? -1 : 1) * over * step);
@@ -585,8 +597,45 @@ function _hbdRow(i, last) {
 }
 // Half-width on one side of row i: two slow waves, so the edge wanders rather
 // than zig-zagging. side is +1 or -1.
+// On the inside of a bend the ground is also kept inside the bend's radius:
+// wider than that and the next row's edge lands behind this one's, so the
+// ground folds back over itself (two surfaces at one height, flickering, with
+// a hole beside them) and one realm's ground sweeps over its neighbour's in a
+// hard-edged slab. The limit eases off with distance from the bend, so the
+// inside of a tight bend is a rounded cove in the island's edge rather than a
+// crack. qa/hbdaudit.js counts folds.
 function _hbdHalf(i, side) {
-    return HBD_HALF * (1 + 0.08 * Math.sin(i * 0.37 + side * 1.3) + 0.05 * Math.sin(i * 0.91 + side * 2.1));
+    const h = HBD_HALF * (1 + 0.08 * Math.sin(i * 0.37 + side * 1.3) + 0.05 * Math.sin(i * 0.91 + side * 2.1));
+    if (!(i >= 0 && i <= _hbdMax) || i !== Math.floor(i)) return h;
+    return Math.min(h, _hbdBendCap(i, side));
+}
+const HBD_BEND_FILL  = 0.85;  // share of a bend's radius the inside ground may reach
+const HBD_BEND_EASE  = 1.0;   // how fast the limit eases off away from the bend
+const HBD_BEND_REACH = 36;    // how far along the path a bend's limit is felt
+const _hbdCapCache = new Map();
+function _hbdBendCap(i, side) {
+    const key = i * 2 + (side > 0 ? 1 : 0);
+    let c = _hbdCapCache.get(key);
+    if (c !== undefined) return c;
+    const step = getPos(0).distanceTo(getPos(1)) || 4;
+    const K = Math.ceil(HBD_BEND_REACH / step);
+    c = Infinity;
+    for (let j = i - K; j <= i + K; j++) {
+        const r = Math.min(_hbdInnerRadius(j - 1, side), _hbdInnerRadius(j, side));
+        if (r < Infinity) c = Math.min(c, Math.hypot(HBD_BEND_FILL * r, HBD_BEND_EASE * Math.abs(i - j) * step));
+    }
+    _hbdCapCache.set(key, c);
+    return c;
+}
+// Radius of the turn from block j to j + 1, if `side` is its inside; else Infinity.
+function _hbdInnerRadius(j, side) {
+    if (j < 0 || j + 1 > _hbdMax) return Infinity;
+    const ta = boardCurve.getTangentAt(Math.max(0.001, j / _hbdMax)).setY(0).normalize();
+    const tb = boardCurve.getTangentAt(Math.min(0.999, (j + 1) / _hbdMax)).setY(0).normalize();
+    const turn = _pathNormal(j / _hbdMax).dot(tb.clone().sub(ta));
+    if (Math.sign(turn) !== side) return Infinity;
+    const ang = Math.acos(Math.min(1, ta.dot(tb)));
+    return ang < 1e-4 ? Infinity : getPos(j).distanceTo(getPos(j + 1)) / ang;
 }
 // Gentle light-and-dark drift over the ground, from world position, so two
 // realms' strips agree where they overlap.
@@ -595,22 +644,49 @@ function _hbdShade(x, z, u) {
     return (0.88 + 0.26 * (0.5 + 0.5 * wave)) * (1 - 0.14 * u * u);
 }
 
-function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax) {
+function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax, prevKey = null) {
     const st = HBD_REALM_STYLE[key] || HBD_REALM_STYLE.woods;
     const y = GROUND_Y + order * GROUND_STEP;
     const base = new THREE.Color(st.ground);
+    // A SEAM, NOT A RULER LINE. Each realm's ground starts one block early,
+    // lying over the end of the realm before it, and that first row used to be
+    // a straight edge in a different colour: from a slant near b49 and b73 the
+    // next realm read as a hard-edged slab dropped on the island. The first
+    // row now starts in the PREVIOUS realm's colour, so the change is a
+    // gradient across a block, and each of its points is pulled a varying way
+    // toward the next row, so the edge is ragged like a meadow running into
+    // ash rather than a cut.
+    const from = prevKey && indices[0] > 0 ? new THREE.Color((HBD_REALM_STYLE[prevKey] || st).ground) : null;
     const verts = [], cols = [], idx = [];
     const W = HBD_COLS + 1;
-    indices.forEach((blockI, k) => {
+    const rowPts = (blockI) => {
         const r = _hbdRow(blockI, last);
         const hl = _hbdHalf(blockI, 1) * r.taper, hr = _hbdHalf(blockI, -1) * r.taper;
+        const pts = [];
         for (let c = 0; c <= HBD_COLS; c++) {
             const u = -1 + 2 * c / HBD_COLS;                     // -1 left .. +1 right
             const off = u < 0 ? -u * hl : -u * hr;               // +n is the left side
-            const x = r.p.x + r.n.x * off, z = r.p.z + r.n.z * off;
+            pts.push([r.p.x + r.n.x * off, r.p.z + r.n.z * off, u]);
+        }
+        return pts;
+    };
+    indices.forEach((blockI, k) => {
+        const pts = rowPts(blockI);
+        const lead = from && k === 0 && indices.length > 1 ? rowPts(indices[1]) : null;
+        for (let c = 0; c <= HBD_COLS; c++) {
+            let [x, z, u] = pts[c];
+            let col = base;
+            if (lead) {
+                // Pulled 10% to 70% of the way to the next row; the two outer
+                // points stay put so the island's outline is unchanged.
+                const edge = c === 0 || c === HBD_COLS;
+                const pull = edge ? 0 : 0.1 + 0.6 * _sr(blockI * 53 + c * 11);
+                x += (lead[c][0] - x) * pull; z += (lead[c][1] - z) * pull;
+                col = from.clone().lerp(base, 0.12);
+            }
             verts.push(x, y, z);
             const f = _hbdShade(x, z, u);
-            cols.push(base.r * f, base.g * f, base.b * f);
+            cols.push(col.r * f, col.g * f, col.b * f);
         }
         if (k > 0) {
             const a0 = (k - 1) * W, b0 = k * W;
@@ -627,7 +703,10 @@ function _buildHBDRibbon(indices, key, order = 0, last = _hbdMax) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     boardGrp.add(mesh);
+    _hbdGround.push(mesh);
 }
+const _hbdGround = [];        // the realm ground meshes, for standing scenery on
+const _hbdRealmY = {};        // each realm's ground height
 
 // THE ISLAND'S SIDES. One rock wall all the way round the realm ground, from
 // its edge down a few units and slightly inward, dark at the top and fading
@@ -677,13 +756,28 @@ function _buildHBDSkirt(last) {
     boardGrp.add(mesh);
 }
 
+const CROWN_FADE = [18, 42];
 function _buildCrownBeacon(pos) {
     const grp = new THREE.Group();
     grp.position.set(pos.x, 0, pos.z);
     // Light pillar
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 24, 16, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0.16, side: THREE.DoubleSide }));
+    const pillarMat = new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0.16,
+        side: THREE.DoubleSide, depthWrite: false });
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 24, 16, 1, true), pillarMat);
     pillar.position.y = 11; grp.add(pillar);
+    // A BEACON FROM AFAR, NOT A WALL UP CLOSE. From the map view and from
+    // most of the path the pillar is what tells you where the finish is. From
+    // the last few spaces (b94 to b99) the play camera is inside or right
+    // beside it, and a pale cylinder filled the whole view. So it fades with
+    // the camera's distance: gone inside CROWN_FADE[0], full past [1]. The
+    // ring stays, so the goal is still marked when you are standing at it.
+    const at = new THREE.Vector3();
+    pillar.onBeforeRender = (_r, _s, cam) => {
+        pillar.getWorldPosition(at);
+        const d = Math.hypot(cam.position.x - at.x, cam.position.z - at.z);
+        const k = Math.max(0, Math.min(1, (d - CROWN_FADE[0]) / (CROWN_FADE[1] - CROWN_FADE[0])));
+        pillarMat.opacity = 0.16 * k;
+    };
     // Floating gold ring
     const ring = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.18, 10, 28),
         new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.2, metalness: 0.9, roughness: 0.2 }));
@@ -1003,7 +1097,7 @@ function _buildHBDGateMesh(idx, pos) {
     const gateGrp   = new THREE.Group();
     gateGrp.position.copy(pos);
     const t = Math.max(0.001, Math.min(idx / _hbdMax, 0.999));
-    const tangent = boardCurve.getTangent(t).normalize();
+    const tangent = boardCurve.getTangentAt(t).normalize();
     gateGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
     const pillarGeo = new THREE.BoxGeometry(0.55, 7, 0.55);
     [-2.2, 2.2].forEach(x => {
@@ -1026,16 +1120,65 @@ function _buildHBDGateMesh(idx, pos) {
 function _buildHBDShopMesh(idx, pos) {
     const shopGrp = new THREE.Group();
     const t = Math.max(0.001, Math.min(idx / _hbdMax, 0.999));
-    const tangent = boardCurve.getTangent(t).normalize();
+    const tangent = boardCurve.getTangentAt(t).normalize();
     const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
     shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
     shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
-    const counterMat = new THREE.MeshPhysicalMaterial({ color: 0x78350f, emissive: 0x3b1a06, emissiveIntensity: 0.3, roughness: 0.7 });
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 1.5), counterMat); counter.position.set(0, 0.6, 0); counter.castShadow = true; shopGrp.add(counter);
-    const awningMat = new THREE.MeshPhysicalMaterial({ color: 0xa855f7, emissive: 0x7c3aed, emissiveIntensity: 0.6 });
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.2, 2), awningMat); awning.position.set(0, 2.2, 0); shopGrp.add(awning);
+    const awningColor = 0xa855f7;
+    // A market stall, not a table: a counter with a front panel in the
+    // district's colour, four posts, a striped awning tipped toward the road
+    // and a few goods on the top. The group's local -x faces the road (it
+    // stands on the road's right, +x), so the counter runs along local z and
+    // the shopper side is -x. It used to be a slab on four legs with the
+    // awning lying flat on top, which from the play camera read as a pink table.
+    const wood   = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.85 });
+    const top    = new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.7 });
+    const panel  = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.6, emissive: awningColor, emissiveIntensity: 0.12 });
+    const post   = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.5, metalness: 0.5 });
+    const white  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+    const stripe = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.6, emissive: awningColor, emissiveIntensity: 0.18 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 2.8), wood);
+    body.position.set(0, 0.5, 0); body.castShadow = true; shopGrp.add(body);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 2.5), panel);
+    face.position.set(-0.58, 0.55, 0); shopGrp.add(face);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.1, 3.0), top);
+    slab.position.set(-0.08, 1.05, 0); slab.castShadow = true; shopGrp.add(slab);
+    const postGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8);
+    [[-0.62, -1.42], [-0.62, 1.42], [0.55, -1.42], [0.55, 1.42]].forEach(([x, z]) => {
+        const p = new THREE.Mesh(postGeo, post);
+        // The road-side posts are shorter, so the awning tips toward the shopper.
+        const h = x < 0 ? 2.2 : 2.6;
+        p.scale.y = h / 2.5; p.position.set(x, h / 2, z); shopGrp.add(p);
+    });
+    // Awning: six bands across the stall, district colour and white in turn.
+    const awning = new THREE.Group();
+    awning.position.set(-0.05, 2.42, 0); awning.rotation.z = Math.atan2(0.4, 1.3);
+    for (let i = 0; i < 6; i++) {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.07, 3.2 / 6), i % 2 ? white : stripe);
+        band.position.z = -1.6 + (i + 0.5) * (3.2 / 6); band.castShadow = true; awning.add(band);
+    }
+    // A scalloped valance along the road edge.
+    for (let i = 0; i < 8; i++) {
+        const v = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 3.2 / 8 - 0.04), i % 2 ? white : stripe);
+        v.position.set(-0.86, -0.12, -1.6 + (i + 0.5) * (3.2 / 8)); awning.add(v);
+    }
+    shopGrp.add(awning);
+    // Goods on the counter: crates of fruit and a couple of jars.
+    const GOODS = [0xef4444, 0xf59e0b, 0x22c55e, 0xa855f7];
+    for (let i = 0; i < 4; i++) {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.55), wood);
+        crate.position.set(-0.15, 1.19, -1.05 + i * 0.7); shopGrp.add(crate);
+        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8),
+            new THREE.MeshStandardMaterial({ color: GOODS[(i + (idx % 4)) % 4], roughness: 0.55 }));
+        fruit.scale.set(1.1, 0.55, 1.2); fruit.position.set(-0.15, 1.33, -1.05 + i * 0.7); shopGrp.add(fruit);
+    }
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 });
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 0.1), signMat); sign.position.set(0, 2.8, -0.9); shopGrp.add(sign);
+    // The gold sign is a board on the tall back posts, above the awning, tipped
+    // back so it faces both the road and the play camera looking down. (It
+    // used to stand across the stall at the awning's height and cut through
+    // the stripes; stood upright, the steep play camera saw only its edge.)
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.65, 1.9), signMat);
+    sign.position.set(0.5, 3.0, 0); sign.rotation.z = -0.8; shopGrp.add(sign);
     shopGrp.userData = { idx, type: '_shop' };
     boardGrp.add(shopGrp); tileMeshes.push(shopGrp);
 }
@@ -1249,7 +1392,7 @@ function _roadDir(node, faceToward) {
     if (typeof node === 'number') {
         if (!boardCurve) return new THREE.Vector3(0, 0, -1);
         const t = Math.max(0.001, Math.min(node / _hbdMax, 0.999));
-        return boardCurve.getTangent(t).setY(0).normalize();
+        return boardCurve.getTangentAt(t).setY(0).normalize();
     }
     let nextId = faceToward || ActiveMap.nextNode(node);
     if (nextId && ActiveMap.isJunction(nextId)) nextId = ActiveMap.nextNode(nextId);
@@ -2090,7 +2233,7 @@ export function resetCameraSmoothing() { _camFwdInit = false; _camTransit = null
 function _rawHeading(p) {
     if (ActiveMap.isLinear() && boardCurve && typeof p.pos === 'number') {
         const t = Math.max(0.001, Math.min(p.pos / _hbdMax, 0.999));
-        return _tmpHead.copy(boardCurve.getTangent(t)).setY(0).normalize();
+        return _tmpHead.copy(boardCurve.getTangentAt(t)).setY(0).normalize();
     }
     // City: ask the graph where this node points. Resolve through the invisible
     // junction nodes so the heading never aims at a node nobody can stand on.
@@ -3606,9 +3749,11 @@ const _PLOT_BUILDER = {
 
 // A hand-made layout (the map editor's) places every building and landmark
 // itself; see src/config/layouts.
-function _placeLayout(layout) { _placeItems(layout.items, _cityEnvGroup, 0, { live: _kitLive }); }
+function _placeLayout(layout) { _placeItems(layout.items, _cityEnvGroup, 0, { live: _kitLive, clear: 'graph' }); }
 
 function _placeItems(items, parent, y, opts) {
+    const segs = opts.clear ? _trackSegments(opts.clear === 'path' ? hbdPositions : null) : null;
+    const placed = [];
     items.forEach(it => {
         const M = CityKit.MODELS[it.model];
         const g = CityKit.buildModel(it, opts);
@@ -3621,6 +3766,545 @@ function _placeItems(items, parent, y, opts) {
         // landmarks stand far enough back that they never did.
         if (M.occlude) _canOcclude(g, M.half * (it.hq ? 1.35 : 1) * scale);
         parent.add(g);
+        if (opts.island) _keepOnIsland(g, parent, segs);
+        if (segs) { _kerbAlign(g, parent, segs); _clearOfTrack(g, parent, segs); }
+        if (g.parent) placed.push(g);
+    });
+    if (opts.island) _clearLandmarkPlots(placed, parent);
+    if (opts.clear) _separateScenery(placed, parent, segs);
+}
+
+// ---- Track clearance ----
+//
+// The layouts come out of the map editor, and the editor lets a prop sit
+// wherever it was dropped. Seventeen of them ended up on the road itself: a
+// kiosk, a stack of crates, cones and bollards standing where a token walks, a
+// market table a token stood inside. The audit (qa/cityaudit.js) found them;
+// this keeps them out for every layout, including the next one somebody draws.
+//
+// The road is a corridor: CLEAR_RAD either side of every edge of the board
+// graph (a tile is 1.6 across, plus the room the seats spread into), from just
+// above the tile to CLEAR_HEAD (the tallest token). A piece of scenery with any
+// part inside it is slid straight out, away from the nearest edge, until it is
+// clear. One that cannot be cleared in a few slides (caught between two roads)
+// is taken out rather than left in somebody's way. Spans are left alone: they
+// cross the road by design, legs either side and the deck overhead.
+const CLEAR_RAD = 2.3, CLEAR_HEAD = 3.2, CLEAR_FOOT = 0.35;
+const _trackClearLog = [];
+/** What the clearance pass moved or removed on the board now standing (QA). */
+export function trackClearReport() { return _trackClearLog.slice(); }
+
+function _trackSegments(points) {
+    const segs = [];
+    if (points) {
+        for (let i = 1; i < points.length; i++) {
+            const a = points[i - 1], b = points[i];
+            segs.push([a.x, a.y, a.z, b.x, b.y, b.z]);
+        }
+        return segs;
+    }
+    const g = ActiveMap.graph() || {};
+    Object.values(g).forEach(n => (n.next || []).forEach(m => {
+        if (!nodePositions.has(n.id) || !nodePositions.has(m)) return;
+        const a = getPos(n.id), b = getPos(m);
+        segs.push([a.x, a.y, a.z, b.x, b.y, b.z]);
+    }));
+    return segs;
+}
+
+// Nearest point of the road to (x, z), and the road's height there.
+function _nearTrack(x, z, segs) {
+    let best = null;
+    for (let k = 0; k < segs.length; k++) {
+        const s = segs[k];
+        const dx = s[3] - s[0], dz = s[5] - s[2];
+        const L2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[2]) * dz) / L2));
+        const px = s[0] + dx * t, pz = s[2] + dz * t;
+        const d = Math.hypot(x - px, z - pz);
+        if (!best || d < best.d) best = { d, px, pz, py: s[1] + (s[4] - s[1]) * t, ux: dx / Math.sqrt(L2), uz: dz / Math.sqrt(L2), k, t };
+    }
+    return best;
+}
+
+const _ctV = new THREE.Vector3(), _ctInv = new THREE.Matrix4(), _ctM = new THREE.Matrix4(),
+      _ctI = new THREE.Matrix4(), _ctBox = new THREE.Box3(), _ctC = new THREE.Vector3();
+
+// How far the item reaches into the corridor, and which way is out.
+function _trackIntrusion(g, parent, segs) {
+    parent.updateMatrixWorld(true);
+    _ctInv.copy(parent.matrixWorld).invert();
+    let worst = 0, ox = 0, oz = 0;
+    const test = () => {
+        _ctV.applyMatrix4(_ctInv);
+        const n = _nearTrack(_ctV.x, _ctV.z, segs);
+        if (!n || n.d >= CLEAR_RAD) return;
+        if (_ctV.y < n.py + CLEAR_FOOT || _ctV.y > n.py + CLEAR_HEAD) return;
+        const depth = CLEAR_RAD - n.d;
+        if (depth <= worst) return;
+        worst = depth;
+        // Straight away from the road. A point right on the centre line has
+        // no "away": use the side the item's own origin is on.
+        let ax = _ctV.x - n.px, az = _ctV.z - n.pz;
+        if (Math.hypot(ax, az) < 1e-3) { ax = g.position.x - n.px; az = g.position.z - n.pz; }
+        if (Math.hypot(ax, az) < 1e-3) { ax = g.position.x; az = g.position.z; }
+        const L = Math.hypot(ax, az) || 1;
+        ox = ax / L; oz = az / L;
+    };
+    g.traverse(o => {
+        if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+        const pos = o.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(pos.count / 240));
+        const count = o.isInstancedMesh ? Math.min(o.count, 64) : 1;
+        for (let k = 0; k < count; k++) {
+            if (o.isInstancedMesh) { o.getMatrixAt(k, _ctI); _ctM.multiplyMatrices(o.matrixWorld, _ctI); }
+            else _ctM.copy(o.matrixWorld);
+            for (let i = 0; i < pos.count; i += step) {
+                _ctV.fromBufferAttribute(pos, i).applyMatrix4(_ctM);
+                test();
+            }
+        }
+    });
+    return worst > 0 ? { depth: worst, ox, oz } : null;
+}
+
+function _clearOfTrack(g, parent, segs) {
+    const model = g.userData.kit?.model || '';
+    if (model.startsWith('span-')) return;
+    g.updateMatrixWorld(true);
+    // Cheap first: an item whose whole box is well off the road needs nothing.
+    _ctBox.setFromObject(g);
+    if (_ctBox.isEmpty()) return;
+    _ctBox.getCenter(_ctC);
+    const reach = Math.hypot(_ctBox.max.x - _ctBox.min.x, _ctBox.max.z - _ctBox.min.z) / 2;
+    _ctC.applyMatrix4(_ctInv.copy(parent.matrixWorld).invert());
+    const n0 = _nearTrack(_ctC.x, _ctC.z, segs);
+    if (!n0 || n0.d > CLEAR_RAD + reach) return;
+
+    const from = [g.position.x, g.position.z];
+    for (let pass = 0; pass < 5; pass++) {
+        const hit = _trackIntrusion(g, parent, segs);
+        if (!hit) {
+            if (pass) _trackClearLog.push({ model, from, to: [g.position.x, g.position.z] });
+            return;
+        }
+        g.position.x += hit.ox * (hit.depth + 0.15);
+        g.position.z += hit.oz * (hit.depth + 0.15);
+        g.updateMatrixWorld(true);
+    }
+    if (!_trackIntrusion(g, parent, segs)) {
+        _trackClearLog.push({ model, from, to: [g.position.x, g.position.z] });
+        return;
+    }
+    _trackClearLog.push({ model, from, removed: true });
+    parent.remove(g);
+}
+
+// ---- Scenery that stands inside other scenery ----
+//
+// The same editor let buildings be dropped into each other: on City Circuit two
+// Promenade shops shared a wall's worth of floor and one of them ran into the
+// arcade landmark, two Back Alley blocks did the same, and a market stall and a
+// kiosk stood half inside a shop. From the street that reads as a building with
+// a second one growing out of it, which is the "incomplete structure" look.
+//
+// Each solid item gets its true footprint (an oriented rectangle, not the box a
+// rotated building throws), and any two that overlap are pushed apart along the
+// shortest way out. The less important one moves: a prop before a building, a
+// building before an HQ, nothing moves a landmark. A moved item is then held to
+// the road again, so separating two shops never pushes one into the track.
+const _SOLID_SKIP = /lamp|tree|bench|span-|sign|car|ring|decor-|scatter-|fountain/;
+const _sepLog = [];
+/** What the separation pass moved on the board now standing (QA). */
+export function separationReport() { return _sepLog.slice(); }
+const _fpV = new THREE.Vector3(), _fpM = new THREE.Matrix4(), _fpInv = new THREE.Matrix4();
+
+function _rank(model, hq) {
+    if (model.startsWith('lm-')) return 3;
+    if (hq) return 2;
+    return model.startsWith('prop-') ? 0 : 1;
+}
+
+// The item's footprint in its own unrotated frame, in parent units.
+function _footprint(g, parent) {
+    parent.updateMatrixWorld(true);
+    _fpInv.copy(parent.matrixWorld).invert();
+    const r = g.rotation.y, c = Math.cos(r), sn = Math.sin(r);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    g.traverse(o => {
+        if (!o.isMesh || !o.geometry) return;
+        const m = o.material;
+        if (m && m.transparent && m.depthWrite === false) return;   // steam, glow
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const bb = o.geometry.boundingBox;
+        _fpM.multiplyMatrices(_fpInv, o.matrixWorld);
+        for (let k = 0; k < 8; k++) {
+            _fpV.set(k & 1 ? bb.max.x : bb.min.x, k & 2 ? bb.max.y : bb.min.y, k & 4 ? bb.max.z : bb.min.z).applyMatrix4(_fpM);
+            const dx = _fpV.x - g.position.x, dz = _fpV.z - g.position.z;
+            const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+            if (lx < x0) x0 = lx; if (lx > x1) x1 = lx;
+            if (lz < z0) z0 = lz; if (lz > z1) z1 = lz;
+        }
+    });
+    if (!isFinite(x0)) return null;
+    // Centre in the parent frame, axes, and half sizes.
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    return {
+        cx: g.position.x + mx * c + mz * sn, cz: g.position.z - mx * sn + mz * c,
+        ax: [c, -sn], az: [sn, c], hx: (x1 - x0) / 2, hz: (z1 - z0) / 2,
+    };
+}
+
+// ---- Kerbside tidy ----
+//
+// The editor dropped street props at whatever angle and distance the mouse let
+// go: dumpsters askew in the middle of a plaza, a kiosk side-on to the road, a
+// container ten metres out on its own. From the play camera that reads as
+// clutter, not a street. Furniture that belongs to the street (KERB_MODELS)
+// and stands within KERB_REACH of the road is turned square to it, long side
+// along the kerb and its face to the road, and set on one kerb line just
+// outside the clearance corridor. Round things (cones, bollards, steam, lamps)
+// have no "square" and are left where they are; so is anything further back,
+// which is backdrop. The clearance and separation passes still run after this.
+const KERB_MODELS = /^prop-(alley-(dumpster|crates)|market-(kiosk|stall|sandwich)|works-(containers|pipes)|finance-(planter|ticker)|civic-(car|benchbin|hedge))$/;
+const KERB_REACH = 9, KERB_GAP = 0.7;
+const _kerbLog = [];
+/** What the kerbside tidy turned and moved on the board now standing (QA). */
+export function kerbReport() { return _kerbLog.slice(); }
+
+function _kerbAlign(g, parent, segs) {
+    const model = g.userData.kit?.model || '';
+    if (!KERB_MODELS.test(model)) return;
+    const n = _nearTrack(g.position.x, g.position.z, segs);
+    if (!n || n.d > KERB_REACH || n.d < 1e-3) return;
+    const fp = _footprint(g, parent);
+    if (!fp) return;
+    const from = [g.position.x, g.position.z, g.rotation.y];
+    // Toward the road, from the item.
+    const tx = (n.px - g.position.x) / n.d, tz = (n.pz - g.position.z) / n.d;
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    let r, depth;
+    if (fp.hx >= fp.hz) {
+        // Long side is local x: lay it along the road, local +z (its front) to the road.
+        r = Math.atan2(-n.uz, n.ux);
+        if (Math.sin(r) * tx + Math.cos(r) * tz < 0) r += Math.PI;
+        depth = fp.hz;
+    } else {
+        // Long side is local z (a car): along the road, whichever way is nearer its old heading.
+        r = Math.atan2(n.ux, n.uz);
+        if (Math.abs(wrap(r + Math.PI - g.rotation.y)) < Math.abs(wrap(r - g.rotation.y))) r += Math.PI;
+        depth = fp.hx;
+    }
+    g.rotation.y = wrap(r);
+    // One kerb line: just outside the corridor, whatever the item's depth.
+    const want = CLEAR_RAD + depth + KERB_GAP;
+    g.position.x = n.px - tx * want;
+    g.position.z = n.pz - tz * want;
+    g.updateMatrixWorld(true);
+    _kerbLog.push({ model, from: from.map(v => +v.toFixed(2)), to: [g.position.x, g.position.z, g.rotation.y].map(v => +v.toFixed(2)) });
+}
+
+// Separating-axis test for two footprints: null if they are apart, otherwise the
+// shortest push (unit axis, depth) that moves b off a.
+function _fpOverlap(a, b) {
+    let best = null;
+    const dx = b.cx - a.cx, dz = b.cz - a.cz;
+    for (const ax of [a.ax, a.az, b.ax, b.az]) {
+        const ra = a.hx * Math.abs(ax[0] * a.ax[0] + ax[1] * a.ax[1]) + a.hz * Math.abs(ax[0] * a.az[0] + ax[1] * a.az[1]);
+        const rb = b.hx * Math.abs(ax[0] * b.ax[0] + ax[1] * b.ax[1]) + b.hz * Math.abs(ax[0] * b.az[0] + ax[1] * b.az[1]);
+        const d = dx * ax[0] + dz * ax[1];
+        const depth = ra + rb - Math.abs(d);
+        if (depth <= 0) return null;
+        if (!best || depth < best.depth) best = { depth, nx: ax[0] * Math.sign(d || 1), nz: ax[1] * Math.sign(d || 1) };
+    }
+    return best;
+}
+
+/**
+ * QA: every pair of solid scenery items on the City board whose true footprints
+ * still overlap, with how deep. Uses the same footprints as the pass above.
+ */
+export function sceneryOverlaps() {
+    const parent = _cityEnvGroup;
+    if (!parent) return [];
+    const solid = parent.children.filter(g => g.userData && g.userData.kit && !_SOLID_SKIP.test(g.userData.kit.model || ''))
+        .map(g => ({ g, model: g.userData.kit.model, fp: _footprint(g, parent) })).filter(e => e.fp);
+    const out = [];
+    for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
+        const hit = _fpOverlap(solid[i].fp, solid[j].fp);
+        if (hit && hit.depth >= 0.05) out.push({
+            a: `${solid[i].model}@${solid[i].g.position.x.toFixed(1)},${solid[i].g.position.z.toFixed(1)}`,
+            b: `${solid[j].model}@${solid[j].g.position.x.toFixed(1)},${solid[j].g.position.z.toFixed(1)}`,
+            depth: +hit.depth.toFixed(2) });
+    }
+    return out;
+}
+
+function _separateScenery(placed, parent, segs) {
+    _sepLog.length = 0;
+    const solid = placed.filter(g => g.parent === parent).map(g => {
+        const k = g.userData.kit || {};
+        return { g, model: k.model || '', rank: _rank(k.model || '', k.hq) };
+    }).filter(e => e.model && !_SOLID_SKIP.test(e.model));
+    solid.forEach(e => { e.fp = _footprint(e.g, parent); });
+    for (let round = 0; round < 4; round++) {
+        let moved = 0;
+        for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
+            const A = solid[i], B = solid[j];
+            if (!A.fp || !B.fp || A.g.parent !== parent || B.g.parent !== parent) continue;
+            const hit = _fpOverlap(A.fp, B.fp);
+            if (!hit || hit.depth < 0.05) continue;
+            // The less important one moves; on a tie, the smaller.
+            const bMoves = B.rank < A.rank || (B.rank === A.rank && B.fp.hx * B.fp.hz <= A.fp.hx * A.fp.hz);
+            const mover = bMoves ? B : A, sign = bMoves ? 1 : -1;
+            if (mover.rank >= 3) continue;
+            const from = mover.from || [mover.g.position.x, mover.g.position.z];
+            mover.g.position.x += sign * hit.nx * (hit.depth + 0.25);
+            mover.g.position.z += sign * hit.nz * (hit.depth + 0.25);
+            mover.g.updateMatrixWorld(true);
+            if (segs) _clearOfTrack(mover.g, parent, segs);
+            mover.fp = mover.g.parent === parent ? _footprint(mover.g, parent) : null;
+            mover.from = from;
+            moved++;
+        }
+        if (!moved) break;
+    }
+    solid.filter(e => e.from).forEach(e => _sepLog.push({
+        model: e.model, from: e.from.map(v => +v.toFixed(1)),
+        to: e.g.parent === parent ? [+e.g.position.x.toFixed(1), +e.g.position.z.toFixed(1)] : null }));
+}
+
+// ---- Hundred Block Dash: scenery stands on the island ----
+//
+// The Hundred Block Dash layout is an export of the old automatic scenery,
+// which stood each realm's landmark 36 from the path. The realm ground is about
+// 26 wide each side, so the giant tree, the volcano and the crystals stood in
+// the sky past the island's edge, the tree's trunk ending in mid-air. And every
+// piece stood at one height while each realm's ground sits a step above the
+// last, so a lava pool could lie exactly level with the next realm's ground.
+// Now a landmark gets a spur of ground of its own (_landmarkPlot; pulled in to
+// the island it was 9 from the path, a volcano 26 across hid the path), other
+// pieces that reach past the edge slide in toward the path until they are on
+// the ground, every piece stands on the ground actually under it, and a
+// landmark clears its plot of smaller scenery. Pieces that hover by design
+// (the Void's planet and shards) are left where they are.
+const ISLAND_EDGE = 1.2;      // how far inside the ground's edge a piece keeps
+
+// Height of the topmost realm ground at (x, z), or null past the edge.
+const _isRay = new THREE.Raycaster(), _isDown = new THREE.Vector3(0, -1, 0), _isFrom = new THREE.Vector3();
+function _hbdGroundAt(x, z) {
+    _isRay.set(_isFrom.set(x, 60, z), _isDown);
+    const hit = _isRay.intersectObjects(_hbdGround, false)[0];
+    return hit ? hit.point.y : null;
+}
+
+// How far the piece reaches past the ground's edge, and which way is back.
+function _islandOverreach(g, parent, segs) {
+    _ctInv.copy(parent.matrixWorld).invert();
+    let worst = 0, ox = 0, oz = 0;
+    g.traverse(o => {
+        if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+        const pos = o.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(pos.count / 240));
+        _ctM.copy(o.matrixWorld);
+        for (let i = 0; i < pos.count; i += step) {
+            _ctV.fromBufferAttribute(pos, i).applyMatrix4(_ctM).applyMatrix4(_ctInv);
+            const n = _nearTrack(_ctV.x, _ctV.z, segs);
+            // Past either end the ground runs on and rounds off: no edge to keep.
+            if (!n || (n.k === 0 && n.t <= 0) || (n.k === segs.length - 1 && n.t >= 1)) continue;
+            const block = n.t < 0.5 ? n.k : n.k + 1;
+            const nrm = _pathNormal(block / _hbdMax);
+            const side = (_ctV.x - n.px) * nrm.x + (_ctV.z - n.pz) * nrm.z >= 0 ? 1 : -1;
+            const over = n.d - (_hbdHalf(block, side) - ISLAND_EDGE);
+            if (over > worst) { worst = over; ox = (n.px - _ctV.x) / (n.d || 1); oz = (n.pz - _ctV.z) / (n.d || 1); }
+        }
+    });
+    return worst > 0 ? { over: worst, ox, oz } : null;
+}
+
+function _keepOnIsland(g, parent, segs) {
+    parent.updateMatrixWorld(true);
+    g.updateMatrixWorld(true);
+    _ctBox.setFromObject(g);
+    if (_ctBox.isEmpty()) return;
+    const model = g.userData.kit?.model || '';
+    const hovers = _ctBox.min.y > GROUND_Y + 0.5;
+    // Cheap first: a piece well inside the narrowest ground needs nothing.
+    _ctBox.getCenter(_ctC);
+    const n0 = _nearTrack(_ctC.x, _ctC.z, segs);
+    const near = n0 && n0.d + Math.hypot(_ctBox.max.x - _ctBox.min.x, _ctBox.max.z - _ctBox.min.z) / 2 < 12;
+    const isLandmark = CityKit.MODELS[model]?.cat === 'landmark';
+    if (isLandmark && !hovers) _landmarkPlot(g, parent, segs);
+    else if (!hovers && !near) {
+        const from = [g.position.x, g.position.z];
+        let moved = false;
+        for (let pass = 0; pass < 4; pass++) {
+            const out = _islandOverreach(g, parent, segs);
+            if (!out) break;
+            g.position.x += out.ox * (out.over + 0.1);
+            g.position.z += out.oz * (out.over + 0.1);
+            g.updateMatrixWorld(true);
+            moved = true;
+        }
+        if (moved) _trackClearLog.push({ model, from, to: [g.position.x, g.position.z], why: 'island' });
+    }
+    // Stand it on the ground under it (each realm's ground is a step above the last).
+    const gy = _hbdGroundAt(g.position.x, g.position.z);
+    if (gy !== null) { g.position.y = gy; g.updateMatrixWorld(true); }
+}
+
+// A landmark stands well out from the path, as the scenery was drawn, on a
+// spur of its own realm's ground that juts out past the island's edge: a disc
+// a little wider than the landmark, with the island's rock sides under it. It
+// sits half a ground step under its realm's ground, so where the two overlap
+// the island's ground is drawn and they never fight for the same depth. A
+// landmark so far out that its spur would only just touch the island, or not
+// at all, is first moved in until the spur runs PLOT_JOIN onto it.
+const PLOT_PAD = 3, PLOT_JOIN = 3;
+function _landmarkPlot(g, parent, segs) {
+    const model = g.userData.kit.model, key = model.replace(/^lm-/, '');
+    const st = HBD_REALM_STYLE[key];
+    if (!st || _hbdRealmY[key] === undefined) return;
+    // How far the landmark reaches from its centre, seen from above.
+    let reach = 0;
+    g.traverse(o => {
+        if (!o.isMesh || !o.geometry?.attributes?.position) return;
+        const pos = o.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            _ctV.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+            reach = Math.max(reach, Math.hypot(_ctV.x - g.position.x, _ctV.z - g.position.z));
+        }
+    });
+    const r = reach + PLOT_PAD;
+    // Its spur has to reach well onto the island: step it in toward the path
+    // until the ground is under the spur's near side.
+    const n = _nearTrack(g.position.x, g.position.z, segs);
+    if (n && n.d > 1e-3) {
+        const dx = (n.px - g.position.x) / n.d, dz = (n.pz - g.position.z) / n.d;
+        const from = [g.position.x, g.position.z];
+        let moved = 0;
+        // A JOIN, NOT A TOUCH. Testing one point on the near side stopped the
+        // plot the moment its rim crossed the island's edge, so the crystal
+        // spur met the island across a sliver and read as a separate rock
+        // floating beside it. The near point and two flank points (40° either
+        // side, three quarters of the way out) all have to be over ground, so
+        // the plot overlaps the island across a real width. It still never
+        // comes closer to the path than the road corridor plus a margin.
+        const fl = 40 * Math.PI / 180, cs = Math.cos(fl), sn = Math.sin(fl);
+        const joined = () => {
+            const x = g.position.x, z = g.position.z, f = r * 0.75;
+            return _hbdGroundAt(x + dx * (r - PLOT_JOIN), z + dz * (r - PLOT_JOIN)) !== null
+                && _hbdGroundAt(x + (dx * cs - dz * sn) * f, z + (dz * cs + dx * sn) * f) !== null
+                && _hbdGroundAt(x + (dx * cs + dz * sn) * f, z + (dz * cs - dx * sn) * f) !== null;
+        };
+        while (moved < 30 && !joined() && (n.d - moved) - reach > CLEAR_RAD + 1.5) {
+            g.position.x += dx * 0.5; g.position.z += dz * 0.5; moved += 0.5;
+        }
+        if (moved) {
+            g.updateMatrixWorld(true);
+            _trackClearLog.push({ model, from, to: [g.position.x, g.position.z], why: 'island' });
+        }
+    }
+    const y = _hbdRealmY[key] - GROUND_STEP / 2, cx = g.position.x, cz = g.position.z;
+    _plotDisc(parent, st, y, cx, cz, r);
+    // A NECK, SO IT READS AS PART OF THE ISLAND. Where the plot still meets
+    // the island across a narrow waist (the crystal spur did, even after the
+    // join test above), a second, smaller disc halfway toward the path fills
+    // the waist. It sits at the plot's height, so wherever it lies over the
+    // island the island's ground is drawn, and it shows only in the gap. Its
+    // rim stays the road corridor plus a margin away from the path, and it is
+    // never laid over a lower realm's ground, which it would cover.
+    const n2 = _nearTrack(cx, cz, segs);
+    if (n2 && n2.d > 1e-3) {
+        const ux = (n2.px - cx) / n2.d, uz = (n2.pz - cz) / n2.d;
+        const off = r * 0.8, nx = cx + ux * off, nz = cz + uz * off;
+        const low = rad => {
+            for (let k = 0; k <= 12; k++) {
+                const a = k / 12 * Math.PI * 2, f = k === 12 ? 0 : rad;
+                const gy = _hbdGroundAt(nx + Math.cos(a) * f, nz + Math.sin(a) * f);
+                if (gy !== null && gy < y) return true;
+            }
+            return false;
+        };
+        let nr = Math.min(r * 0.85, (n2.d - off) - CLEAR_RAD - 1);
+        while (nr > 1.5 && low(nr)) nr -= 0.5;
+        if (nr > 1.5) _plotDisc(parent, st, y - 0.03, nx, nz, nr);
+    }
+}
+
+// One disc of a landmark's plot: a fan top tinted like the island's edge and
+// the rock under it, as _buildHBDSkirt draws the island's.
+function _plotDisc(parent, st, y, cx, cz, r) {
+    const N = 40, ring = [];
+    for (let k = 0; k < N; k++) {
+        const a = k / N * Math.PI * 2;
+        const rk = r * (1 + 0.06 * Math.sin(a * 3 + cx) + 0.04 * Math.sin(a * 5 + cz));
+        ring.push([cx + Math.cos(a) * rk, cz + Math.sin(a) * rk, rk]);
+    }
+    // The top: a fan, tinted like the island's edge.
+    const base = new THREE.Color(st.ground);
+    const verts = [cx, y, cz], cols = [], idx = [];
+    const tint = (x, z) => { const f = _hbdShade(x, z, 1); cols.push(base.r * f, base.g * f, base.b * f); };
+    tint(cx, cz);
+    ring.forEach(([x, z]) => { verts.push(x, y, z); tint(x, z); });
+    for (let k = 0; k < N; k++) idx.push(0, 1 + (k + 1) % N, 1 + k);
+    const top = new THREE.BufferGeometry();
+    top.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    top.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    top.setIndex(idx);
+    top.computeVertexNormals();
+    const disc = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0.0,
+        emissive: st.ground2, emissiveIntensity: 0.25, side: THREE.DoubleSide }));
+    disc.receiveShadow = true;
+    parent.add(disc);
+    _hbdGround.push(disc);
+    // The rock under it, as _buildHBDSkirt draws the island's.
+    const c2 = new THREE.Color(st.ground2), sv = [], sc = [], si = [];
+    ring.forEach(([x, z, rk], k) => {
+        const depth = 5 + 2 * Math.sin(k * 1.3);
+        const ix = cx + (x - cx) * 0.6, iz = cz + (z - cz) * 0.6;
+        sv.push(x, y - 0.02, z, ix, y - depth, iz);
+        sc.push(c2.r * 1.6, c2.g * 1.6, c2.b * 1.6, c2.r * 0.35, c2.g * 0.35, c2.b * 0.35);
+        const a = k * 2, b = ((k + 1) % N) * 2;
+        si.push(a, a + 1, b, a + 1, b + 1, b);
+    });
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(sv, 3));
+    sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+    sg.setIndex(si);
+    sg.computeVertexNormals();
+    parent.add(new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+}
+
+// A landmark's plot: the smaller scenery whose footprint runs into the
+// landmark's own base (the trunk, the volcano's cone, the crystals) is taken
+// out, rather than left standing inside it.
+function _clearLandmarkPlots(placed, parent) {
+    const box = new THREE.Box3();
+    placed.filter(g => g.parent && CityKit.MODELS[g.userData.kit?.model]?.cat === 'landmark').forEach(lm => {
+        box.setFromObject(lm);
+        if (box.min.y > GROUND_Y + 0.5) return;               // hovers: no plot
+        const foot = box.min.y + 1;
+        let r = 0;
+        lm.traverse(o => {
+            if (!o.isMesh || !o.geometry?.attributes?.position) return;
+            const pos = o.geometry.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                _ctV.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+                if (_ctV.y < foot) r = Math.max(r, Math.hypot(_ctV.x - lm.position.x, _ctV.z - lm.position.z));
+            }
+        });
+        placed.forEach(g => {
+            if (g === lm || !g.parent || CityKit.MODELS[g.userData.kit?.model]?.cat === 'landmark') return;
+            box.setFromObject(g);
+            if (box.isEmpty()) return;
+            box.getCenter(_ctC);
+            const gr = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+            if (Math.hypot(_ctC.x - lm.position.x, _ctC.z - lm.position.z) < r + gr) {
+                _trackClearLog.push({ model: g.userData.kit.model, from: [g.position.x, g.position.z], removed: true, why: 'plot' });
+                parent.remove(g);
+            }
+        });
     });
 }
 
@@ -3679,6 +4363,7 @@ function _buildAllDistrictBuildings() {
 // ---- Main entry ----
 
 function _buildCityScene() {
+    _trackClearLog.length = 0; _kerbLog.length = 0;
     if (_cityEnvGroup) { scene.remove(_cityEnvGroup); _cityEnvGroup = null; }
     // The per-building material clones belong to the city that is going away.
     _disposeOccluderMaterials();
@@ -3712,6 +4397,169 @@ function _buildCityScene() {
     _buildOverheads();
     _buildDistrictMotes();
     _buildTraffic();
+    if (!_isClover()) _buildCityInfill();
+}
+
+// ---- The rest of the city ----
+//
+// From the map view the ground between the districts was a field of flat
+// squares: a street grid painted on a disc, blocks drawn as tiles, nothing
+// standing on most of them. Painting it better (three attempts) never fixed
+// that, because a flat block reads as a tile however it is drawn. A city has
+// buildings on its blocks.
+//
+// So every free block of the ground texture gets one or two low buildings,
+// sitting exactly on the block the texture draws (the texture's lattice is
+// worked out below), axis-aligned with the street grid, below the height that
+// could get between the play camera and a token. The parks and reservoirs the
+// texture draws stay open. Anything already standing (district buildings,
+// landmarks, lamps, the skyline), the board's road corridor, the ring road,
+// the spurs and the avenues keep their ground.
+//
+// All of it is ONE mesh: positions, normals, colours and window UVs merged
+// into a single geometry, one material, one draw call. UVs are in world units,
+// so a wider building gets more windows rather than stretched ones, and roofs
+// sample a plain texel so they read as roofs.
+const INFILL = {
+    lattice: 260 / 24,          // the texture's block pitch on the ground (CircleGeometry r130, 6 blocks a tile, 4 tiles)
+    pxToWorld: 65 / 256,        // one texture pixel on the ground
+    rMin: 47, rMax: 124,        // outside the ring road; inside the disc's edge
+    trackClear: 13.5,           // board road + the district pavement either side
+    roadClear: 5.6,             // avenues and spurs, from their centre line
+    gap: 1.1,                   // from anything already standing
+    hMin: 2.6, hMax: 8.5,
+};
+const _infillLog = [];
+/** How many infill buildings the city now standing has, and why blocks were left open (QA). */
+export function cityInfillReport() { return _infillLog.slice(); }
+
+function _buildCityInfill() {
+    _infillLog.length = 0;
+    const runs = districtRuns();
+    if (!runs.length || !_cityEnvGroup) return;
+    const segs = _trackSegments(null);
+
+    // Straight roads on the ground, as [x0, z0, x1, z1].
+    const roads = [];
+    _avenues(runs).forEach(av => {
+        const p0 = av.dir.clone().multiplyScalar(TRAFFIC.r0 - 6), p1 = av.dir.clone().multiplyScalar(TRAFFIC.r1 + 8);
+        roads.push([p0.x, p0.z, p1.x, p1.z]);
+    });
+    runs.forEach(run => [0, 1].forEach(end => {
+        const outer = _lobeEnd(run, end);
+        const inner = outer.clone().normalize().multiplyScalar(30);
+        roads.push([inner.x, inner.z, outer.x, outer.z]);
+    }));
+    const segDist = (x, z, r) => {
+        const dx = r[2] - r[0], dz = r[3] - r[1];
+        const t = Math.max(0, Math.min(1, ((x - r[0]) * dx + (z - r[1]) * dz) / (dx * dx + dz * dz || 1)));
+        return Math.hypot(x - (r[0] + dx * t), z - (r[1] + dz * t));
+    };
+
+    // Footprints of everything already standing, in world space.
+    const taken = [];
+    _cityEnvGroup.updateMatrixWorld(true);
+    const bb = new THREE.Box3();
+    _cityEnvGroup.traverse(o => {
+        if (!o.isMesh || o.isInstancedMesh || !o.geometry) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+        if (bb.max.y - bb.min.y < 0.4) return;                         // ground, ribbons, decals
+        if (bb.max.x - bb.min.x > 40 || bb.max.z - bb.min.z > 40) return;
+        taken.push([bb.min.x, bb.min.z, bb.max.x, bb.max.z]);
+    });
+    const overlaps = (x0, z0, x1, z1) => taken.some(t =>
+        x0 < t[2] + INFILL.gap && x1 > t[0] - INFILL.gap && z0 < t[3] + INFILL.gap && z1 > t[1] - INFILL.gap);
+
+    const P = INFILL.lattice, boxes = [];
+    let open = { road: 0, standing: 0, park: 0 };
+    for (let kx = 0; kx < 24; kx++) {
+        for (let kz = 0; kz < 24; kz++) {
+            const cx = -130 + P * (kx + 0.5), cz = -130 + P * (kz + 0.5);
+            const r = Math.hypot(cx, cz);
+            if (r < INFILL.rMin || r > INFILL.rMax) continue;
+            // The texture's own block at this spot: its inset, and whether it
+            // is one of the parks or reservoirs (n > 0.90 in _cityBlockTexture).
+            const bx = kx % 6, by = kz % 6;
+            const n = _sr(bx * 31 + by * 17);
+            if (n > 0.90) { open.park++; continue; }
+            const half = P / 2 - (5 + n * 4) * INFILL.pxToWorld - 0.35;  // a strip of pavement inside the block's edge
+            const near = _nearTrack(cx, cz, segs);
+            if (near && near.d < INFILL.trackClear + half) { open.road++; continue; }
+            if (roads.some(rd => segDist(cx, cz, rd) < INFILL.roadClear + half)) { open.road++; continue; }
+
+            // One building, or two sharing the block along its longer cut.
+            const seed = kx * 131 + kz * 37 + 11;
+            const pair = _sr(seed) > 0.62;
+            const parts = [];
+            if (!pair) {
+                const w = half * (1.35 + _sr(seed + 1) * 0.55), d = half * (1.35 + _sr(seed + 2) * 0.55);
+                parts.push([cx, cz, w, d]);
+            } else {
+                const alongX = _sr(seed + 3) > 0.5, g = 0.5;
+                const a = (2 * half - g) / 2;
+                const o = (a + g) / 2;
+                const w = alongX ? a : 2 * half * 0.92, d = alongX ? 2 * half * 0.92 : a;
+                parts.push(alongX ? [cx - o, cz, w, d] : [cx, cz - o, w, d]);
+                parts.push(alongX ? [cx + o, cz, w, d] : [cx, cz + o, w, d]);
+            }
+            parts.forEach(([x, z, w, d], pi) => {
+                if (overlaps(x - w / 2, z - d / 2, x + w / 2, z + d / 2)) { open.standing++; return; }
+                // Taller further out, so the city rises toward the skyline
+                // rather than standing as a uniform carpet.
+                const out = (r - INFILL.rMin) / (INFILL.rMax - INFILL.rMin);
+                const h = INFILL.hMin + (INFILL.hMax - INFILL.hMin) * (0.25 + 0.75 * out) * (0.45 + _sr(seed + 7 + pi) * 0.55);
+                boxes.push({ x, z, w, d, h, tone: _sr(seed + 13 + pi * 5) });
+                // A roof unit on some.
+                if (_sr(seed + 17 + pi) > 0.55 && w > 2.2 && d > 2.2) {
+                    boxes.push({ x: x + (_sr(seed + 19) - 0.5) * w * 0.3, z: z + (_sr(seed + 23) - 0.5) * d * 0.3,
+                                 w: Math.min(1.6, w * 0.35), d: Math.min(1.3, d * 0.3), h: 0.7, base: h, tone: -1 });
+                }
+            });
+        }
+    }
+    _infillLog.push({ buildings: boxes.filter(b => b.tone >= 0).length, ...open });
+    if (!boxes.length) return;
+
+    // Muted versions of the skyline's tints: background, not decoration.
+    const TONES = [[0.62, 0.66, 0.74], [0.70, 0.64, 0.66], [0.72, 0.68, 0.60], [0.58, 0.64, 0.68], [0.66, 0.62, 0.70], [0.76, 0.74, 0.70]];
+    const ROOF_UV = [0.5 / 32, 1 - 0.5 / 64];      // a plain texel of the window texture
+    const pos = [], nor = [], col = [], uv = [];
+    const quad = (a, b, c, d, nx, ny, nz, rgb, uvs) => {
+        [a, b, c, a, c, d].forEach((p, i) => {
+            pos.push(p[0], p[1], p[2]); nor.push(nx, ny, nz); col.push(rgb[0], rgb[1], rgb[2]);
+            const k = [0, 1, 2, 0, 2, 3][i]; uv.push(uvs[k][0], uvs[k][1]);
+        });
+    };
+    const y0 = CITY_GROUND.walk;
+    boxes.forEach(b => {
+        const base = y0 + (b.base || 0), top = base + b.h;
+        const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
+        const rgb = b.tone < 0 ? [0.55, 0.57, 0.6] : TONES[Math.floor(b.tone * TONES.length) % TONES.length];
+        const roof = rgb.map(c => c * 0.72);
+        const plain = [ROOF_UV, ROOF_UV, ROOF_UV, ROOF_UV];
+        // Windows: a column every 1.5 units, a floor every 1.25.
+        const side = len => b.tone < 0 ? plain
+            : [[0, (base - y0) / 20], [len / 6, (base - y0) / 20], [len / 6, (top - y0) / 20], [0, (top - y0) / 20]];
+        quad([x0, base, z1], [x1, base, z1], [x1, top, z1], [x0, top, z1], 0, 0, 1, rgb, side(b.w));     // +z
+        quad([x1, base, z0], [x0, base, z0], [x0, top, z0], [x1, top, z0], 0, 0, -1, rgb, side(b.w));    // -z
+        quad([x1, base, z1], [x1, base, z0], [x1, top, z0], [x1, top, z1], 1, 0, 0, rgb, side(b.d));     // +x
+        quad([x0, base, z0], [x0, base, z1], [x0, top, z1], [x0, top, z0], -1, 0, 0, rgb, side(b.d));    // -x
+        quad([x0, top, z1], [x1, top, z1], [x1, top, z0], [x0, top, z0], 0, 1, 0, roof, plain);          // roof
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeBoundingSphere();
+    const tex = _skylineTexture();
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02, map: tex || null });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = 'cityInfill';
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;       // a few hundred boxes in the shadow pass is the phone's whole budget
+    _cityEnvGroup.add(mesh);
 }
 
 /** Is the active board the Clover (Star Territory)? */
@@ -4105,13 +4953,9 @@ function _mergeColoured(parts) {
     return out;
 }
 
-function _buildTraffic() {
-    if (_isClover()) return;
-    const runs = districtRuns();
-    if (!runs.length) return;
-
-    // ---- Avenues: the middle of each gap between two districts. ----
-    const avenues = runs.map((run, i) => {
+/** The avenues: one down the middle of each gap between two districts. */
+function _avenues(runs) {
+    return runs.map((run, i) => {
         const next = runs[(i + 1) % runs.length];
         let d = next.deg[0] - run.deg[1];
         while (d > 180) d -= 360;
@@ -4119,6 +4963,15 @@ function _buildTraffic() {
         const a = (run.deg[1] + d / 2) * Math.PI / 180;
         return { dir: new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), side: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)) };
     });
+}
+
+function _buildTraffic() {
+    if (_isClover()) return;
+    const runs = districtRuns();
+    if (!runs.length) return;
+
+    // ---- Avenues: the middle of each gap between two districts. ----
+    const avenues = _avenues(runs);
     avenues.forEach(av => {
         const p0 = av.dir.clone().multiplyScalar(TRAFFIC.r0 - 3), p1 = av.dir.clone().multiplyScalar(TRAFFIC.r1 + 3);
         _cityEnvGroup.add(_ribbon([p0, p1], 9.5, _CM.sidewalk, CITY_GROUND.walk));

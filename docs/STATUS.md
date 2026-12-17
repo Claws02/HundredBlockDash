@@ -1,18 +1,26 @@
 # Status: HundredBlockDash
 
-**Updated:** 2026-12-15 · **State:** Active
+**Updated:** 2026-12-17 · **State:** Active
 **One line:** A 2 to 4 player party board game for phones (city board, dice, contracts, Stars) with minigames from claw-core.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
 
-Release push (Dec 2026), one PR per fix, Caleb merges:
-1. Bots skipping turns: fixed in `claude/fix-bot-turn-skips`, guarded by `npm run turns`.
-2. Characters sinking into the board: fixed in `claude/fix-token-sinking` (stacked on 1), guarded by `npm run tokens`.
-3. Map load-in: boards load behind a cover and the GPU warms up before the flyover, in `claude/smooth-map-load` (stacked on 2), guarded by `npm run loadveil`.
-4. Release-bar audit done: 0 must-fix. `GAME_BASELINE.md` and `CREDITS.md` added, online names cleaned, in `claude/release-baseline` (stacked on 3).
-5. Looks: Hundred Block Dash ground reads as a floating island (start no longer on the edge), space icons rise clear of tokens, board pictures from CI, in `claude/visual-pass` (stacked on 4), guarded by `npm run iconclear`.
+Release push (Dec 2026), one PR per fix, Caleb merges. On Dec 17 the reviewed PRs #132 to #146 were folded into one combined PR (branch `claude/combined-release`) so they merge in one step; the old PRs are closed and point to it.
+
+**In the combined PR:**
+- City Circuit: props off the road (#132), buildings no longer inside each other and alley neon signs on posts (#134), street props square to the kerb (#135), a gag at the start of every district road (#136), low buildings on the empty blocks (#139), Back Alley thinned (#142).
+- Hundred Block Dash: ground that doesn't fold on bends and landmarks on land (#137), Crown light fades up close (#140), blended realm seams (#141), the crystal landmark's ground joins the island (#144), shop spaces drawn as market stalls (#145).
+- Gate: waiting players queue behind the bars (#133).
+- Shop items priced by what they do; Steal into a Shield and Anchor on a protected tile fixed (#138).
+- Online play: rounds hand back like one-phone play, whole-match check in `qa/netmatch.js` and `.github/workflows/online.yml` (#143).
+- Minigames (`claude/mg-final-score`, #146): FINAL SCORE then coins in every game, a load cover before the first frame, and the Speed Boat river map. The `src/claw-core` pointer is at 6fe45ff, which needs claw-core #46, #47 and #48 merged first. The Minigame sweep plays only the games in `qa/SWEEP_GAMES` (`all` for shared-code changes).
+
+**Still to do, ranked:**
+1. Phone checks for each folded change; `qa/districts.js`'s two old failures.
+2. City ground that reads as a real city, not tiles (`claude/visual-city-ground` not good enough yet).
+3. CLAWGames on the new claw-core: 4 games time out (memorymatch, minigolf, bowling, yatzy); `claude/mg-netbase` is a test-only branch to delete.
 
 ## Next up (ranked)
 
