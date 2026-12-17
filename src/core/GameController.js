@@ -1138,7 +1138,7 @@ function _resolveHBDSpace(p) {
     if (p.pos >= cfg.finish) {
         sfx('win'); haptic([100, 50, 100, 50, 200]);
         state.gameState = 'GAME_OVER';
-        ModalManager.showMessage(`👑 ${p.name} REACHED THE CROWN!`, `+${HBD_FINISH_BONUS} finish bonus — but the most coins still wins!`, '👑', { tier: 'shared' });
+        ModalManager.showMessage(`👑 ${p.name} REACHED THE CROWN!`, `+${HBD_FINISH_BONUS} finish bonus — but the most coins still wins!`, '👑', { tier: 'shared', kind: 'finish', coins: HBD_FINISH_BONUS });
         Director.hold('WIN_SCREEN', calculateWinner);
         return;
     }
@@ -1200,11 +1200,13 @@ export function resolveSpace(p) {
     // gaining an ally all fire mid-walk; they now arrive here, where the player
     // is looking, instead of over the top of the token they were watching.
     UIManager.flushToasts();
-    UIManager.showSpaceInfoCard(tileName, tileDesc);
+    UIManager.showSpaceInfoCard(tileName, tileDesc, space.type, lbl ? lbl.icon : spc.ic);
     Director.hold('LAND_ARRIVE', () => {
         if (state.gameState !== 'ACKNOWLEDGE') return;
 
-        // RESOLVE — now do the thing.
+        // RESOLVE — now do the thing. The coins are marked first so the
+        // result card can show what the space did as one signed number.
+        ModalManager.markLanding(p.id, p.coins, space.type);
         const msg = resolveSpaceEffect(p, space.type, space);
         UIManager.updateUI();
         // null means the effect took the screen for itself (shop, duel, a
@@ -1536,7 +1538,7 @@ function _playSwap(p, opp, message) {
         Renderer.snapCameraToActive();
         UIManager.updateUI();
         if (state.gameState !== 'ACKNOWLEDGE') return;
-        ModalManager.showMessage('SWAP ZONE', message, '🛸', { tier: 'shared' });
+        ModalManager.showMessage('SWAP ZONE', message, '🛸', { tier: 'shared', kind: 'swap_space', coins: 0 });
         Director.begin('LAND_RESULT');
         if (p.isBot) {
             Director.hold('BOT_RESULT', () => {
@@ -1958,7 +1960,7 @@ function _contest(pair, done, opts = {}) {
     ModalManager.showMessage(
         opts.title || '🎲 DRAW',
         `${who} — ${state.players[winner].name} takes it.${opts.double ? ' 🪙 Double coins — every payout ×2!' : ''}`,
-        '🎲', { tier: 'shared' });
+        '🎲', { tier: 'shared', kind: 'minigame', coins: 0 });
     if (opts.award) {
         state.players[winner].mgWins++;
         // No game was played, so there is no ranking to pay from — the winner
@@ -2036,7 +2038,7 @@ function _resolveMinigameResult(winnerId) {
     // than a beat behind it. A redemption raises its own set piece, which sits
     // behind the result card and plays as it is dismissed.
     if (Stars.enabled() && !tied) _awardShard(state.players[winnerId], 'minigame');
-    ModalManager.showMessage('MINIGAME OVER', msg, icon, { tier: 'shared' });
+    ModalManager.showMessage('MINIGAME OVER', msg, icon, { tier: 'shared', kind: 'minigame', coins: 0 });
     Fx.play('mgResult', { seat: winnerId, played: played.filter(s => state.players[s]), tied: !!tied });
     Renderer.startPostMinigameFlyover(() => { state.cameraState = 'FOLLOW'; });
     if (ActiveMap.has('roundLimit')) UIManager.updateRoundCounter(state.currentRound, _cityRounds());
@@ -2358,7 +2360,7 @@ export function closeGate() {
         const openMsg = ActiveMap.isLinear()
             ? 'The Gate is open! Both players may now pass through.'
             : 'The Industrial Zone is accessible! Both players may now enter.';
-        ModalManager.showMessage('🔓 GATE OPEN!', openMsg, '🔓', { tier: 'shared' });
+        ModalManager.showMessage('🔓 GATE OPEN!', openMsg, '🔓', { tier: 'shared', kind: 'gate_open', coins: 0 });
         if (_pendingStepsAfterGate > 0) {
             const steps = _pendingStepsAfterGate; _pendingStepsAfterGate = 0;
             Director.hold('GATE_RESUME', () => {
@@ -2399,7 +2401,7 @@ export function closeGate() {
         _pendingStepsAfterGate = 0;
         ModalManager.showMessage('🔒 GATE HOLDS',
             `${p.name} couldn't break through. You hold your ground at the gate — roll again next turn.`,
-            '🔒', { tier: 'shared' });
+            '🔒', { tier: 'shared', kind: 'gate_hold', coins: 0 });
     }
     if (p.isBot) Director.hold('BOT_RESULT', () => { if (state.gameState === 'ACKNOWLEDGE') resolveMsgModal(); });
 }
