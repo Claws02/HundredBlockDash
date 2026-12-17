@@ -4112,6 +4112,8 @@ function _landmarkPlot(g, parent, segs) {
             g.updateMatrixWorld(true);
             _trackClearLog.push({ model, from, to: [g.position.x, g.position.z], why: 'island' });
         }
+        // Why it stopped: joined (1) or held off the path (0), and the room left.
+        _trackClearLog.push({ model, from: [r, reach], to: [joined() ? 1 : 0, (n.d - moved) - reach], why: 'stop' });
     }
     const y = _hbdRealmY[key] - GROUND_STEP / 2, cx = g.position.x, cz = g.position.z;
     _plotDisc(parent, st, y, cx, cz, r);
@@ -4135,8 +4137,10 @@ function _landmarkPlot(g, parent, segs) {
             return false;
         };
         let nr = Math.min(r * 0.85, (n2.d - off) - CLEAR_RAD - 1);
+        const nr0 = nr;
         while (nr > 1.5 && low(nr)) nr -= 0.5;
         if (nr > 1.5) _plotDisc(parent, st, y - 0.03, nx, nz, nr);
+        _trackClearLog.push({ model, from: [nx, nz], to: [nr0, nr, n2.d], why: 'neck' });
     }
 }
 
