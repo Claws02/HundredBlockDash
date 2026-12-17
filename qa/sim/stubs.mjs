@@ -86,6 +86,13 @@ const specific = {
         },
         clearDice() { specific._settleArmed = false; },
         spawnDie: () => ({ body: { position: new V3(), velocity: new V3(), angularVelocity: new V3() }, mesh: ANY }),
+        // The gate reads its five dice back face by face. Left generic, every
+        // gate roll totals 0 and nobody ever gets past a gate; a driver that
+        // needs whole matches (qa/shopbalance.mjs) sets hooks.gateDice.
+        // turnsim.mjs leaves it off: with real gate rolls it finds a known
+        // turn-order fault at the Dash gate (see docs/LOG.md, 2026-12-17).
+        getActiveDice: () => hooks.gateDice ? [0, 1, 2, 3, 4].map(() => ({ body: { position: new V3(), velocity: new V3(), angularVelocity: new V3() }, mesh: ANY })) : ANY,
+        readTopFace: () => hooks.gateDice ? 1 + Math.floor(rng() * 6) : ANY,
     },
     'src/engine/Renderer.js': {
         init() { state.players.forEach(p => { p.mesh = { position: new V3(), visible: true, scale: new V3(1, 1, 1), rotation: new V3() }; }); },
@@ -113,6 +120,9 @@ const specific = {
                 state.gameState = 'MINIGAME_ACK';
                 state.lastMinigameWinner = w;
                 log.calls.push(['minigameWinner', w]);
+                // The real manager pays the place ladder; the stub pays nothing
+                // unless a driver asks (qa/shopbalance.mjs measures income).
+                hooks.onMinigameWinner && hooks.onMinigameWinner(w, self._seats.slice());
                 onComplete(w);
             }, 5000);
             return true;

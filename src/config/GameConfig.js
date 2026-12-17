@@ -126,11 +126,28 @@ export const ALLY_SPAWN_DELAY_TURNS   = 2; // turns after claim before next ally
 
 // ============================================================
 // ITEMS
-// Prices follow four clean impact tiers so the shop reads consistently:
-//   8  — Utility   (cheap, situational)
-//   12 — Tactical  (solid, repositioning / control)
-//   16 — Strong    (high-value movement & denial)
-//   20 — Power     (game-swinging)
+// On City Circuit and Hundred Block Dash COINS ARE THE SCORE, so a price is
+// points handed back. An item is only a real choice if what it does is worth
+// about what it costs, and the old 8 / 12 / 16 / 20 ladder priced by how big
+// an item sounded rather than by what it did. The 2026-12-17 pass measured it
+// (qa/shopbalance.mjs runs whole matches on the real turn engine):
+//
+//   income  City ~12.5 coins a turn, Dash ~7 a turn; a Dash match is ~22 turns
+//   Rocket and Custom Dice REPLACE your roll (average 3.5), so Rocket is +4.5
+//            spaces, not +8, and Custom Dice is landing choice plus at most +2.5
+//   Cursed Die costs its target about 2 spaces; Shield saves one loss of 3–10
+//   Steal at 20 bought 10 of the rival's coins for 20 of yours: a wash at two
+//            seats and a loss at four
+//   Anchor sits under the leader, who has already left; at two seats on the
+//            Dash it sprang about once in thirty
+//
+// Prices now follow value, in three bands:
+//    5–6  — Tricks   (cheap, small and situational)
+//   10–12 — Plays    (your roll, or their coins)
+//   20    — Swing    (the comeback)
+//
+// `amount` is the number the effect turns on. The code reads it from here and
+// qa/shopbalance.mjs checks the description says it, so they cannot drift.
 // ============================================================
 // The shop, narrowed to ONE ITEM PER VERB.
 //
@@ -150,24 +167,27 @@ export const ALLY_SPAWN_DELAY_TURNS   = 2; // turns after claim before next ally
 // that does nothing on most turns and asks you to predict an item you cannot
 // see). They are gone from ITEMS entirely, so Mystery spaces cannot grant them
 // either — the roster is the roster.
+//
+// Hostile items aim by rule (core/Targeting.js): Cursed Die, Anchor and Swap at
+// the rival furthest ahead, Steal at the richest. The copy says so, because at
+// three and four seats "your opponent" does not say who.
 export const ITEMS = {
-    // Utility — 8
-    shield:      { icon: '🛡️', name: 'Shield',      desc: 'Block the next negative space effect',      price: 8,  tier: 'Utility'  },
-    // Tactical — 12
-    anchor:      { icon: '⚓', name: 'Anchor',       desc: 'Place trap — sends opponent back 5 spaces', price: 12, tier: 'Tactical' },
-    // Strong — 16
-    cursed_die:  { icon: '💀', name: 'Cursed Die',  desc: "Force opponent's next roll to 1 or 2",      price: 16, tier: 'Strong'   },
-    custom_dice: { icon: '🎯', name: 'Custom Dice', desc: 'Pick any number 1–6 as your next roll',     price: 16, tier: 'Strong'   },
-    // Power — 20
-    rocket:      { icon: '🛸', name: 'Rocket',      desc: 'Instantly move forward 8 spaces',           price: 20, tier: 'Power'    },
-    steal:       { icon: '🐷', name: 'Steal',       desc: 'Take 10 coins from your opponent',          price: 20, tier: 'Power'    },
-    swap:        { icon: '🔄', name: 'Swap',        desc: 'Swap board positions with your opponent',   price: 20, tier: 'Power'    },
+    // Tricks — 5 to 6
+    shield:      { icon: '🛡️', name: 'Shield',      desc: 'Blocks your next coin loss: a fine, trap, magnet or Steal',            price: 5,  tier: 'Trick' },
+    cursed_die:  { icon: '💀', name: 'Cursed Die',  desc: "The leading rival's next roll is a 1 or 2",                         price: 6,  tier: 'Trick', amount: 2 },
+    anchor:      { icon: '⚓', name: 'Anchor',      desc: "Trap the leading rival's space: the next rival to land there goes back 5", price: 6, tier: 'Trick', amount: 5 },
+    // Plays — 10 to 12
+    custom_dice: { icon: '🎯', name: 'Custom Dice', desc: 'Instead of rolling, move any number from 1 to 6',                    price: 10, tier: 'Play'  },
+    rocket:      { icon: '🛸', name: 'Rocket',      desc: 'Instead of rolling, move exactly 8 spaces',                         price: 12, tier: 'Play',  amount: 8 },
+    steal:       { icon: '🐷', name: 'Steal',       desc: 'Take 10 coins from the richest rival',                              price: 12, tier: 'Play',  amount: 10 },
+    // Swing — 20
+    swap:        { icon: '🔄', name: 'Swap',        desc: 'Trade board positions with the leading rival',                      price: 20, tier: 'Swing' },
 };
 
 // District-specific shop inventories (null = full shop at regular price)
 export const DISTRICT_SHOPS = {
     ring: null,
-    // Wall Street Exchange — money and position, expensive
+    // Wall Street Exchange — money and position (regular price)
     fin:  ['steal', 'swap', 'custom_dice'],
     // Underground Market — dirty tricks, discounted
     ba:   ['anchor', 'cursed_die', 'shield'],
@@ -335,7 +355,7 @@ export const SPACE_DESCS = {
     shortcut:    'Skip ahead 3–8 spaces.',
     truce:       'Both players gain 5 coins.',
     player_trap: 'A placed Tollbooth! Pay the owner 5 coins.',
-    anchor_trap: 'An Anchor trap! Sent back 5 spaces.',
+    anchor_trap: `An Anchor trap! Sent back ${ITEMS.anchor.amount} spaces.`,
     swap_space:  'Swap board positions with your opponent!',
     gate:        'The Gate blocks the Industrial Zone. Roll 5 dice and score ≥15 to break through!',
     gate_open:   'Gate is open — pass freely.',
