@@ -45,6 +45,7 @@ const step = page => page.evaluate(async () => (await import('/src/core/GameStat
 
     // ── Tabletop ──
     let { ctx, page, errors } = await boot(browser);
+    await page.click('#btn-friends');   // the friends' modes live behind PLAY WITH FRIENDS
     await page.click('[data-mode="tabletop"]');
     await page.click('#btn-next');
     await page.waitForTimeout(400);
@@ -78,6 +79,7 @@ const step = page => page.evaluate(async () => (await import('/src/core/GameStat
 
     // ── Pass & play ──
     ({ ctx, page, errors } = await boot(browser));
+    await page.click('#btn-friends');   // the friends' modes live behind PLAY WITH FRIENDS
     await page.click('[data-mode="pass"]');
     await page.click('#btn-next');
     await page.waitForTimeout(400);

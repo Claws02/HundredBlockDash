@@ -71,6 +71,7 @@ const chars = page => page.evaluate(() =>
         const client = await newPage(ctx, 'client', errors);
 
         // ---- the front door -------------------------------------------------
+        await host.click('#btn-friends');   // ONLINE lives behind PLAY WITH FRIENDS
         await host.click('#btn-online');
         const door = await host.evaluate(() => ({
             nameOnDoor: !!document.querySelector('.lobby-pick #lobby-name'),
@@ -88,6 +89,7 @@ const chars = page => page.evaluate(() =>
         await host.waitForFunction(() => document.getElementById('lobby').dataset.phase === 'room', null, { timeout: 15000 });
         const code = (await host.textContent('#lobby-code')).trim();
 
+        await client.click('#btn-friends');   // ONLINE lives behind PLAY WITH FRIENDS
         await client.click('#btn-online');
         await client.fill('#lobby-code-input', code);
         await client.dispatchEvent('#lobby-code-input', 'input');

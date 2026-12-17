@@ -63,6 +63,8 @@ async function boot(browser) {
  * table that is neither all-human nor one-human.
  */
 async function setup(page, mode, seats, botClaims = 0) {
+    // PLAY is the 1P button; the friends' modes live behind PLAY WITH FRIENDS.
+    if (mode !== '1p') await page.click('#btn-friends');
     await page.click(`[data-mode="${mode}"]`);
     const pickerShown = await page.evaluate(() =>
         getComputedStyle(document.getElementById('players-select')).display !== 'none');
