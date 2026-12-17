@@ -117,10 +117,11 @@ export function linTree(root) {
 // ---- Hemisphere light, per realm and district ----
 
 const HEMI = {
-    woods: { sky: 0xd6ecff, ground: 0x2f4a1c },
-    ember: { sky: 0xffcfa6, ground: 0x3a130a },
-    fae:   { sky: 0xf2d0ff, ground: 0x2c1440 },
-    void:  { sky: 0xb4c8ff, ground: 0x0e0e2a },
+    // The sky carries each realm's accent glow (it used to be a point light).
+    woods: { sky: 0xd8f0d0, ground: 0x2a3d1a },
+    ember: { sky: 0xffb07a, ground: 0x4a1608 },
+    fae:   { sky: 0xf0bfff, ground: 0x2c1440 },
+    void:  { sky: 0xa8c2ff, ground: 0x10122e },
     city:  { sky: 0xdcecff, ground: 0x4a4238 },
 };
 export function makeHemi(isHBD) {
@@ -160,18 +161,17 @@ export function groundNoise() {
             x.fillStyle = g; x.fillRect(cx + ox - r, cy + oy - r, r * 2, r * 2);
         }
     };
-    for (let i = 0; i < 26; i++) blob(rnd() * S, rnd() * S, 26 + rnd() * 50, '150,150,150', 0.30);
-    for (let i = 0; i < 22; i++) blob(rnd() * S, rnd() * S, 20 + rnd() * 44, '255,255,255', 0.35);
-    for (let i = 0; i < 160; i++) blob(rnd() * S, rnd() * S, 2 + rnd() * 6, rnd() < 0.5 ? '170,170,170' : '255,255,255', 0.35);
+    for (let i = 0; i < 30; i++) blob(rnd() * S, rnd() * S, 22 + rnd() * 46, '110,110,110', 0.38);
+    for (let i = 0; i < 24; i++) blob(rnd() * S, rnd() * S, 18 + rnd() * 40, '255,255,255', 0.45);
+    for (let i = 0; i < 220; i++) blob(rnd() * S, rnd() * S, 2 + rnd() * 5, rnd() < 0.5 ? '140,140,140' : '255,255,255', 0.4);
     const img = x.getImageData(0, 0, S, S), d = img.data;
     for (let i = 0; i < d.length; i += 4) {
-        const v = Math.max(184, Math.min(255, d[i] + (rnd() - 0.5) * 22));
+        const v = Math.max(150, Math.min(255, d[i] + (rnd() - 0.5) * 30));
         d[i] = d[i + 1] = d[i + 2] = v;
     }
     x.putImageData(img, 0, 0);
     _noiseTex = new THREE.CanvasTexture(c);
     _noiseTex.wrapS = _noiseTex.wrapT = THREE.RepeatWrapping;
-    _noiseTex.anisotropy = 4;
     _keepLinear.add(_noiseTex);              // a multiplier, not a colour
     return _noiseTex;
 }
@@ -180,15 +180,19 @@ export function groundNoise() {
 // meadows, darker patches, and a darker band toward the island's rim.
 // Writes the shaded colour into out (an array of three). u is -1..1 across.
 function _sm(a, b, v) { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }
+// Meadows lean warm (more red, a little less blue); patches go to the realm's
+// own dark ground colour. Periods of 15 to 40 units, so the play camera,
+// which sees about 60 units of ground, always has some of each in view.
+const MEADOW_TINT = [1.75, 1.45, 1.0];
 export function paintGround(base, dark, x, z, u, out) {
-    const n1 = 0.5 + 0.5 * Math.sin(x * 0.071 + 1.3) * Math.sin(z * 0.059 - 0.4) + 0.18 * Math.sin((x + z) * 0.13);
-    const n2 = 0.5 + 0.5 * Math.sin(x * 0.19 - z * 0.11 + 2.1) * Math.sin(z * 0.17 + x * 0.05);
-    const meadow = 0.55 * _sm(0.55, 0.95, n1);
-    const patch  = 0.5 * _sm(0.62, 0.92, n2);
-    const rim    = 1 - 0.34 * _sm(0.5, 1.0, Math.abs(u));
+    const n1 = 0.5 + 0.32 * Math.sin(x * 0.19 + 1.3) * Math.sin(z * 0.16 - 0.4) + 0.18 * Math.sin((x - z) * 0.11 + 0.7);
+    const n2 = 0.5 + 0.5 * Math.sin(x * 0.31 - z * 0.13 + 2.1) * Math.sin(z * 0.27 + x * 0.07);
+    const meadow = 0.7 * _sm(0.5, 0.82, n1);
+    const patch  = 0.65 * _sm(0.58, 0.9, n2);
+    const rim    = 1 - 0.45 * _sm(0.45, 1.0, Math.abs(u));
     for (let k = 0; k < 3; k++) {
-        const b = base[k], d = dark[k];
-        let v = b + (Math.min(1, b * 1.6 + 0.02) - b) * meadow;
+        const b = base[k] * 0.86, d = dark[k];
+        let v = b + (Math.min(1, b * MEADOW_TINT[k] + 0.015) - b) * meadow;
         v = v + (d - v) * patch;
         out[k] = v * rim;
     }
@@ -200,10 +204,10 @@ export function paintGround(base, dark, x, z, u, out) {
 // A walkway under the tiles: a stone curb either side, a dark stripe inside
 // it, and the realm's own surface down the middle.
 const PATH = {
-    woods: { mid: 0xb79c6c, stripe: 0x5b4630, curb: 0xe2d3ab },
-    ember: { mid: 0x55392f, stripe: 0x1e1210, curb: 0xd9590f },
-    fae:   { mid: 0x9d88c8, stripe: 0x3b2552, curb: 0xf0d6ff },
-    void:  { mid: 0x323a78, stripe: 0x0b0d26, curb: 0x7fb2ff },
+    woods: { mid: 0xa98d5e, stripe: 0x4a3826, curb: 0xa39a86 },
+    ember: { mid: 0x4f362d, stripe: 0x1a100d, curb: 0xb8480c },
+    fae:   { mid: 0x8f7bb8, stripe: 0x33204a, curb: 0xc7a9e6 },
+    void:  { mid: 0x2e3570, stripe: 0x0a0c22, curb: 0x5c8fe0 },
 };
 export const PATH_HALF = 2.5;
 // Across the path: offset from the centre line, height above the path's base,

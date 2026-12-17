@@ -159,6 +159,21 @@ async function runMap(browser, map, tag, errors, shaderErrors) {
     ok(`${tag}: ?lookoff is the old look (linear, no tone mapping, no blobs)`, b && !b.look && b.encoding === T.lin && b.toneMapping === T.none && b.tileShadows === 0 && !b.hemi,
         JSON.stringify(b && { encoding: b.encoding, toneMapping: b.toneMapping, tileShadows: b.tileShadows }));
     ok(`${tag}: a blob shadow under every tile, in one draw`, a && a.tiles > 0 && a.tileShadows === a.tiles, `tiles ${a && a.tiles}, shadows ${a && a.tileShadows}`);
+    const gap = await after.evaluate(async () => {
+        const R = await import('/src/engine/Renderer.js');
+        const A = await import('/src/config/ActiveMap.js');
+        const S = (await import('/src/core/GameState.js')).state;
+        const ids = Array.isArray(S.board) ? S.board.map((_, i) => i) : Object.keys(S.board).filter(id => !A.isJunction(id));
+        const P = ids.map(id => R.getPos(id));
+        let min = Infinity, pair = null;
+        for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+            const d = Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z);
+            if (d < min) { min = d; pair = [ids[i], ids[j]]; }
+        }
+        return { min: +min.toFixed(2), pair };
+    });
+    ok(`${tag}: the bigger tiles never touch`, a && gap.min > 2 * a.tileRadius + 0.2, `closest spaces ${gap.min} apart (${gap.pair}), tile radius ${a && a.tileRadius.toFixed(2)}`);
+    console.log(`LIGHTS ${tag} point lights before ${b && b.pointLights}, after ${a && a.pointLights}`);
     const tokOk = t => t.shadow && t.visible && Math.abs(t.dx) < 0.05 && Math.abs(t.dz) < 0.05 && t.below > -0.001 && t.below < 0.3;
     ok(`${tag}: a blob shadow under every token`, a && a.tokens.length >= 2 && a.tokens.every(tokOk), JSON.stringify(a && a.tokens));
 

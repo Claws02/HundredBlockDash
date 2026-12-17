@@ -62,9 +62,18 @@ GEOS.crystal.applyMatrix4(new THREE.Matrix4().makeScale(1, 2, 1));
 // A bevelled hex with darker sides (BoardLook.js); the plain cylinder under ?lookoff.
 const _hexGeo = Look.LOOK ? Look.bevelHex(1.6, TILE_HEIGHT) : new THREE.CylinderGeometry(1.6, 1.6, TILE_HEIGHT, 6);
 if (!Look.LOOK) _hexGeo.rotateY(Math.PI / 6);
-// Hundred Block Dash's blocks are 5+ units apart, so its tiles can be a little
-// bigger than City Circuit's without crowding: easier to read from the follow camera.
+// Tiles a little bigger with the board look, easier to read from the follow
+// camera. Hundred Block Dash's blocks are 5+ units apart; City Circuit's spaces
+// are further apart than two of its bigger tiles (qa/boardlook.js checks).
 const HBD_TILE_SCALE = Look.LOOK ? 1.15 : 1;
+const CITY_TILE_SCALE = Look.LOOK ? 1.12 : 1;
+// The tile's surface. With the board look a standard material: the bevel
+// carries the shine the clearcoat did, for a cheaper pixel.
+function _tileMat(map, emColor) {
+    return Look.LOOK
+        ? new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.14, emissive: emColor, emissiveIntensity: TILE_GLOW, vertexColors: true })
+        : new THREE.MeshPhysicalMaterial({ map, roughness: 0.22, metalness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.2, emissive: emColor, emissiveIntensity: TILE_GLOW });
+}
 
 // Geometries and textures owned by the module and reused across every redraw.
 // A tile teardown must never dispose these — only the per-tile materials it
@@ -581,6 +590,10 @@ function _buildRealmParticles(idxs, key) {
 }
 
 function _buildRealmAccentLight(idxs, key) {
+    // With the board look the realm's colour comes from the hemisphere light
+    // (tinted per realm, BoardLook.js): four point lights lit every pixel of
+    // the board four more times, for a glow the hemisphere gives for one.
+    if (Look.LOOK) return;
     const st = HBD_REALM_STYLE[key] || HBD_REALM_STYLE.woods;
     const c = new THREE.Vector3();
     idxs.forEach(i => c.add(getPos(i))); c.multiplyScalar(1 / idxs.length);
@@ -864,8 +877,8 @@ function _buildCrownBeacon(pos) {
 
 // The board look's light rig (BoardLook.js): ambient and hemisphere fill,
 // the sun, and the tone-mapping exposure, per map.
-const HBD_LIGHTS  = { ambient: 0.22, hemi: 0.75, sun: 1.25 };
-const CITY_LIGHTS = { ambient: 0.32, hemi: 0.62, sun: 1.6 };
+const HBD_LIGHTS  = { ambient: 0.2, hemi: 0.85, sun: 1.25 };
+const CITY_LIGHTS = { ambient: 0.2, hemi: 0.55, sun: 1.8 };
 const HBD_EXPOSURE = 1.05, CITY_EXPOSURE = 1.0;
 let _hemi = null;
 
@@ -1012,8 +1025,9 @@ function _buildPathTubes() {
         const curve = new THREE.CatmullRomCurve3(pts);
         const tint  = (DISTRICT_BIOMES[district] || DISTRICT_BIOMES.ring).pathTint;
         const geo   = new THREE.TubeGeometry(curve, pts.length * 3, 1.2, 6, false);
+        // Fainter with the board look: the pale band over the asphalt washed the road out.
         const mat   = new THREE.MeshStandardMaterial({
-            color: tint, emissive: tint, transparent: true, opacity: 0.14, roughness: 0.9,
+            color: tint, emissive: tint, transparent: true, opacity: Look.LOOK ? 0.08 : 0.14, roughness: 0.9,
         });
         const mesh  = new THREE.Mesh(geo, mat);
         boardGrp.add(mesh);
@@ -1115,7 +1129,7 @@ export function drawTiles() {
             }
             let emColor = isGate ? (state.gateOpen ? 0x22c55e : 0xb45309) : spc.e;
             if (b.type === 'player_trap') emColor = state.players[b.owner]?.color ?? 0xf97316;
-            const baseMat  = new THREE.MeshPhysicalMaterial({ map: textureCache[key], roughness: 0.22, metalness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.2, emissive: emColor, emissiveIntensity: TILE_GLOW, vertexColors: Look.LOOK });
+            const baseMat  = _tileMat(textureCache[key], emColor);
             const baseMesh = new THREE.Mesh(_hexGeo, baseMat);
             baseMesh.receiveShadow = true; baseMesh.castShadow = true;
             const pos = getPos(i).clone();
@@ -1154,11 +1168,12 @@ export function drawTiles() {
         // flyover, where no HUD is on screen.
         if (b.type === 'plinth') emColor = Stars.isLiveOffice(nodeId) ? 0xb45309 : 0x33302a;
 
-        const baseMat  = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.22, metalness: 0.18, clearcoat: 0.45, clearcoatRoughness: 0.2, emissive: emColor, emissiveIntensity: TILE_GLOW, vertexColors: Look.LOOK });
+        const baseMat  = _tileMat(tex, emColor);
         const baseMesh = new THREE.Mesh(_hexGeo, baseMat);
         baseMesh.receiveShadow = true; baseMesh.castShadow = true;
         const pos = getPos(nodeId);
         baseMesh.position.copy(pos);
+        baseMesh.scale.set(CITY_TILE_SCALE, 1, CITY_TILE_SCALE);
         // Orient tile to face next node
         const nextId = ActiveMap.nextNode(nodeId);
         if (nextId) baseMesh.lookAt(getPos(nextId).clone().setY(0));
@@ -1178,7 +1193,7 @@ export function drawTiles() {
 
 // A tile's own colour glowing through it. Less of it with the board look, so
 // the bevel and the light read and the icon keeps its contrast.
-const TILE_GLOW = Look.LOOK ? 0.36 : 0.55;
+const TILE_GLOW = Look.LOOK ? 0.45 : 0.55;
 
 // A soft contact shadow under every tile, all of them one draw call
 // (BoardLook.js). The tiles never move, so it is built once per board.
@@ -1194,7 +1209,7 @@ function _buildTileShadows() {
     } else {
         const y = CITY_GROUND.puddle + 0.04;
         Object.keys(state.board).forEach(id => { if (ActiveMap.isJunction(id)) return; const p = getPos(id); pts.push([p.x, y, p.z]); });
-        _tileShadowMesh = Look.tileShadows(pts, 3.2 * 1.45);
+        _tileShadowMesh = Look.tileShadows(pts, 3.2 * CITY_TILE_SCALE * 1.6);
     }
     boardGrp.add(_tileShadowMesh);
 }
@@ -1203,7 +1218,9 @@ function _buildTileShadows() {
 export function qaBoardLook() {
     if (!renderer) return null;
     return { look: Look.LOOK, encoding: renderer.outputEncoding, toneMapping: renderer.toneMapping, exposure: renderer.toneMappingExposure,
-             hemi: !!(_hemi && _hemi.parent), tileShadows: _tileShadowMesh && _tileShadowMesh.parent ? _tileShadowMesh.count : 0,
+             hemi: !!(_hemi && _hemi.parent), tileRadius: 1.6 * (ActiveMap.isLinear() ? HBD_TILE_SCALE : CITY_TILE_SCALE),
+             pointLights: (() => { let n = 0; scene && scene.traverse(o => { if (o.isPointLight) n++; }); return n; })(),
+             tileShadows: _tileShadowMesh && _tileShadowMesh.parent ? _tileShadowMesh.count : 0,
              tiles: tileMeshes.filter(m => m.isMesh && m.geometry === _hexGeo).length,
              tokens: Look.tokenShadowReport(state.players), shadowMap: renderer.shadowMap.enabled };
 }
@@ -3226,7 +3243,7 @@ function _initCityMaterials() {
     return {
         // With the board look's linear lighting, plain 0x282828 went to tar;
         // a cool slate asphalt and a warmer kerb stone keep the streets apart.
-        asphalt:    new THREE.MeshStandardMaterial({ color: Look.LOOK ? 0x3a3e47 : 0x282828, roughness: 0.95, metalness: 0.0 }),
+        asphalt:    new THREE.MeshStandardMaterial({ color: Look.LOOK ? 0x30333b : 0x282828, roughness: 0.95, metalness: 0.0 }),
         // What the city is BUILT ON, as opposed to what it is paved with. When
         // the districts were one solid band this was never visible and could
         // safely be asphalt too; now that there is ground between them, a road
