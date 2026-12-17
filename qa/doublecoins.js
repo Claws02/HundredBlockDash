@@ -104,7 +104,10 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
         // The reel stops on a game.
         await page.waitForFunction(() => {
             const t = document.getElementById('mg-intro-title');
-            return t && t.textContent !== 'SELECTING...' && document.getElementById('mg-intro-overlay').style.display !== 'none';
+            // The reel flicks through names first; the rules text arrives with
+            // the real one.
+            const d = document.getElementById('mg-intro-desc');
+            return t && d && d.textContent.trim().length > 0 && document.getElementById('mg-intro-overlay').style.display !== 'none';
         }, null, { timeout: 15000 });
         await page.waitForTimeout(450);
         const intro = await page.evaluate(() => {
