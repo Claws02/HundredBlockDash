@@ -18,6 +18,11 @@ what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](
 - **Did:** Each realm's ground starts one block early and lies over the end of the realm before it. That first row was a straight edge in the new realm's colour, so near b49 and b73 the next realm read as a hard-edged slab on the island. In `_buildHBDRibbon` (`src/engine/Renderer.js`) the first row now starts in the previous realm's colour, so the colour changes as a gradient across one block, and its inner points are pulled 10% to 70% of the way toward the next row, so the edge is ragged rather than ruler-straight. The two outer points stay put, so the island's outline doesn't change.
 - **Verified:** `qa/parsecheck.sh` clean. The hbdaudit fold check and its seam pictures in the Screenshots run on this branch.
 - **Left:** Phone check at b49 and b73. The narrow crystal spur is next.
+## 2026-12-17 · City Circuit: Back Alley thinned
+
+- **Did:** Back Alley still read busy from the play camera after the kerb tidy. Took 10 of its 22 steam vents, crate stacks and dumpsters out of the City Circuit layout, always the one standing closest to another, until each kind is down to 4 (steam vents 9 to 4, crates 7 to 4, dumpsters 6 to 4). The two neon signs stay. Regenerated `src/config/layouts/city_circuit.js` through `scripts/apply-layout.js` (181 to 171 items), so the file is still the editor's format.
+- **Verified:** `apply-layout.js` validated the layout. The cityaudit Back Alley pictures in the Screenshots run on this branch.
+- **Left:** Phone check: walk Back Alley once.
 
 ## 2026-12-16 · Hundred Block Dash: ground that doesn't fold, landmarks on land
 
