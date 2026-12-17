@@ -51,7 +51,7 @@ function _chip(seat, cls = '') {
  * the round has nothing to press: they are told who is playing and the card
  * stays up until the scoreboard replaces it.
  */
-export function showIntro(type, seats, playing, onGo) {
+export function showIntro(type, seats, playing, onGo, opts = {}) {
     const info = MG_INFO[type] || {};
     _layer(true);
     const card = _el('solo-card'), board = _el('solo-board');
@@ -60,6 +60,9 @@ export function showIntro(type, seats, playing, onGo) {
 
     if (_el('solo-icon'))  _el('solo-icon').textContent = info.icon || '🎮';
     if (_el('solo-title')) _el('solo-title').textContent = info.title || 'MINIGAME';
+    // A double coins game, as the host decided it (core/DoubleCoins.js). The
+    // flag arrives in the announcement; no phone rolls its own.
+    if (_el('solo-double')) _el('solo-double').style.display = opts.double ? '' : 'none';
     // The across-phones wording where there is one. MG_INFO's copy was written
     // for two people sharing a screen and talks about "your half" and "three
     // lives each" — which sends somebody looking for a second player who is not
@@ -123,8 +126,14 @@ export function beginNow() {
     _layer(false);
 }
 
-/** The scoreboard. Every device shows the same table. */
-export function showResults(type, table, winner, tied, paid) {
+/**
+ * The scoreboard. Every device shows the same table.
+ *
+ * `award` is what each seat was paid for the game, [{ seat, base, coins }],
+ * when the round pays out: `coins` is `base` doubled in a double coins game,
+ * and the row then shows the sum ("10 ×2 = 20").
+ */
+export function showResults(type, table, winner, tied, paid, award = null, double = false) {
     const info = MG_INFO[type] || {};
     _layer(true);
     const card = _el('solo-card'), board = _el('solo-board');
@@ -132,6 +141,7 @@ export function showResults(type, table, winner, tied, paid) {
     if (board) board.style.display = 'flex';
 
     if (_el('solo-board-title')) _el('solo-board-title').textContent = info.title || 'MINIGAME';
+    if (_el('solo-board-double')) _el('solo-board-double').style.display = double ? '' : 'none';
 
     const rows = (table || []).slice().sort((a, b) => b.score - a.score || a.seat - b.seat);
     if (_el('solo-rows')) {
@@ -139,14 +149,18 @@ export function showResults(type, table, winner, tied, paid) {
             const slot = PLAYER_SLOTS[r.seat] || PLAYER_SLOTS[0];
             const win  = r.seat === winner;
             const me   = r.seat === state.localSeat;
+            const a    = Array.isArray(award) ? award.find(x => x.seat === r.seat) : null;
+            const coins = !a ? ''
+                : double ? `<span class="sr-coins is-x2">🪙 ${a.base} ×2 = ${a.coins}</span>`
+                : `<span class="sr-coins">+${a.coins} 🪙</span>`;
             // A zero from somebody who never reported is not the same as a zero
             // from somebody who played badly, and pretending otherwise reads as
             // an insult. It is not distinguishable from here, so a zero is just
             // shown quietly.
-            return `<div class="solo-row${win ? ' is-win' : ''}${r.score === 0 ? ' is-quiet' : ''}" style="--sp:${slot.hex}">` +
+            return `<div class="solo-row${win ? ' is-win' : ''}${r.score === 0 ? ' is-quiet' : ''}${a ? ' has-coins' : ''}" style="--sp:${slot.hex}">` +
                    `<span class="sr-rank">${i + 1}</span>` +
                    `<span class="sr-name">${slot.icon} ${_esc(r.name)}${me ? '<span class="sr-you">YOU</span>' : ''}</span>` +
-                   `<span class="sr-score">${_fmt(type, r.score)}</span></div>`;
+                   `<span class="sr-score">${_fmt(type, r.score)}</span>${coins}</div>`;
         }).join('');
     }
     if (_el('solo-board-note')) {

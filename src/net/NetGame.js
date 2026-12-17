@@ -112,11 +112,13 @@ export function init(controller) {
     // Returning false means "not mine" — an offline match, or a client, which
     // never decides what the round is. The host picks the game and the seed;
     // every other device hears about both in the announcement.
-    GC.setOnlineContest((seats, done) => {
+    GC.setOnlineContest((seats, done, opts = {}) => {
         if (!Session.isHost()) return true;   // a client waits to be told
         const type = NetMinigame.pickGame(state.totalTurns + (state.currentRound || 0) * 7);
         if (!type) return false;
-        NetMinigame.hostRun(type, seats, done);
+        // Whether the round pays and whether it pays double travel with the
+        // round, so every phone shows what the host's board decided.
+        NetMinigame.hostRun(type, seats, done, { award: !!opts.award, double: !!opts.double });
         return true;
     });
 
@@ -271,7 +273,7 @@ function _replayScene(kind, p, Modal, UI) {
         // whole reason a parallel game crosses the wire cheaply. What is
         // mirrored is the announcement and, later, the scores.
         case 'soloGame':
-            import('./NetMinigame.js').then(N => N.playLocally(p.game, p.seed, p.seats || []));
+            import('./NetMinigame.js').then(N => N.playLocally(p.game, p.seed, p.seats || [], !!p.double));
             return;
         // The gate opened. Every device takes its card down and starts the
         // same game on this beat, which is what makes the clocks comparable.
@@ -381,7 +383,11 @@ function _replayScene(kind, p, Modal, UI) {
             if (p.id === BRIEFING_GATE) UI.closeBriefingNow();
             return;
         case 'turnBanner':
-            UI.showTurnBanner(p.seat, { sub: p.sub });
+            UI.showTurnBanner(p.seat, { sub: p.sub, round: p.round, hot: p.hot });
+            return;
+        case 'roundBanner':
+            // The host's own words; it hides itself after the same beat.
+            UI.showRoundBanner({ tag: p.tag, name: p.name, sub: p.sub, tone: p.tone });
             return;
         case 'gateEnd':
             document.getElementById('gate-overlay').style.display = 'none';

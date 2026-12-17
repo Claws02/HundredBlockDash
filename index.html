@@ -432,6 +432,9 @@
             <div id="mg-page-info">
                 <div style="font-size:56px;margin-bottom:10px;" id="mg-intro-icon">🎮</div>
                 <div class="mg-intro-title bfont" id="mg-intro-title">SELECTING...</div>
+                <!-- A double coins game (src/core/DoubleCoins.js). Shown by the board,
+                     never by claw-core, which does not know these rounds exist. -->
+                <div class="mg-double-badge bfont" id="mg-intro-double" style="display:none;">🪙 DOUBLE COINS! <span>every payout ×2</span></div>
                 <div class="mg-intro-desc" id="mg-intro-desc" style="font-family:'Nunito';color:rgba(255,255,255,.8);font-size:16px;max-width:340px;margin:0 auto 20px;line-height:1.5;"></div>
                 <button class="btn-close primary" id="btn-mg-intro-next">GOT IT →</button>
             </div>
@@ -478,6 +481,7 @@
             <div class="solo-kicker bfont" id="solo-kicker">EVERYONE PLAYS</div>
             <div class="solo-icon" id="solo-icon">🎮</div>
             <div class="solo-title bfont" id="solo-title">MINIGAME</div>
+            <div class="mg-double-badge bfont" id="solo-double" style="display:none;">🪙 DOUBLE COINS! <span>every payout ×2</span></div>
             <div class="solo-desc" id="solo-desc"></div>
             <div class="solo-players" id="solo-players"></div>
             <div class="solo-note" id="solo-note"></div>
@@ -489,6 +493,7 @@
         <div class="solo-board" id="solo-board" style="display:none;">
             <div class="solo-kicker bfont">RESULTS</div>
             <div class="solo-title bfont" id="solo-board-title">MINIGAME</div>
+            <div class="mg-double-badge bfont" id="solo-board-double" style="display:none;">🪙 DOUBLE COINS ×2</div>
             <div class="solo-rows" id="solo-rows"></div>
             <div class="solo-note" id="solo-board-note"></div>
         </div>
