@@ -42,6 +42,8 @@ jobs:
           nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
           npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
       - name: Online round on two phones (final score, then coins)
+        env:
+          QA_GAME: speedboat
         run: node qa/netmg.js
       - name: Print small copies into the log
         if: always()

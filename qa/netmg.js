@@ -122,15 +122,15 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
         // ---- start a round deliberately -------------------------------------
         // Waiting for one to come round naturally means playing six rounds of
         // board; the round is the thing under test, so it is started directly.
-        const started = await host.evaluate(async () => {
+        const started = await host.evaluate(async (forced) => {
             const N = await import('/src/net/NetMinigame.js');
             const S = (await import('/src/core/GameState.js')).state;
-            const type = N.pickGame(3);
+            const type = forced || N.pickGame(3);
             if (!type) return null;
             window.__mgWinner = undefined;
             N.hostRun(type, [0, 1], (w, table) => { window.__mgTable = table; window.__mgWinner = w; });
             return { type, seats: [0, 1], seat: S.localSeat };
-        });
+        }, process.env.QA_GAME || null);
         ok('there is a game that can be played across phones', !!started,
             'the registry has no parallel-tagged game');
         notes.push(`the round was ${started && started.type}`);
