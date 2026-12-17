@@ -212,11 +212,23 @@ function _settle() {
     _stopStandings();
     _round = null;
 
-    // A seat that never answered scores zero — which is what not playing is
-    // worth, and keeps the round finishable whatever any one phone is doing.
-    // `answered` tells a real zero from a phone that never reported.
-    const table = r.seats.map(seat => ({ seat, score: r.scores[seat] === undefined ? 0 : r.scores[seat],
-                                         answered: r.scores[seat] !== undefined }));
+    // A seat that never answered scores the progress it last ticked in: in a
+    // time trial somebody else finished first, a player halfway round the
+    // course is halfway, not nowhere. The host's own seat is read straight off
+    // its game. A phone that never ticked either scores zero, which is what
+    // not playing is worth and keeps the round finishable whatever any one
+    // phone is doing. `answered` tells a final score from the rest; `live`
+    // marks a score taken from progress.
+    const live = r.live || {};
+    if (r.started && r.seats.includes(state.localSeat) && r.scores[state.localSeat] === undefined
+        && SoloArena.isSolo()) {
+        live[state.localSeat] = Number(SoloArena.liveScore()) || 0;
+    }
+    const table = r.seats.map(seat => {
+        const answered = r.scores[seat] !== undefined;
+        const fromLive = !answered && live[seat] !== undefined;
+        return { seat, score: answered ? r.scores[seat] : (fromLive ? live[seat] : 0), answered, live: fromLive };
+    });
     const best = Math.max(...table.map(t => t.score));
     const tied = table.filter(t => t.score === best);
     // A tie goes to the lowest seat rather than to a coin flip. Every device
