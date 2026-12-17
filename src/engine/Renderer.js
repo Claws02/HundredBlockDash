@@ -728,13 +728,28 @@ function _buildHBDSkirt(last) {
     boardGrp.add(mesh);
 }
 
+const CROWN_FADE = [18, 42];
 function _buildCrownBeacon(pos) {
     const grp = new THREE.Group();
     grp.position.set(pos.x, 0, pos.z);
     // Light pillar
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 24, 16, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0.16, side: THREE.DoubleSide }));
+    const pillarMat = new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0.16,
+        side: THREE.DoubleSide, depthWrite: false });
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 24, 16, 1, true), pillarMat);
     pillar.position.y = 11; grp.add(pillar);
+    // A BEACON FROM AFAR, NOT A WALL UP CLOSE. From the map view and from
+    // most of the path the pillar is what tells you where the finish is. From
+    // the last few spaces (b94 to b99) the play camera is inside or right
+    // beside it, and a pale cylinder filled the whole view. So it fades with
+    // the camera's distance: gone inside CROWN_FADE[0], full past [1]. The
+    // ring stays, so the goal is still marked when you are standing at it.
+    const at = new THREE.Vector3();
+    pillar.onBeforeRender = (_r, _s, cam) => {
+        pillar.getWorldPosition(at);
+        const d = Math.hypot(cam.position.x - at.x, cam.position.z - at.z);
+        const k = Math.max(0, Math.min(1, (d - CROWN_FADE[0]) / (CROWN_FADE[1] - CROWN_FADE[0])));
+        pillarMat.opacity = 0.16 * k;
+    };
     // Floating gold ring
     const ring = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.18, 10, 28),
         new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.2, metalness: 0.9, roughness: 0.2 }));

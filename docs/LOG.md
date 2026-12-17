@@ -8,6 +8,11 @@ what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](
 - **Did:** From the map view the ground between the districts read as a floor of tiles: a painted street grid with nothing standing on it. Three redraws of the texture did not fix that, because a flat block reads as a tile however it is painted. `_buildCityInfill` in `src/engine/Renderer.js` now puts one or two low buildings (2.6 to 8.5 units, taller toward the rim) on every free block of the ground texture, on the texture's own lattice and inset, square to its street grid. The texture's parks and reservoirs stay open. The board road corridor (13.5 from the track), the ring road, the spurs, the avenues and anything already standing keep their ground. It is one merged mesh with one material (window texture in world units, plain roofs, no shadow casting). `_avenues()` is now shared with `_buildTraffic`. `cityInfillReport()` gives the counts for QA.
 - **Verified:** `qa/parsecheck.sh` clean. Screenshots run on this branch: see the PR.
 - **Left:** Phone check from the map view and the play camera. Hundred Block Dash and Star Territory are unchanged.
+## 2026-12-17 · Hundred Block Dash: the Crown's light pillar fades up close
+
+- **Did:** The Crown's light pillar (a pale cylinder 24 tall) filled the play view of the last spaces, b94 to b99, because the camera is inside or beside it there. In `_buildCrownBeacon` (`src/engine/Renderer.js`) it now fades with the camera's ground distance: gone inside 18 units, full past 42 (`CROWN_FADE`), and it no longer writes depth, so it can't hide what is behind it. The gold ring stays at full strength, so the finish is still marked from the last spaces.
+- **Verified:** `qa/parsecheck.sh` clean. The hbdaudit play-camera tour pictures in the Screenshots run on this branch cover b93 to b99.
+- **Left:** Phone check: walk the last ten spaces once.
 
 ## 2026-12-16 · Hundred Block Dash: ground that doesn't fold, landmarks on land
 
