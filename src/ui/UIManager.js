@@ -378,6 +378,15 @@ export function updateUI() {
     if (state.gameState === 'PRE_ROLL' || state.gameState === 'ACKNOWLEDGE') {
         updateContracts();
     }
+    updateRoundReadout();
+
+    applyOrientation();
+}
+
+// The persistent round counter. Part of updateUI(), and called on its own when
+// a round banner goes up — those take the screen before the turn's HUD refresh,
+// and the counter behind them should already say the round they announce.
+export function updateRoundReadout() {
     if (ActiveMap.has('roundLimit')) {
         updateRoundCounter(state.currentRound, state.cityRounds || CITY_DEFAULT_ROUNDS);
     } else {
@@ -393,8 +402,6 @@ export function updateUI() {
             el.classList.remove('rc-final');
         }
     }
-
-    applyOrientation();
 }
 
 // ---- Screen orientation ----
@@ -812,6 +819,7 @@ export function showStretchBanner() {
 // snapshot that may be a beat behind.
 export function showRoundBanner({ tag = '', name = '', sub = '', tone = 'final' } = {}) {
     Scenes.emit('roundBanner', { tag, name, sub, tone });
+    updateRoundReadout();
     const el = document.getElementById('final-round');
     if (!el) return;
     el.innerHTML = DualRead.dualHTML(

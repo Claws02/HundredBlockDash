@@ -30,7 +30,7 @@ async function boot(browser, run, errors) {
     while (Date.now() - t0 < 240000) {
         st = await page.evaluate(async () => {
             (await import('/src/engine/Renderer.js')).skipFlyover();
-            for (const id of ['btn-msg-continue', 'btn-cb-start']) { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }
+            for (const id of ['btn-msg-continue', 'btn-cb-start', 'btn-hbd-story-begin']) { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }
             return window.__QA.snapshot().gameState;
         }).catch(() => '');
         if (st === 'PRE_ROLL') break;
