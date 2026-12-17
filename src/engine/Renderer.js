@@ -1130,10 +1130,12 @@ function _buildHBDShopMesh(idx, pos) {
         fruit.scale.set(1.1, 0.55, 1.2); fruit.position.set(-0.15, 1.33, -1.05 + i * 0.7); shopGrp.add(fruit);
     }
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 });
-    // The gold sign is a header board on the tall back posts, facing the road
-    // over the top of the awning. (It used to stand across the stall at the
-    // awning's height and cut through the stripes.)
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 1.8), signMat); sign.position.set(0.55, 2.85, 0); shopGrp.add(sign);
+    // The gold sign is a board on the tall back posts, above the awning, tipped
+    // back so it faces both the road and the play camera looking down. (It
+    // used to stand across the stall at the awning's height and cut through
+    // the stripes; stood upright, the steep play camera saw only its edge.)
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.65, 1.9), signMat);
+    sign.position.set(0.5, 3.0, 0); sign.rotation.z = -0.8; shopGrp.add(sign);
     shopGrp.userData = { idx, type: '_shop' };
     boardGrp.add(shopGrp); tileMeshes.push(shopGrp);
 }
