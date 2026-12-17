@@ -11,6 +11,7 @@ import * as ActiveMap from '../config/ActiveMap.js';
 import * as Stars from '../core/Stars.js';
 import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
+import { buildRealmLife } from './RealmLife.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
 import { TILE_HEIGHT, TILE_TOP, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
 import { iconLift, easeLift } from './IconClear.js';
@@ -445,7 +446,55 @@ function _buildHBDScene() {
 
     // 6) The Crown beacon at the finish.
     _buildCrownBeacon(getPos(cfg.finish).clone());
+
+    // 7) The realms' wildlife and ambient motion (RealmLife.js).
+    _buildRealmLife(cfg, realmGroups);
 }
+
+// ---- Realm life ----
+//
+// Birds, deer and rabbits in the woods, bubbling lava and embers in the Ember
+// Wastes, fireflies and glowing mushrooms in the Fae Glade, drifting shards and
+// a comet in the Void. Seven draw calls in all, animated on the GPU from one
+// clock (see RealmLife.js); this hands it the board it has to keep clear of.
+let _realmLife = null;
+function _buildRealmLife(cfg, realmGroups) {
+    if (_realmLife) { _realmLife.dispose(); _realmLife = null; }
+    boardGrp.updateMatrixWorld(true);
+    const obstacles = [], landmarks = [], pools = [];
+    const box = new THREE.Box3(), c = new THREE.Vector3(), w = new THREE.Vector3();
+    boardGrp.children.forEach(g => {
+        const model = g.userData?.kit?.model;
+        const cat = model && CityKit.MODELS[model]?.cat;
+        if (!cat || cat === 'scatter') return;
+        box.setFromObject(g);
+        if (box.isEmpty()) return;
+        box.getCenter(c);
+        const r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+        if (cat === 'landmark') landmarks.push({ key: model.replace(/^lm-/, ''), x: g.position.x, z: g.position.z, top: box.max.y, r });
+        // Pieces that hover (the Void's shards, the planet) leave the ground free.
+        if (box.min.y < GROUND_Y + 0.5) obstacles.push({ x: c.x, z: c.z, r });
+        if (model === 'decor-ember') g.traverse(o => {
+            if (!o.isMesh || o.geometry?.type !== 'CircleGeometry') return;
+            o.getWorldPosition(w);
+            pools.push({ x: w.x, y: w.y, z: w.z, r: o.geometry.parameters.radius * g.scale.x });
+        });
+    });
+    _realmLife = buildRealmLife({
+        realms: Object.entries(realmGroups).map(([key, idxs]) => ({ key, idxs })),
+        pos: i => getPos(i),
+        normal: i => _pathNormal(i / _hbdMax),
+        half: (i, side) => _hbdHalf(i, side),
+        groundAt: _hbdGroundAt,
+        keyOf: i => getBiomeForSpace(i).key,
+        last: cfg.finish,
+        obstacles, landmarks, pools,
+        dot: _dotTexture(),
+    });
+    boardGrp.add(_realmLife.group);
+}
+/** QA: the realms' life (qa/realms.js), or null off Hundred Block Dash. */
+export function qaRealmLife() { return _realmLife; }
 
 // Bounding box (XZ) of the whole path, with padding.
 function _hbdBounds(pad = 0) {
@@ -750,6 +799,7 @@ export function init(container) {
     container.innerHTML = '';
     const isHBD = ActiveMap.isLinear();
 
+    if (_realmLife) { _realmLife.dispose(); _realmLife = null; }
     if (isHBD) {
         buildHBDPositions();
         boardCurve = boardCurve; // already set
@@ -2612,6 +2662,9 @@ function _loop(ts) {
     });
 
     if (_cityLive.length) _animateCityLife(time, dt);
+    // Realm life stands still while the match is paused (dt is 0) and under
+    // Battery saver, like the city's traffic.
+    if (_realmLife) _realmLife.tick(_batteryOn ? 0 : dt, _reduceMotion(), camera && camera.position);
     _fadeOccluders(dt);
 
     // A BUDDY SPACE breathes, so it reads as live rather than painted on.
@@ -6153,6 +6206,7 @@ function _spanDeadCottonwood(i) {
 export function cleanup() {
     if (_cityEnvGroup) { scene?.remove(_cityEnvGroup); _cityEnvGroup = null; }
     _cityLive.length = 0;
+    if (_realmLife) { _realmLife.dispose(); _realmLife = null; }
     if (_CM) { Object.values(_CM).forEach(m => { try { m.dispose?.(); } catch(e){} }); _CM = null; }
     Object.values(textureCache).forEach(t => t.dispose());
     Object.keys(textureCache).forEach(k => delete textureCache[k]);

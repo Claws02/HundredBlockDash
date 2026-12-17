@@ -51,6 +51,7 @@ jobs:
           if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
           if want districts; then node qa/districts.js           || echo "districts failed"; fi
           if want crowd;     then node qa/crowd.js             || echo "crowd failed"; fi
+          if want realms;    then node qa/realms.js            || echo "realms failed"; fi
           if want branchgag; then node qa/branchgag.js city_circuit   || echo "branchgag city failed"
                                   node qa/branchgag.js star_territory || echo "branchgag star failed"; fi
       - name: Print small copies into the log
