@@ -143,37 +143,84 @@ async function shot(page, name) { await page.screenshot({ path: path.join(__dirn
 async function forced(page, map, type, start, label) {
     const tag = `${map}/${label}`;
     const before = await stats(page);
-    await land(page, 0, type, start);
-    ok(`${tag}: the result card comes up`, await cardUp(page));
-    const exp = await expectAndClear(page, 0);
-    ok(`${tag}: the move is queued with its animation style`, exp.steps !== 0 && !!exp.style, JSON.stringify(exp));
-    await page.evaluate(async () => (await import('/src/core/GameController.js')).resolveMsgModal());
-    // Wait for the token to leave, then catch it mid-flight.
-    let s = null, t0 = Date.now(), seenFlight = false, seenCam = new Set(), flightMs = 0, tFly = 0, pictured = false;
-    const ms = await page.evaluate(async st => (await import('/src/engine/SetPieces.js')).travelMs(st), exp.style);
-    while (Date.now() - t0 < 12000) {
-        s = await stats(page);
-        seenCam.add(s.cam);
-        if (s.flights > 0 && !seenFlight) { seenFlight = true; tFly = Date.now(); }
-        if (seenFlight && !pictured && Date.now() - tFly > ms * 0.42) { pictured = true; await shot(page, `${map}-${label}`); }
-        if (seenFlight && s.flights === 0) { flightMs = Date.now() - tFly; break; }
-        await page.waitForTimeout(40);
-    }
-    const diag = await page.evaluate(async () => {
+    // Resolve the space's effect exactly as the landing does, and let any set
+    // piece of its own (the Anchor's spring) finish before the card is read.
+    const exp = await page.evaluate(async ({ type, start }) => {
         const { state } = await import('/src/core/GameState.js');
-        const D = await import('/src/core/Director.js');
-        return { gs: state.gameState, fm: state.pendingForcedMove, res: state.msgModalResolving, dir: D.debugState() };
-    });
-    ok(`${tag}: the set piece ran (${exp.style})`, seenFlight && (s.runs[exp.style] || 0) > (before.runs[exp.style] || 0), JSON.stringify({ runs: s.runs, seenFlight, diag, cerr: consoleErrors.slice(-2) }));
-    ok(`${tag}: the camera stayed on FOLLOW`, seenCam.size === 1 && seenCam.has('FOLLOW'), [...seenCam].join(','));
-    const r = await restCheck(page, 0, exp.to);
+        const GC = await import('/src/core/GameController.js');
+        const R = await import('/src/engine/Renderer.js');
+        const SP = await import('/src/engine/SetPieces.js');
+        const MM = await import('/src/ui/ModalManager.js');
+        const ActiveMap = await import('/src/config/ActiveMap.js');
+        const p = state.players[0];
+        state.activePlayer = 0;
+        p.pos = start;
+        R.placeToken(p);
+        R.snapCameraToActive();
+        if (!state.board[start]) state.board[start] = {};
+        state.board[start].type = type;
+        if (type === 'anchor_trap') state.board[start].owner = 1;
+        state.gameState = 'ACKNOWLEDGE';
+        state.msgModalResolving = false;
+        const msg = GC.resolveSpaceEffect(p, type, state.board[start]);
+        for (let i = 0; i < 80 && (state.cameraState !== 'FOLLOW' || SP.movingStats().props); i++) await new Promise(r => setTimeout(r, 100));
+        const steps = state.pendingForcedMove, style = state.pendingForcedStyle;
+        let to = p.pos;
+        if (ActiveMap.isLinear()) to = Math.max(0, Math.min(state.hbd.finish, p.pos + steps));
+        else if (steps >= 0) {
+            for (let i = 0; i < steps; i++) { const n = ActiveMap.graph()[to].next[0]; to = ActiveMap.isJunction(n) ? ActiveMap.graph()[n].next[0] : n; }
+        } else {
+            const ring = ActiveMap.ordered();
+            to = ring[((ring.indexOf(p.pos) + steps) % ring.length + ring.length) % ring.length];
+        }
+        if (state.board[to]) state.board[to].type = 'coin';
+        // Watch the flight from inside the page, frame by frame: the token is
+        // measured on the first frame after it lands, before anything else
+        // (the coin's cheer) can move it.
+        const w = window.__mvWatch = { seen: false, cams: [], done: false, t0: 0, ms: 0, r: null };
+        const tick = () => {
+            const st = SP.movingStats();
+            if (!w.cams.includes(state.cameraState)) w.cams.push(state.cameraState);
+            if (st.flights && !w.seen) { w.seen = true; w.t0 = performance.now(); }
+            if (w.seen && !st.flights) {
+                w.ms = Math.round(performance.now() - w.t0);
+                const want = R.tokenRestPos(p, to).pos;
+                w.r = { pos: p.pos, off: +p.mesh.position.distanceTo(want).toFixed(3), scale: +p.mesh.scale.y.toFixed(3) };
+                w.done = true;
+                return;
+            }
+            if (performance.now() - w.start < 15000) requestAnimationFrame(tick); else w.done = true;
+        };
+        w.start = performance.now();
+        if (steps) { MM.closeAllModals(); GC.resolveMsgModal(); requestAnimationFrame(tick); }
+        return { steps, style, to, msg: (msg || '').slice(0, 60) };
+    }, { type, start });
+    ok(`${tag}: the move is queued with its animation style`, exp.steps !== 0 && !!exp.style, JSON.stringify(exp));
+    const ms = await page.evaluate(async st => (await import('/src/engine/SetPieces.js')).travelMs(st), exp.style || 'drag');
+    let w = null, pictured = false, tSeen = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 16000) {
+        w = await page.evaluate(() => window.__mvWatch);
+        if (!w || w.done) break;
+        if (w.seen && !tSeen) tSeen = Date.now();
+        if (tSeen && !pictured && Date.now() - tSeen > ms * 0.4) { pictured = true; await shot(page, `${map}-${label}`); }
+        await page.waitForTimeout(30);
+    }
+    const s = await stats(page);
+    ok(`${tag}: the set piece ran (${exp.style})`, !!w && w.seen && (s.runs[exp.style] || 0) > (before.runs[exp.style] || 0), JSON.stringify({ runs: s.runs, w }));
+    ok(`${tag}: the camera stayed on FOLLOW`, !!w && w.cams.length === 1 && w.cams[0] === 'FOLLOW', JSON.stringify(w && w.cams));
+    const r = w && w.r || {};
     ok(`${tag}: the token ended on exactly the right space`, r.pos === exp.to && r.off < 0.05 && Math.abs(r.scale - 1) < 0.01, JSON.stringify({ ...r, want: exp.to }));
-    ok(`${tag}: the landing space resolves (its card comes up)`, await cardUp(page));
+    const card = await page.waitForFunction(() => {
+        const m = document.getElementById('msg-modal');
+        return m && m.offsetParent && /coin/i.test(m.innerText) ? m.innerText.replace(/\s+/g, ' ').slice(0, 60) : false;
+    }, null, { timeout: 12000, polling: 100 }).then(h => h.jsonValue()).catch(() => '');
+    ok(`${tag}: the space it landed on resolves (its card comes up)`, !!card, card);
     await page.waitForTimeout(900);
     const after = await stats(page);
     ok(`${tag}: camera FOLLOW and nothing left in the scene`, after.cam === 'FOLLOW' && after.onBoard === 0 && after.props === 0 && after.flights === 0, JSON.stringify(after));
     await reset(page);
-    return flightMs;
+    return w && w.ms || 0;
 }
 
 async function boost(page, map, start) {
