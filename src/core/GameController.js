@@ -25,6 +25,7 @@ import { initContracts, checkContract as _checkContract } from './Contracts.js';
 import { earnCoins, loseCoins } from './Economy.js';
 import * as Storage from './Storage.js';
 import * as Director from './Director.js';
+import * as Rounds from './Rounds.js';
 import { SCENE, BOT_THINK } from '../config/SceneTiming.js';
 import { sfx, haptic, setMusicMood } from '../claw-core/engine/AudioManager.js';
 import * as Renderer from '../engine/Renderer.js';
@@ -406,12 +407,14 @@ export function startGame(resume = null) {
     _pendingStepsAfterGate = 0;
     _buddyRemindedRound = -1;
     _finalRoundAnnounced = false;
+    _stretchAnnounced = false;
     if (resume) {
         const m = resume.extra || {};
         _gateFromTurnStart    = !!m.gateFromTurnStart;
         _pendingStepsAfterGate = m.pendingStepsAfterGate || 0;
         _buddyRemindedRound   = m.buddyRemindedRound ?? -1;
         _finalRoundAnnounced  = !!m.finalRoundAnnounced;
+        _stretchAnnounced     = !!m.stretchAnnounced;
     } else {
         MatchSave.clear();     // a new match: the old save is no longer the game in hand
     }
@@ -610,10 +613,25 @@ export function startPreRoll() {
     // banner nobody has time to read is not an announcement.
     if (_finalRoundDue()) {
         _finalRoundAnnounced = true;
+        _stretchAnnounced = true;    // the last call supersedes the heads-up
+        // ...and takes over its beat. A stretch hold still on the clock would
+        // re-enter the turn start under the final banner and take it down.
+        Director.cancel(_stretchHold); _stretchHold = null;
         state.gameState = 'ACKNOWLEDGE';
         UIManager.showFinalRoundBanner(_cityRounds());
         sfx('land_bad');
         Director.hold('FINAL_ROUND', startPreRoll);
+        return;
+    }
+    // The start of the last stretch — "LAST 5 ROUNDS" in City, "FINAL STRETCH"
+    // when the Dash leader is about five rolls from the Crown. Once a match,
+    // and it holds the beat the same way the final round does.
+    if (_stretchDue()) {
+        _stretchAnnounced = true;
+        state.gameState = 'ACKNOWLEDGE';
+        UIManager.showStretchBanner();
+        sfx('land_bad');
+        _stretchHold = Director.hold('FINAL_ROUND', () => { _stretchHold = null; startPreRoll(); });
         return;
     }
     // The round's buddy news, before anybody rolls — and before PRE_ROLL is
@@ -2016,6 +2034,24 @@ function _finalRoundDue() {
     return total > 1 && state.currentRound === total - 1;
 }
 
+// The last stretch. City: the first round of the last five (the last three in
+// a 6-round match), but never the final round itself, which has its own banner.
+// Hundred Block Dash has no fixed end, so it is the leader's distance to the
+// Crown: within about five average d6 rolls.
+let _stretchAnnounced = false;
+let _stretchHold = null;
+function _stretchDue() {
+    if (_stretchAnnounced) return false;
+    if (state.selectedMap === 'hundred_block_dash') {
+        const gap = Rounds.hbdLeaderGap();
+        return gap > 0 && gap <= Rounds.HBD_STRETCH_BLOCKS;
+    }
+    if (!ActiveMap.has('roundLimit')) return false;
+    const total = _cityRounds();
+    const n = Rounds.cityStretchLen(total);
+    return total > 2 && state.currentRound >= total - n && state.currentRound < total - 1;
+}
+
 let _buddyRemindedRound = -1;
 function _buddyReportDue() {
     if (!ActiveMap.has('buddies')) return false;
@@ -2057,7 +2093,8 @@ export function buddyReport() {
 // uninterrupted one would have.
 function _turnMemory() {
     return { gateFromTurnStart: _gateFromTurnStart, pendingStepsAfterGate: _pendingStepsAfterGate,
-             finalRoundAnnounced: _finalRoundAnnounced, buddyRemindedRound: _buddyRemindedRound };
+             finalRoundAnnounced: _finalRoundAnnounced, stretchAnnounced: _stretchAnnounced,
+             buddyRemindedRound: _buddyRemindedRound };
 }
 
 export function proceedTurn() {

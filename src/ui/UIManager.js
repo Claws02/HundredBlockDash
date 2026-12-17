@@ -19,6 +19,7 @@ import * as ActiveMap from '../config/ActiveMap.js';
 import * as Stars from '../core/Stars.js';
 import { MAP_REGISTRY } from '../config/MapRegistry.js';
 import * as Storage from '../core/Storage.js';
+import { roundInfo, cityStretchLen, stretchBannerText } from '../core/Rounds.js';
 
 // World units panned per pixel of drag on the map view.
 const MAP_DRAG_GAIN = 0.055;
@@ -377,16 +378,30 @@ export function updateUI() {
     if (state.gameState === 'PRE_ROLL' || state.gameState === 'ACKNOWLEDGE') {
         updateContracts();
     }
-    if (ActiveMap.has('bounties')) {
+    updateRoundReadout();
+
+    applyOrientation();
+}
+
+// The persistent round counter. Part of updateUI(), and called on its own when
+// a round banner goes up — those take the screen before the turn's HUD refresh,
+// and the counter behind them should already say the round they announce.
+export function updateRoundReadout() {
+    if (ActiveMap.has('roundLimit')) {
         updateRoundCounter(state.currentRound, state.cityRounds || CITY_DEFAULT_ROUNDS);
     } else {
         const el = document.getElementById('round-counter');
         // Keep the +finish-bonus goal visible at all times so players know the
         // race to the Crown is worth a big coin boost (even though coins win).
-        if (el) el.textContent = (state.totalTurns > 0 ? `TURN ${state.totalTurns}` : 'TURN 1') + `  ·  🏁 Crown +${HBD_FINISH_BONUS}`;
+        // It says ROUND, like City and like the turn banner: one word for the
+        // same thing everywhere it is on screen.
+        if (el) {
+            const ri = roundInfo();
+            el.textContent = `ROUND ${ri.round}  ·  🏁 Crown +${HBD_FINISH_BONUS}`;
+            el.classList.toggle('rc-stretch', ri.stretch);
+            el.classList.remove('rc-final');
+        }
     }
-
-    applyOrientation();
 }
 
 // ---- Screen orientation ----
@@ -505,10 +520,21 @@ export function displayRound(completed, total) {
     return Math.min((completed || 0) + 1, total || 1);
 }
 
+// In the last stretch the counter also says how many rounds are left (this one
+// included) and warms up, so the end of the match is visible on every turn and
+// not only in the one banner that announced it.
 export function updateRoundCounter(current, total) {
     const el = document.getElementById('round-counter');
-    const max = total || 20;
-    if (el) el.textContent = `ROUND ${displayRound(current, max)}/${max}`;
+    if (!el) return;
+    const max  = total || 20;
+    const left = Math.max(1, max - (current || 0));
+    const final   = left === 1;
+    const stretch = left <= cityStretchLen(max);
+    el.textContent = final   ? `FINAL ROUND ${max}/${max}`
+                   : stretch ? `ROUND ${displayRound(current, max)}/${max} · ${left} LEFT`
+                   : `ROUND ${displayRound(current, max)}/${max}`;
+    el.classList.toggle('rc-stretch', stretch);
+    el.classList.toggle('rc-final', final);
 }
 
 // ---- Contracts Strip ----
@@ -771,17 +797,45 @@ function _wireJunctionEvents() {
 // press: it owns the screen for SCENE.FINAL_ROUND and then the turn begins.
 
 export function showFinalRoundBanner(total) {
+    showRoundBanner({
+        tag:  `ROUND ${total} OF ${total}`,
+        name: 'FINAL ROUND',
+        sub:  'Most coins at the end wins the city. Spend what you have.',
+        tone: 'final',
+    });
+}
+
+// The start of the last stretch: "LAST 5 ROUNDS" in City, "FINAL STRETCH" in
+// Hundred Block Dash. Shown once a match, warmer than the final round's red —
+// it is a heads-up, not the last call.
+export function showStretchBanner() {
+    const t = stretchBannerText();
+    showRoundBanner({ tag: t.tag, name: t.name, sub: t.sub, tone: 'warm' });
+}
+
+// The one drawing of a round announcement. Both banners above go through here,
+// and so does a phone that joined online: the host's words arrive on the
+// `roundBanner` scene and are drawn as they are, not recomputed from a
+// snapshot that may be a beat behind.
+export function showRoundBanner({ tag = '', name = '', sub = '', tone = 'final' } = {}) {
+    Scenes.emit('roundBanner', { tag, name, sub, tone });
+    updateRoundReadout();
     const el = document.getElementById('final-round');
     if (!el) return;
     el.innerHTML = DualRead.dualHTML(
-        `<div class="fr-tag bfont">ROUND ${total} OF ${total}</div>`
-        + `<div class="fr-name bfont">FINAL ROUND</div>`
-        + `<div class="fr-sub">Most coins at the end wins the city. Spend what you have.</div>`);
+        `<div class="fr-tag bfont">${_esc(tag)}</div>`
+        + `<div class="fr-name bfont">${_esc(name)}</div>`
+        + `<div class="fr-sub">${_esc(sub)}</div>`);
+    el.classList.toggle('fr-warm', tone === 'warm');
     el.style.display = 'flex';
     el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     applyOrientation();
     clearTimeout(el._hideTimer);
     el._hideTimer = setTimeout(() => { el.style.display = 'none'; }, SCENE.FINAL_ROUND);
+}
+
+function _esc(t) {
+    return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
 export function hideFinalRoundBanner() {
@@ -791,9 +845,18 @@ export function hideFinalRoundBanner() {
     el.style.display = 'none';
 }
 
+// The FINAL round banner specifically. The stretch banner shares the element
+// in its warm key, and "the last call is up" must not read true for it.
 export function finalRoundBannerUp() {
     const el = document.getElementById('final-round');
-    return !!el && getComputedStyle(el).display !== 'none';
+    return !!el && getComputedStyle(el).display !== 'none' && !el.classList.contains('fr-warm');
+}
+
+// Either round announcement — final or stretch — and which one.
+export function roundBannerUp() {
+    const el = document.getElementById('final-round');
+    if (!el || getComputedStyle(el).display === 'none') return null;
+    return el.classList.contains('fr-warm') ? 'stretch' : 'final';
 }
 
 // ---- Roll callout ----------------------------------------------------------
@@ -1364,7 +1427,12 @@ export function showRealmBanner(realm) {
 let _lastAnnouncedTurn = -1;
 
 export function showTurnBanner(playerIdx, opts = {}) {
-    Scenes.emit('turnBanner', { seat: playerIdx, sub: opts.sub });
+    // The round rides on the payload so a phone that joined draws the host's
+    // round, not one worked out from a snapshot that may be a turn behind.
+    const ri = roundInfo();
+    const round = opts.round || ri.line;
+    const hot   = opts.round ? !!opts.hot : (ri.stretch || ri.final);
+    Scenes.emit('turnBanner', { seat: playerIdx, sub: opts.sub, round, hot });
     const el = document.getElementById('turn-banner');
     if (!el) return;
     const p = state.players[playerIdx];
@@ -1396,7 +1464,8 @@ export function showTurnBanner(playerIdx, opts = {}) {
         const mine = hudMode() === 'duo' ? edge === playerIdx : edge === 0;
         card.innerHTML =
             `<span class="tb-ic">${icon}</span>` +
-            `<span class="tb-txt"><span class="tb-name bfont">${p.name.toUpperCase()}` +
+            `<span class="tb-txt"><span class="tb-round bfont${hot ? ' tb-round-hot' : ''}">${_esc(round)}</span>` +
+            `<span class="tb-name bfont">${p.name.toUpperCase()}` +
             `${isMe ? '<span class="tb-you">YOU</span>' : ''}</span>` +
             `<span class="tb-sub">${mine ? sub : 'their turn'}</span></span>`;
         card.style.setProperty('--tb-col', col);

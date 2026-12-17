@@ -35,6 +35,10 @@ export const SCENE_TIER = {
     message:      TIER.SHARED,   // the result / announcement card
     buddyReport:  TIER.SHARED,
     turnBanner:   TIER.SHARED,   // whose go it is — everybody needs to know
+    // FINAL ROUND, LAST 5 ROUNDS, FINAL STRETCH: the end of the match is the
+    // table's news. It holds the host's beat, so a phone without it would see
+    // three seconds of nothing happening.
+    roundBanner:  TIER.SHARED,
     // A beat the whole table has to acknowledge before anybody moves on.
     // `gateCount` keeps the waiting visible; `gateOpen` releases it. See
     // net/ReadyGate.js.
