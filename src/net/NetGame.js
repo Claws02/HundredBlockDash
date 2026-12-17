@@ -381,7 +381,11 @@ function _replayScene(kind, p, Modal, UI) {
             if (p.id === BRIEFING_GATE) UI.closeBriefingNow();
             return;
         case 'turnBanner':
-            UI.showTurnBanner(p.seat, { sub: p.sub });
+            UI.showTurnBanner(p.seat, { sub: p.sub, round: p.round, hot: p.hot });
+            return;
+        case 'roundBanner':
+            // The host's own words; it hides itself after the same beat.
+            UI.showRoundBanner({ tag: p.tag, name: p.name, sub: p.sub, tone: p.tone });
             return;
         case 'gateEnd':
             document.getElementById('gate-overlay').style.display = 'none';
