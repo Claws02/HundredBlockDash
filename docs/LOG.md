@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-16 · City Circuit: street props square to the kerb
+
+- **Did:** Props beside the road (bins, crates, dumpsters, kiosks, benches, parked cars and the like, matched by `KERB_MODELS` in `src/engine/Renderer.js`) were standing at any angle and any distance from the road, which is most of the "cluttered" look. `_kerbAlign` now turns each one square to the road, long side along the kerb, and sets it back on one kerb line (`CLEAR_RAD` + its own depth + `KERB_GAP` 0.7), for props within `KERB_REACH` 9 of the road. `qa/cityaudit.js` now stands the active token on each space for its tour pictures, so the see-through fade on buildings between camera and token is part of what it photographs, and prints a KERBSIDE TIDY count (`kerbReport()`).
+- **Verified:** `cityaudit` in CI (run 49863421208): 51 props squared to the kerb, 0 footprint overlaps, 0 floating, no page errors, 46 tour pictures; z-fighting 3 pass.
+- **Left:** Back Alley still reads busy from the play camera; thinning its props is the next step. Phone check: Back Alley and the Promenade from the play camera.
+
 ## 2026-12-16 · City Circuit: buildings no longer stand in each other, neon signs on posts
 
 - **Did:** After the clearance pass, `_placeItems` now runs a separation pass (`_separateScenery` in `src/engine/Renderer.js`): it takes each solid item's true footprint (an oriented box from its meshes, ignoring steam and glow), finds pairs that overlap, and moves the lesser item out (a prop before a building, a building before an HQ; landmarks never move), then checks the moved item is still clear of the road. Lamps, trees, benches, signs, cars, spans and other things meant to stand close are left alone. The two Back Alley neon signs were hanging 2.1 units above the pavement with nothing holding them; each now stands on a post (`src/engine/CityKit.js`). `qa/cityaudit.js` now reports true-footprint overlaps and fails on any (the old world-aligned box count stays as a hint).

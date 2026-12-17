@@ -384,7 +384,7 @@ function _hbdLaid(cfg) {
 }
 
 function _buildHBDScene() {
-    _trackClearLog.length = 0;
+    _trackClearLog.length = 0; _kerbLog.length = 0;
     const cfg     = state.hbd || HBD_DEFAULT_CONFIG;
     const laid    = _hbdLaid(cfg);
     const realmGroups = {};   // key → list of block indices
@@ -3624,7 +3624,7 @@ function _placeItems(items, parent, y, opts) {
         // landmarks stand far enough back that they never did.
         if (M.occlude) _canOcclude(g, M.half * (it.hq ? 1.35 : 1) * scale);
         parent.add(g);
-        if (segs) _clearOfTrack(g, parent, segs);
+        if (segs) { _kerbAlign(g, parent, segs); _clearOfTrack(g, parent, segs); }
         placed.push(g);
     });
     if (opts.clear) _separateScenery(placed, parent, segs);
@@ -3677,7 +3677,7 @@ function _nearTrack(x, z, segs) {
         const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[2]) * dz) / L2));
         const px = s[0] + dx * t, pz = s[2] + dz * t;
         const d = Math.hypot(x - px, z - pz);
-        if (!best || d < best.d) best = { d, px, pz, py: s[1] + (s[4] - s[1]) * t };
+        if (!best || d < best.d) best = { d, px, pz, py: s[1] + (s[4] - s[1]) * t, ux: dx / Math.sqrt(L2), uz: dz / Math.sqrt(L2) };
     }
     return best;
 }
@@ -3810,6 +3810,55 @@ function _footprint(g, parent) {
     };
 }
 
+// ---- Kerbside tidy ----
+//
+// The editor dropped street props at whatever angle and distance the mouse let
+// go: dumpsters askew in the middle of a plaza, a kiosk side-on to the road, a
+// container ten metres out on its own. From the play camera that reads as
+// clutter, not a street. Furniture that belongs to the street (KERB_MODELS)
+// and stands within KERB_REACH of the road is turned square to it, long side
+// along the kerb and its face to the road, and set on one kerb line just
+// outside the clearance corridor. Round things (cones, bollards, steam, lamps)
+// have no "square" and are left where they are; so is anything further back,
+// which is backdrop. The clearance and separation passes still run after this.
+const KERB_MODELS = /^prop-(alley-(dumpster|crates)|market-(kiosk|stall|sandwich)|works-(containers|pipes)|finance-(planter|ticker)|civic-(car|benchbin|hedge))$/;
+const KERB_REACH = 9, KERB_GAP = 0.7;
+const _kerbLog = [];
+/** What the kerbside tidy turned and moved on the board now standing (QA). */
+export function kerbReport() { return _kerbLog.slice(); }
+
+function _kerbAlign(g, parent, segs) {
+    const model = g.userData.kit?.model || '';
+    if (!KERB_MODELS.test(model)) return;
+    const n = _nearTrack(g.position.x, g.position.z, segs);
+    if (!n || n.d > KERB_REACH || n.d < 1e-3) return;
+    const fp = _footprint(g, parent);
+    if (!fp) return;
+    const from = [g.position.x, g.position.z, g.rotation.y];
+    // Toward the road, from the item.
+    const tx = (n.px - g.position.x) / n.d, tz = (n.pz - g.position.z) / n.d;
+    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+    let r, depth;
+    if (fp.hx >= fp.hz) {
+        // Long side is local x: lay it along the road, local +z (its front) to the road.
+        r = Math.atan2(-n.uz, n.ux);
+        if (Math.sin(r) * tx + Math.cos(r) * tz < 0) r += Math.PI;
+        depth = fp.hz;
+    } else {
+        // Long side is local z (a car): along the road, whichever way is nearer its old heading.
+        r = Math.atan2(n.ux, n.uz);
+        if (Math.abs(wrap(r + Math.PI - g.rotation.y)) < Math.abs(wrap(r - g.rotation.y))) r += Math.PI;
+        depth = fp.hx;
+    }
+    g.rotation.y = wrap(r);
+    // One kerb line: just outside the corridor, whatever the item's depth.
+    const want = CLEAR_RAD + depth + KERB_GAP;
+    g.position.x = n.px - tx * want;
+    g.position.z = n.pz - tz * want;
+    g.updateMatrixWorld(true);
+    _kerbLog.push({ model, from: from.map(v => +v.toFixed(2)), to: [g.position.x, g.position.z, g.rotation.y].map(v => +v.toFixed(2)) });
+}
+
 // Separating-axis test for two footprints: null if they are apart, otherwise the
 // shortest push (unit axis, depth) that moves b off a.
 function _fpOverlap(a, b) {
@@ -3935,7 +3984,7 @@ function _buildAllDistrictBuildings() {
 // ---- Main entry ----
 
 function _buildCityScene() {
-    _trackClearLog.length = 0;
+    _trackClearLog.length = 0; _kerbLog.length = 0;
     if (_cityEnvGroup) { scene.remove(_cityEnvGroup); _cityEnvGroup = null; }
     // The per-building material clones belong to the city that is going away.
     _disposeOccluderMaterials();
