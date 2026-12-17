@@ -1656,6 +1656,12 @@ export function maybeTriggerMinigame() {
                 // just happened is cut off mid-read.
                 Director.hold('PRE_MINIGAME', () => _runRoundContest(winnerId => {
                     _resolveMinigameResult(winnerId);
+                    // The match is over from here. Left in MINIGAME_ACK (or,
+                    // online, whatever the round left it in), a CONTINUE on the
+                    // result card in the beat before the win screen started a
+                    // new turn behind it: next player up, roll controls live,
+                    // a match save written for a match that had ended.
+                    state.gameState = 'GAME_OVER';
                     Director.hold('WIN_SCREEN', calculateWinner);
                 }));
                 return;
@@ -1800,6 +1806,14 @@ function _contest(pair, done, opts = {}) {
                 });
             }
             UIManager.updateUI();
+            // The same hand-back the shared-screen round makes
+            // (MinigameManager's endMinigame): the result card's CONTINUE reads
+            // MINIGAME_ACK as "the winner goes first, no turn is spent". Without
+            // it every online round fell through to finishTurn — a turn counted
+            // that nobody played, and the next seat up instead of the winner the
+            // card had just named.
+            state.gameState = 'MINIGAME_ACK';
+            state.lastMinigameWinner = winner;
             done(winner);
         }, opts);
         if (started) return;
@@ -1827,7 +1841,12 @@ function _contest(pair, done, opts = {}) {
         });
     }
     UIManager.updateUI();
-    Director.hold('POST_RESULT', () => { ModalManager.closeAllModals(); done(winner); });
+    Director.hold('POST_RESULT', () => {
+        ModalManager.closeAllModals();
+        state.gameState = 'MINIGAME_ACK';          // as above: no turn spent
+        state.lastMinigameWinner = winner;
+        done(winner);
+    });
 }
 
 function _afterAllyReveal(then) {
