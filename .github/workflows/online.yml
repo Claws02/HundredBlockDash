@@ -33,6 +33,34 @@ jobs:
           npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
       - name: Whole match on two phones (netmatch)
         run: node qa/netmatch.js
+  # The duel on its own as well, so a duel fix is read in minutes.
+  duel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.56 && npx playwright install --with-deps chromium
+          sudo mkdir -p /opt/node22/lib/node_modules
+          sudo ln -s "$PWD/node_modules/playwright" /opt/node22/lib/node_modules/playwright
+          sudo ln -s "$HOME/.cache/ms-playwright" /opt/pw-browsers
+      - name: Serve the game
+        run: |
+          nohup npx --yes http-server -p 8129 -s -c-1 . > /tmp/http.log 2>&1 &
+          npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
+      - name: Duel online, the client's duel (netduel)
+        run: node qa/netduel.js
+      - name: Duel online, the host's duel (netduel seat 0)
+        if: always()
+        env:
+          QA_DUEL_SEAT: '0'
+        run: node qa/netduel.js
   probes:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
