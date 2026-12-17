@@ -40,6 +40,9 @@ import * as MinigameLayout from '../claw-core/config/MinigameLayout.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as PauseMenu from '../ui/PauseMenu.js';
 import * as MatchSave from './MatchSave.js';
+import * as DoubleCoins from './DoubleCoins.js';
+import * as DoubleCoinsUI from '../ui/DoubleCoinsUI.js';
+import { setMinigameRewardScale } from '../AppHost.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
 const _coins = n => `${n} coin${n === 1 ? '' : 's'}`;
@@ -1678,7 +1681,9 @@ export function maybeTriggerMinigame() {
         // LIVE game with every seat in it at the same time, so the roster is
         // simply the table.
         const pair = state.players.map((_, i) => i);
-        UIManager.announceMinigameIncoming(pair);
+        // Decided here, before the banner, so the banner can say so; the
+        // contest asks again and gets the same answer (DoubleCoins.decide).
+        UIManager.announceMinigameIncoming(pair, DoubleCoins.decide());
         Director.hold('PRE_MINIGAME', () =>
             _runRoundContest(winnerId => _resolveMinigameResult(winnerId), pair));
     } else {
@@ -1721,10 +1726,31 @@ function _runRoundContest(done, pair) {
     // and sitting two of four players out of every round would be a rule kept
     // only out of habit.
     const seats = pair || state.players.map((_, i) => i);
-    _contest(seats, done, {
+    // DOUBLE COINS. Only the round's own minigame is ever rolled — a duel and a
+    // buddy fight settle their own stakes. Online this runs on the host alone:
+    // a client never reaches the round contest, it is told.
+    const double = DoubleCoins.decide();
+    _contest(seats, winner => {
+        _lastRoundDoubled = double;
+        DoubleCoins.finish();
+        done(winner);
+    }, {
         title: '🎲 ROUND DRAW',
         award: true,
+        double,
     });
+}
+
+// Whether the round game that just finished paid double, for its result card.
+let _lastRoundDoubled = false;
+
+/** Exported for the probe, which runs a round's minigame without playing a round. */
+export function runRoundContest(done, pair) { _runRoundContest(done, pair); }
+
+// The HUD after a top-up: the wallets moved outside the usual paths.
+function _refreshWallets() {
+    state.players.forEach((p, i) => UIManager.animateCoinDisplay(i, p.coins));
+    UIManager.updateUI();
 }
 
 // EVERY route into a minigame goes through here.
@@ -1774,7 +1800,30 @@ function _contest(pair, done, opts = {}) {
         // the round is simply that game with every seat in it. A duel or a
         // buddy fight still passes an explicit pair and still gets a two-slot
         // game, which is right: those ARE between two people.
-        MinigameManager.trigger(done, pair);
+        if (!opts.double) {
+            DoubleCoinsUI.setIntroBadge(false);
+            MinigameManager.trigger(done, pair);
+            return;
+        }
+        // A doubled game: the badge on the card, the win toast's figure
+        // doubled, and the top-up paid the moment the scoreboard goes up so
+        // its cards can show the sum. Settled again at the end in case the
+        // scoreboard never appeared.
+        DoubleCoins.armOffline(pair);
+        DoubleCoinsUI.setIntroBadge(true);
+        setMinigameRewardScale(DoubleCoins.DOUBLE_MULT);
+        DoubleCoinsUI.watchScoreboard(() => {
+            const paid = DoubleCoins.topUpOffline();
+            if (paid) _refreshWallets();
+            return paid;
+        }, slot => MinigameManager.seatFor(slot));
+        MinigameManager.trigger(winner => {
+            DoubleCoinsUI.unwatch();
+            DoubleCoinsUI.setIntroBadge(false);
+            setMinigameRewardScale(1);
+            if (DoubleCoins.disarmOffline()) _refreshWallets();
+            done(winner);
+        }, pair);
         return;
     }
 
@@ -1795,8 +1844,11 @@ function _contest(pair, done, opts = {}) {
                     ? table.map(t => Number(t.score) || 0)
                     : pair.map(id => (id === winner ? 1 : 0));
                 const coins = MinigameManager.placeCoins(scores);
+                // A double coins game pays the ladder twice. The host decided
+                // it and told every phone in the round's announcement.
+                const m = opts.double ? DoubleCoins.DOUBLE_MULT : 1;
                 seats.forEach((seat, i) => {
-                    if (coins[i] > 0 && state.players[seat]) earnCoins(state.players[seat], coins[i]);
+                    if (coins[i] > 0 && state.players[seat]) earnCoins(state.players[seat], coins[i] * m);
                 });
             }
             UIManager.updateUI();
@@ -1814,7 +1866,7 @@ function _contest(pair, done, opts = {}) {
     const winner = pair[Math.floor(Math.random() * pair.length)];
     ModalManager.showMessage(
         opts.title || '🎲 DRAW',
-        `${who} — ${state.players[winner].name} takes it.`,
+        `${who} — ${state.players[winner].name} takes it.${opts.double ? ' 🪙 Double coins — every payout ×2!' : ''}`,
         '🎲', { tier: 'shared' });
     if (opts.award) {
         state.players[winner].mgWins++;
@@ -1822,8 +1874,9 @@ function _contest(pair, done, opts = {}) {
         // takes first place and the rest share what is left, which is what the
         // ladder does with a result it cannot rank.
         const coins = MinigameManager.placeCoins(pair.map(id => (id === winner ? 1 : 0)));
+        const m = opts.double ? DoubleCoins.DOUBLE_MULT : 1;
         pair.forEach((seat, i) => {
-            if (coins[i] > 0 && state.players[seat]) earnCoins(state.players[seat], coins[i]);
+            if (coins[i] > 0 && state.players[seat]) earnCoins(state.players[seat], coins[i] * m);
         });
     }
     UIManager.updateUI();
@@ -1865,6 +1918,8 @@ function _resolveMinigameResult(winnerId) {
         msg = `${state.players[winnerId].name} wins — they roll first next turn!`;
         icon = '🏆';
     }
+    if (_lastRoundDoubled) msg += ' 🪙 Double coins round — every payout ×2.';
+    _lastRoundDoubled = false;
     // Track consecutive wins for contracts. Only the two who actually played
     // move: in a three- or four-player match the spectators neither won nor
     // lost, and breaking their streak for a game they were not in is wrong.

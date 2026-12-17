@@ -1794,6 +1794,44 @@ body.buddy-report.tabletop-p2-turn #toast-box { top: auto; bottom: calc(var(--hu
     transition: opacity .2s, transform .1s;
 }
 .mg-sc-btn:disabled { opacity: .35; }
+
+/* DOUBLE COINS (src/core/DoubleCoins.js, src/ui/DoubleCoinsUI.js). One gold
+   pill on the intro card and the coins screen, and the sum on every card. The
+   pulse is CSS only and stops under reduce motion (the global rule above). */
+.mg-double-badge {
+    display: inline-flex; align-items: baseline; justify-content: center; gap: 8px;
+    margin: 0 auto 12px; padding: 5px 16px; border-radius: 999px;
+    font-size: calc(24px * var(--ts, 1)); letter-spacing: 2px; line-height: 1.1;
+    color: #1a1206; background: linear-gradient(180deg, #ffe58a, #f5b83a);
+    border: 2px solid #fff3c4; box-shadow: 0 0 22px rgba(245,200,66,.6);
+    animation: dblPulse 1.4s ease-in-out 3;   /* three beats, then still: no idle cost */
+}
+.mg-double-badge span {
+    font-family: 'Nunito', system-ui, sans-serif; font-size: calc(12px * var(--ts, 1));
+    font-weight: 800; letter-spacing: .3px; opacity: .8;
+}
+@keyframes dblPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+#mg-intro-content.dual-mode .mg-double-badge { font-size: calc(18px * var(--ts, 1)); padding: 3px 12px; margin-bottom: 6px; }
+#solo-layer .mg-double-badge { margin: 0 auto; }
+.mg-sc-double {
+    font-size: calc(17px * var(--ts, 1)); letter-spacing: 2px; color: #1a1206;
+    background: linear-gradient(180deg, #ffe58a, #f5b83a); border-radius: 999px; padding: 2px 14px;
+    box-shadow: 0 0 16px rgba(245,200,66,.5);
+}
+.mg-sc-line.mg-sc-x2 { color: #fde68a; font-weight: 800; }
+.mg-sc-line.mg-sc-x2 b { color: #ffe58a; font-size: calc(13px * var(--ts, 1)); }
+#realm-banner .rb-double {
+    margin-top: 6px; padding: 3px 14px; border-radius: 999px;
+    font-family: 'Bebas Neue', sans-serif; font-size: calc(20px * var(--ts, 1)); letter-spacing: 2px;
+    color: #1a1206; background: linear-gradient(180deg, #ffe58a, #f5b83a);
+}
+/* The online board's coin column: "+10", or "10 ×2 = 20" in a doubled game. */
+.solo-row.has-coins { grid-template-columns: 26px 1fr auto auto; }
+.solo-row .sr-coins {
+    font-family: 'Bebas Neue', sans-serif; font-size: calc(16px * var(--ts, 1)); letter-spacing: .5px;
+    color: #4ade80; white-space: nowrap; text-align: right; min-width: 34px;
+}
+.solo-row .sr-coins.is-x2 { color: #ffe58a; }
 .mg-sc-btn:active:not(:disabled) { transform: scale(.96); }
 
 /* Map tooltip: what the space does, and how far away it is. Scouting the road

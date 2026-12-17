@@ -1301,7 +1301,7 @@ export function showHbdStory(onBegin) {
 
 // Fills the PRE_MINIGAME beat: says what is about to happen so the gap between
 // the turn's payoff and the minigame reads as a scene change, not a stall.
-export function announceMinigameIncoming(pair) {
+export function announceMinigameIncoming(pair, double = false) {
     const el = document.getElementById('realm-banner');
     if (!el) return;
     // Above two seats the round's minigame is a duel between two of them, so
@@ -1317,7 +1317,9 @@ export function announceMinigameIncoming(pair) {
             : 'Winner takes the coins — and rolls first');
     el.innerHTML = DualRead.dualHTML(
         '<div class="rb-ic">⚔️</div><div class="rb-name">MINIGAME NEXT</div>' +
-        `<div class="rb-tag">${who}</div>`);
+        `<div class="rb-tag">${who}</div>` +
+        // A double coins game (core/DoubleCoins.js) says so before it starts.
+        (double ? '<div class="rb-double">🪙 DOUBLE COINS ×2</div>' : ''));
     el.style.display = 'flex';
     el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     clearTimeout(el._hideTimer);

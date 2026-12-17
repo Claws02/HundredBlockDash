@@ -179,6 +179,10 @@ export const state = {
     mgReady:             [],   // per seat; sized by setPlayerCount()
     lastMinigameWinner:  -1,
     lastMinigameTied:    false,
+    // The double coins randomizer's record (core/DoubleCoins.js): seed, games
+    // decided, the dry spell, and whether the game in hand pays twice. Plain
+    // data so MatchSave keeps it; null until the first round decides.
+    doubleCoins:         null,
     minigameTimeout:     null,
     mgContext:           null, // 'duel' | 'ally_claim' | 'ally_steal' | null
 
@@ -255,6 +259,7 @@ export function resetPlayers() {
     state.rollAgainSamePlayer = false;
     state.lastMinigameWinner = -1;
     state.lastMinigameTied   = false;
+    state.doubleCoins        = null;  // a fresh match draws a fresh seed
     state.mgBag              = [];   // a fresh match deals a fresh bag
     state.mgLastType         = '';
     state.pendingDropPick    = null;
