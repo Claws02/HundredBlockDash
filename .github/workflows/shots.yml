@@ -47,6 +47,8 @@ jobs:
           if want charshots; then node qa/charshots.js           || echo "charshots failed"; fi
           if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
           if want districts; then node qa/districts.js           || echo "districts failed"; fi
+          if want branchgag; then node qa/branchgag.js city_circuit   || echo "branchgag city failed"
+                                  node qa/branchgag.js star_territory || echo "branchgag star failed"; fi
       - name: Print small copies into the log
         # Artifact downloads come from a storage host some sessions can't
         # reach; the job log comes from GitHub's own API, so small JPEG copies

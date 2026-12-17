@@ -29,6 +29,7 @@ import { SCENE, BOT_THINK } from '../config/SceneTiming.js';
 import { sfx, haptic, setMusicMood } from '../claw-core/engine/AudioManager.js';
 import * as Renderer from '../engine/Renderer.js';
 import * as SetPieces from '../engine/SetPieces.js';
+import * as Settings from './Settings.js';
 import * as Fx from '../engine/Fx.js';
 import * as Physics from '../engine/Physics.js';
 import * as UIManager from '../ui/UIManager.js';
@@ -779,6 +780,7 @@ export function moveThroughGraph(player, stepsTotal) {
                 // onto the player FIRST, then the token walks to the fork, then
                 // down the road. Two legs, one board step.
                 stepsLeft--;
+                _branchGag(nextId, chosenId);
                 _walkThroughJunction(player, nextId, chosenId, () => {
                     player.pos = chosenId;
                     _checkPassThroughShop(player, chosenId, stepsLeft, advance);
@@ -806,6 +808,18 @@ export function moveThroughGraph(player, stepsTotal) {
 // than a cut. `player.pos` is deliberately NOT parked on the fork: no board tile
 // exists there, and anything that read the position mid-animation would find a
 // space that cannot resolve.
+// The district's welcome gag on the road in (SetPieces.branchGag). Only when
+// the road leads off the ring into a named district: going back to the loop,
+// or along a fork that stays inside a district, gets nothing.
+function _branchGag(junctionId, chosenId) {
+    const dist = ActiveMap.graph()[chosenId]?.district;
+    if (!dist || ActiveMap.isHub(dist)) return;
+    if (ActiveMap.graph()[junctionId]?.district === dist) return;
+    let reduceMotion = false;
+    try { reduceMotion = !!Settings.get('reduceMotion'); } catch (e) { /* settings unreadable: play it */ }
+    SetPieces.branchGag(dist, junctionId, chosenId, { reduceMotion });
+}
+
 function _walkThroughJunction(player, junctionId, chosenId, onDone) {
     // Turn the camera down the chosen road and hand it back to FOLLOW. It eases
     // from the junction's overhead shot to the walking shot during this beat.

@@ -28,6 +28,7 @@
 import { state } from '../core/GameState.js';
 import { getScene, getCamera, getActiveAnims, getPos, _mkSheriffStar } from './Renderer.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
+import { TILE_TOP } from './TokenRest.js';
 
 // Everything this module adds to the scene, so an interruption can clear it.
 const _props = new Set();
@@ -738,4 +739,275 @@ function _takeCameraPath(a, b, dur) {
         look.lerpVectors(a.look, b.look, e);
         cam.lookAt(look);
     });
+}
+
+// ---------------------------------------------------------------------------
+// 🚪 BRANCH GAGS — turning off the ring into a district        ~1.8 s, non-blocking
+// ---------------------------------------------------------------------------
+// Turning off the loop is the one deliberate journey a player makes on the
+// board, and the road in used to look exactly like the road they left. Each
+// district now greets whoever turns in with a short gag on the first stretch of
+// its road, played while the token walks through it:
+//
+//   Financial   a red carpet rolls out ahead, then gold coins pop
+//   Back Alley  a manhole cover blows off on a puff of steam, flips, clanks back
+//   Promenade   a balloon arch over the road, popping left to right as you pass
+//   Industrial  a striped boom barrier swings up, amber beacon turning
+//   Star Territory: the rail crossing lifts its arm, the mine throws up
+//   nuggets, and a tumbleweed rolls across the ranch and badlands roads.
+//
+// It never holds the turn: the walk does not wait for it and nothing waits for
+// the walk to wait. Reduce motion drops it entirely; the realm banner still says
+// where you are. Everything it adds goes through _add, so clearSetPieces()
+// takes a half-played gag off the board like any other set piece.
+
+const _GAG_MS = 1.8;
+// The standing gags are drawn a third larger than life so they read from the
+// play camera, which sits a dozen units behind the fork.
+const GAG_SCALE = 1.3;
+
+function _gagFrame(junctionId, chosenId) {
+    const J = getPos(junctionId), C = getPos(chosenId);
+    const dir = new THREE.Vector3(C.x - J.x, 0, C.z - J.z);
+    const len = dir.length() || 1;
+    dir.divideScalar(len);
+    const side = new THREE.Vector3(-dir.z, 0, dir.x);
+    // The gag stands a little past the fork, where the camera is looking as the
+    // token turns down the road and before the first space of the district.
+    // Close to the fork rather than halfway down a long road: the play camera
+    // sits behind the fork, so a gag at the far end read as a speck.
+    const t = Math.min(0.55, 5 / len);
+    const at = J.clone().lerp(C, t);
+    at.y = J.y + (C.y - J.y) * t;             // road level; tiles stand TILE_TOP above it
+    return { J, C, dir, side, len, at, yaw: Math.atan2(dir.x, dir.z) };
+}
+
+function _basic(color, opts = {}) {
+    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, depthWrite: opts.depthWrite !== false });
+}
+function _lit(color, opts = {}) {
+    return new THREE.MeshStandardMaterial({ color, roughness: opts.rough ?? 0.55, metalness: opts.metal ?? 0.1,
+        emissive: opts.emissive ?? 0x000000, emissiveIntensity: opts.glow ?? 0, transparent: true, opacity: 1 });
+}
+function _fadeAll(grp, a) {
+    grp.traverse(n => {
+        const ms = Array.isArray(n.material) ? n.material : (n.material ? [n.material] : []);
+        ms.forEach(m => { m.opacity = a * (m.userData.base ?? 1); });
+    });
+}
+
+// A burst of little paper squares, flying out and fluttering down.
+function _confetti(origin, colors, count, dur, up = 4.5) {
+    const grp = _add(new THREE.Group());
+    const geo = new THREE.PlaneGeometry(0.22, 0.14);
+    const bits = [];
+    for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+            color: colors[i % colors.length], side: THREE.DoubleSide, transparent: true }));
+        m.position.copy(origin);
+        grp.add(m);
+        const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * 2.2;
+        bits.push({ m, vx: Math.cos(a) * r, vz: Math.sin(a) * r, vy: up * (0.6 + Math.random() * 0.6),
+                    sx: Math.random() * 9, sz: Math.random() * 9 });
+    }
+    _beat(dur, pr => {
+        const t = pr * dur;
+        bits.forEach(b => {
+            b.m.position.set(origin.x + b.vx * t, origin.y + b.vy * t - 4.2 * t * t, origin.z + b.vz * t);
+            b.m.rotation.set(b.sx * t, b.sz * t, 0);
+            b.m.material.opacity = pr < 0.7 ? 1 : 1 - (pr - 0.7) / 0.3;
+        });
+    }, () => _drop(grp));
+}
+
+function _gagCarpet(f) {
+    const grp = _add(new THREE.Group());
+    // Laid over the tops of the spaces, so the fork and the first space don't
+    // poke up through it.
+    grp.position.set(f.J.x, f.at.y + TILE_TOP + 0.03, f.J.z);
+    grp.rotation.y = f.yaw;
+    const L = Math.max(4, f.len * 0.95);
+    // The carpet grows from the fork toward the district; a rolled cylinder
+    // rides its leading edge so it reads as unrolling, not stretching.
+    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1), _lit(0xb3122e, { rough: 0.9 }));
+    carpet.rotation.x = -Math.PI / 2;
+    const trimMat = _lit(0xf5c842, { metal: 0.6, rough: 0.35 });
+    const trimL = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 1), trimMat);
+    const trimR = trimL.clone();
+    [trimL, trimR].forEach((t, i) => { t.rotation.x = -Math.PI / 2; t.position.set(i ? 1.36 : -1.36, 0.005, 0); });
+    const body = new THREE.Group(); body.add(carpet, trimL, trimR); grp.add(body);
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.9, 14), _lit(0x8f0e24, { rough: 0.9 }));
+    roll.rotation.z = Math.PI / 2; roll.position.y = 0.22; grp.add(roll);
+    // The road's glow tube (radius 1.2, see-through) runs right over the
+    // carpet and writes depth, so drawn after it the carpet vanished and only
+    // the gold trims outside the tube showed. Drawn first, it shows through.
+    grp.traverse(n => { if (n.isMesh) n.renderOrder = -1; });
+    let popped = false;
+    _beat(_GAG_MS, pr => {
+        const u = Math.min(1, pr / 0.38), e = 1 - Math.pow(1 - u, 3);
+        const l = Math.max(0.01, L * e);
+        body.scale.set(1, 1, l); body.position.z = l / 2;
+        roll.position.z = l; roll.rotation.x = -l / 0.22;
+        const rs = 1 - e * 0.85; roll.scale.set(1, Math.max(0.15, rs), Math.max(0.15, rs));
+        roll.visible = u < 1;
+        if (!popped && pr > 0.4) {
+            popped = true;
+            _coinArc(f.at.clone().setY(f.at.y + 0.6), null, 10, 0.9);
+            sfx('coin_gain');
+        }
+        _fadeAll(grp, pr < 0.8 ? 1 : 1 - (pr - 0.8) / 0.2);
+    }, () => _drop(grp));
+}
+
+function _gagManhole(f) {
+    const grp = _add(new THREE.Group());
+    grp.position.copy(f.at).setY(f.at.y + 0.04);
+    grp.scale.setScalar(GAG_SCALE);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.98, 24), _basic(0x1c1f24));
+    rim.rotation.x = -Math.PI / 2; grp.add(rim);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.78, 24), _basic(0x050607));
+    hole.rotation.x = -Math.PI / 2; hole.position.y = 0.002; grp.add(hole);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.1, 24), _lit(0x4b5058, { metal: 0.7, rough: 0.45 }));
+    lid.position.y = 0.05; grp.add(lid);
+    const puffs = [];
+    for (let i = 0; i < 6; i++) {
+        const m = _basic(0xdfe4ea, { depthWrite: false }); m.userData.base = 0.75;
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), m);
+        p.visible = false; grp.add(p);
+        puffs.push({ p, dx: (Math.random() - 0.5) * 0.8, dz: (Math.random() - 0.5) * 0.8, d: i * 0.05 });
+    }
+    let clank = false;
+    _beat(_GAG_MS, pr => {
+        // Up on the steam, a flip at the top, down and a little bounce.
+        const t = Math.min(1, pr / 0.62);
+        const h = t < 1 ? Math.sin(t * Math.PI) * 3.2 : 0;
+        const bounce = pr > 0.62 && pr < 0.75 ? Math.sin((pr - 0.62) / 0.13 * Math.PI) * 0.25 : 0;
+        lid.position.y = 0.05 + h + bounce;
+        lid.rotation.x = t * Math.PI * 2;
+        if (!clank && pr >= 0.62) { clank = true; sfx('land_bad'); }
+        puffs.forEach(q => {
+            const s = Math.max(0, Math.min(1, (pr - q.d) / 0.55));
+            q.p.visible = s > 0 && s < 1;
+            q.p.position.set(q.dx * s * 2, 0.3 + s * 3.4, q.dz * s * 2);
+            q.p.scale.setScalar(0.5 + s * 1.3);
+            q.p.material.opacity = 0.75 * (1 - s);
+        });
+        rim.material.opacity = hole.material.opacity = lid.material.opacity = pr < 0.85 ? 1 : 1 - (pr - 0.85) / 0.15;
+    }, () => _drop(grp));
+    sfx('boost');
+}
+
+function _gagBalloons(f) {
+    const grp = _add(new THREE.Group());
+    grp.position.copy(f.at);
+    grp.scale.setScalar(GAG_SCALE);
+    grp.rotation.y = f.yaw;
+    const cols = [0xff6b9d, 0xffd45f, 0x6ba7ff, 0x5fd68a, 0xc084fc];
+    const N = 15, span = 2.7, rise = 3.6;
+    const balloons = [];
+    const geo = new THREE.SphereGeometry(0.36, 14, 10);
+    for (let i = 0; i < N; i++) {
+        const a = Math.PI * (i / (N - 1));
+        const m = new THREE.Mesh(geo, _lit(cols[i % cols.length], { rough: 0.25, emissive: cols[i % cols.length], glow: 0.15 }));
+        m.position.set(-Math.cos(a) * span, Math.sin(a) * rise + 0.25, 0);
+        m.scale.set(0.001, 0.001, 0.001);
+        grp.add(m);
+        balloons.push({ m, x: m.position.x, y: m.position.y, popAt: 0.52 + (i / (N - 1)) * 0.3, gone: false, col: cols[i % cols.length] });
+    }
+    _beat(_GAG_MS, pr => {
+        balloons.forEach((b, i) => {
+            if (b.gone) return;
+            const grow = Math.min(1, pr / 0.25 + i * 0.02);
+            const wob = 1 + Math.sin(pr * 30 + i) * 0.03;
+            b.m.scale.set(grow * wob, grow * 1.12 * wob, grow * wob);
+            b.m.position.y = b.y + Math.sin(pr * 9 + i) * 0.06;
+            if (pr >= b.popAt) {
+                b.gone = true; b.m.visible = false;
+                const w = new THREE.Vector3(b.x, b.y, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), f.yaw).add(f.at);
+                _confetti(w, [b.col, 0xffffff], 6, 0.8, 2.5);
+                if (i % 3 === 0) sfx('land_good');
+            }
+        });
+    }, () => _drop(grp));
+}
+
+function _gagBarrier(f, opts) {
+    const grp = _add(new THREE.Group());
+    // The post stands on the right of the road as you drive in.
+    grp.position.copy(f.at).addScaledVector(f.side, 2.9);
+    grp.scale.setScalar(GAG_SCALE);
+    grp.rotation.y = f.yaw;
+    const postMat = _lit(0x3a3f47, { metal: 0.5 });
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 0.4), postMat);
+    post.position.y = 0.7; grp.add(post);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8),
+        _lit(opts.light, { emissive: opts.light, glow: 0.2 }));
+    beacon.position.y = 1.55; grp.add(beacon);
+    const pivot = new THREE.Group(); pivot.position.set(0, 1.15, 0); grp.add(pivot);
+    // Striped arm across the road: alternating blocks, not a texture.
+    // Long enough, once scaled, to reach the far kerb (as far left as the post is right).
+    const L = 5.8 / GAG_SCALE, n = 8;
+    for (let i = 0; i < n; i++) {
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(L / n, 0.16, 0.12),
+            _lit(i % 2 ? 0xffffff : opts.stripe, { rough: 0.5 }));
+        seg.position.x = (i + 0.5) * (L / n);    // local +x points back across the road
+        pivot.add(seg);
+    }
+    _beat(_GAG_MS, pr => {
+        // Up by 0.4, held while the token walks under, back down from 0.8.
+        const up = pr < 0.12 ? 0 : pr < 0.4 ? (pr - 0.12) / 0.28 : pr < 0.8 ? 1 : 1 - (pr - 0.8) / 0.2;
+        const e = up * up * (3 - 2 * up);
+        pivot.rotation.z = e * Math.PI * 0.47;
+        // The beacon pulses twice a second, well under the flash limit.
+        beacon.material.emissiveIntensity = 0.3 + 0.9 * (0.5 + 0.5 * Math.sin(pr * _GAG_MS * Math.PI * 4));
+        _fadeAll(grp, pr < 0.9 ? 1 : 1 - (pr - 0.9) / 0.1);
+    }, () => _drop(grp));
+    sfx('gate_roll');
+}
+
+function _gagNuggets(f) {
+    _coinArc(f.at.clone().setY(f.at.y + 0.4), null, 9, 1.0);
+    _confetti(f.at.clone().setY(f.at.y + 0.2), [0x8b6b4a, 0xa98463, 0x6b5139], 14, 1.2, 3);
+    sfx('coin_gain');
+}
+
+function _gagTumbleweed(f) {
+    const grp = _add(new THREE.Group());
+    const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 1),
+        new THREE.MeshStandardMaterial({ color: 0xb08a55, wireframe: true, transparent: true }));
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), _lit(0x8f6b3e, { rough: 1 }));
+    core.material.userData.base = 0.55;
+    grp.add(ball, core);
+    const from = f.at.clone().addScaledVector(f.side, -7), to = f.at.clone().addScaledVector(f.side, 7);
+    _beat(_GAG_MS, pr => {
+        grp.position.lerpVectors(from, to, pr);
+        grp.position.y = f.at.y + 0.75 + Math.abs(Math.sin(pr * Math.PI * 4)) * 0.7;
+        grp.rotation.z = -pr * 14; grp.rotation.x = pr * 3;
+        _fadeAll(grp, pr < 0.12 ? pr / 0.12 : pr > 0.88 ? (1 - pr) / 0.12 : 1);
+    }, () => _drop(grp));
+}
+
+const _GAGS = {
+    fin: _gagCarpet,
+    ba: _gagManhole,
+    shop: _gagBalloons,
+    ind: f => _gagBarrier(f, { stripe: 0xf59e0b, light: 0xffb020 }),
+    rail: f => _gagBarrier(f, { stripe: 0xdc2626, light: 0xff3030 }),
+    mine: _gagNuggets,
+    ranch: _gagTumbleweed,
+    bad: _gagTumbleweed,
+};
+
+/** Which districts have a gag (QA). */
+export const BRANCH_GAG_DISTRICTS = Object.keys(_GAGS);
+
+/**
+ * Play the district's gag on the road from `junctionId` to `chosenId`.
+ * Returns true if one played. Never blocks; safe to call with any ids.
+ */
+export function branchGag(district, junctionId, chosenId, { reduceMotion = false } = {}) {
+    const play = _GAGS[district];
+    if (!play || reduceMotion || !getScene()) return false;
+    try { play(_gagFrame(junctionId, chosenId)); return true; }
+    catch (e) { console.warn('[gag]', e && e.message); return false; }
 }
