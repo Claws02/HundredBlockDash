@@ -483,6 +483,28 @@ if (require.main === module) (async () => {
         await p2.waitForTimeout(1400);
         await p2.screenshot({ path: path.join(__dirname, `shot-cityclash-map-${d}-${id}.png`) });
     }
+    // The road-spanning pieces Caleb pictured (alley walls and washing line,
+    // market banner, ticker arch, pipe bridge, gantry), wherever they now stand.
+    const spans = await p2.evaluate(async () => {
+        const R = await import('/src/engine/Renderer.js');
+        const env = R.getScene().children.filter(c => c.children && c.children.length > 50).sort((a, b) => b.children.length - a.children.length)[0];
+        return env.children.filter(c => c.userData.kit && /^span-/.test(c.userData.kit.model) && !c.userData.kit.seed)
+            .map(c => ({ model: c.userData.kit.model, x: c.position.x, z: c.position.z }));
+    });
+    for (const sp of spans) {
+        await p2.evaluate(async (sp) => {
+            const R = await import('/src/engine/Renderer.js');
+            const THREE = window.THREE;
+            // Stand off towards the middle, as Caleb's phone did.
+            const out = new THREE.Vector3(sp.x, 0, sp.z).normalize();
+            R.mapCamera.targetLook.set(sp.x, 0, sp.z);
+            R.mapCamera.targetPos.set(sp.x - out.x * 18, 24, sp.z - out.z * 18);
+            R.mapCamera.dragCamStart.copy(R.mapCamera.targetPos);
+            R.mapCamera.dragLookStart.copy(R.mapCamera.targetLook);
+        }, sp);
+        await p2.waitForTimeout(1400);
+        await p2.screenshot({ path: path.join(__dirname, `shot-cityclash-span-${sp.model}.png`) });
+    }
     const perf1 = await p2.evaluate(async () => (await import('/src/engine/Renderer.js')).getRenderInfo());
 
     // ---- report ----
