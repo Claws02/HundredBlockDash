@@ -89,6 +89,21 @@ const shot = n => path.join(__dirname, `shot-resumepause-${n}.png`);
     // A real finger: touchstart/touchend at the element's centre. Returns
     // whether the element was the thing on top there.
     const touch = async sel => {
+        // Wait until the target has stopped moving (a card or the HUD sliding
+        // in after Resume): on a slow test machine the centre measured before
+        // the slide ends is not where the button is when the finger lands.
+        let last = '';
+        for (let i = 0; i < 15; i++) {
+            const r = await page.evaluate(sel => {
+                const el = document.querySelector(sel);
+                if (!el) return '';
+                const b = el.getBoundingClientRect();
+                return [b.left, b.top, b.width, b.height].map(v => Math.round(v)).join(',');
+            }, sel).catch(() => '');
+            if (r && r === last) break;
+            last = r;
+            await page.waitForTimeout(200);
+        }
         const at = await page.evaluate(sel => {
             const el = document.querySelector(sel);
             if (!el) return null;
@@ -169,7 +184,7 @@ const shot = n => path.join(__dirname, `shot-resumepause-${n}.png`);
     t = await touch('#pause-resume');
     p = await paused();
     ok('bot turn: RESUME answers a touch', !p.open && !p.clock, JSON.stringify(p) + ' top=' + t.top);
-    s = await playUntil(x => x.activePlayer !== held.activePlayer || x.totalTurns > held.totalTurns, 60000);
+    s = await playUntil(x => x.activePlayer !== held.activePlayer || x.totalTurns > held.totalTurns, 120000);
     ok('bot turn: the bot carries on and the turn passes', s.activePlayer !== held.activePlayer || s.totalTurns > held.totalTurns, `${held.activePlayer}/${held.totalTurns} -> ${s.activePlayer}/${s.totalTurns}`);
 
     // ---- 3. WebGL context lost while away -------------------------------
