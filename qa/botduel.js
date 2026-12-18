@@ -100,7 +100,7 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
             window.__bd = { fx: [], mg: false, ctx: [], coins: state.players.map(p => p.coins) };
             if (window.__bdOff) window.__bdOff();
             window.__bdOff = Scenes.onScene((name, payload) => {
-                if (name === 'fx' && payload && payload.fx === 'botDuel') window.__bd.fx.push(JSON.parse(JSON.stringify(payload.args)));
+                if (name === 'fx' && payload && payload.fx === 'botDuel') window.__bd.fx.push(Object.assign({ t: Math.round(performance.now()) }, JSON.parse(JSON.stringify(payload.args))));
             });
             const GC = await import('/src/core/GameController.js');
             window.__bd.ret = GC.resolveSpaceEffect(state.players[1], 'duel', {});
@@ -161,8 +161,12 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
         `stake ${facePlay.stake}, paid ${resPlay.coins}, winner ${winner} ${dW >= 0 ? '+' : ''}${dW}, loser ${loser} ${dL}`);
     ok('bot duel: the bystanders\' coins do not move', a.out.after[0] === a.out.before[0] && a.out.after[3] === a.out.before[3],
         `${a.out.before} -> ${a.out.after}`);
-    ok('bot duel: the card is about three seconds, pick to clear', !!a.seen.cleared && a.seen.cleared.at - face.at >= 2600 && a.seen.cleared.at - face.at <= 4200,
-        a.seen.cleared ? `${a.seen.cleared.at - face.at} ms` : 'never cleared');
+    // Timed in the page, from the beats themselves: the probe's own pictures
+    // stall its polling loop, so its wall clock overstates the card.
+    const clearPlay = a.out.fx.find(f => f.phase === 'clear');
+    const span = clearPlay && facePlay.t != null ? clearPlay.t - facePlay.t : null;
+    ok('bot duel: the card is about three seconds, pick to clear', span != null && span >= 2600 && span <= 3800,
+        span != null ? `${span} ms (pick ${resPlay.t - facePlay.t} ms, winner ${clearPlay.t - resPlay.t} ms)` : 'never cleared');
     ok('bot duel: the turn carries on to the next seat', !!a.turnOn, JSON.stringify(a.turnOn));
     ok('bot duel: mirrored through Fx — face, result, clear', a.out.fx.map(f => f.phase).join(',') === 'face,result,clear', a.out.fx.map(f => f.phase).join(','));
     ok('bot duel: the pop runs with motion on', !!face && face.anim === 'bdcPop', face && face.anim);
