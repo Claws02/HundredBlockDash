@@ -8,4 +8,390 @@
    buttons, Nunito for reading, 14 px floor, 44 px targets. Static gradients
    and shadows only; no blur, nothing loops. qa/designpass.js switches this
    sheet off for its "before" pictures.
+
+   Scope: the set-up sheets, settings / how to play / rules / pause panels,
+   the online lobby, the minigame arcade, character and map select, the Dash
+   story card, the map view, the minigame scoreboard, the engine-missing
+   cover, and text-size floors on the board cards. Not here (other passes own
+   them): toasts, the bot duel card, the map intro, junction guides, the dice
+   pick, the HUD, the board cards' tones (css/cards.css), the minigame title
+   card and the win podium (css/screens.css).
    ============================================================ */
+
+:root {
+    /* Surfaces */
+    --ui-bg:
+        radial-gradient(110% 55% at 50% 12%, rgba(168,85,247,.28), transparent 62%),
+        radial-gradient(90% 40% at 50% 104%, rgba(245,200,66,.12), transparent 70%),
+        linear-gradient(to bottom, #1a0a33 0%, #2f0f4e 55%, #470a40 100%);
+    --ui-sheet: linear-gradient(180deg, rgba(40,20,72,.96) 0%, rgba(22,10,42,.97) 100%);
+    --ui-line: rgba(255,255,255,.13);
+    --ui-inner: inset 0 1px 0 rgba(255,255,255,.08);
+    --ui-shadow: 0 22px 50px rgba(0,0,0,.5);
+    --ui-tile: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+    --ui-r: 22px;          /* sheets */
+    --ui-r-tile: 16px;     /* tiles and cards inside a sheet */
+    /* Text on the dark purple: 1 for reading, 2 for notes (≥ 4.5:1 there) */
+    --ui-t1: rgba(255,255,255,.92);
+    --ui-t2: rgba(255,255,255,.72);
+    /* The two chunky buttons */
+    --ui-gold-face: linear-gradient(180deg, #ffe680 0%, #f8cf45 45%, #e9a512 100%);
+    --ui-gold-lip: #a86b05;
+    --ui-gold-ink: #2a1300;
+    --ui-violet-face: linear-gradient(180deg, #a47bff 0%, #7c3aed 55%, #6420d4 100%);
+    --ui-violet-lip: #3f1592;
+}
+
+/* ── Type floor: nothing under 14 px ────────────────────────────────────── */
+.home-label-note,
+.home-choice .hc-sub,
+.set-note,
+.seat-depth,
+.lobby-label, .lobby-door-note, .lobby-or, .lobby-share-note, .lobby-status,
+.lobby-seat, .ls-num, .ls-char, .ls-state, .ls-tag,
+.lobby-char .lc-nm, .lobby-char .lc-by, .lobby-char-hint,
+.mg-sel-why, .mg-sel-note, .mg-sel-empty,
+.map-card-desc, .map-tag, .len-label, .len-sub,
+.hbd-story-realm .r-tag,
+.ob-ref-text small,
+#map-drag-hint, .map-labels,
+.drop-item-desc,
+.solo-row .sr-rank { font-size: calc(14px * var(--ts, 1)); }
+
+/* ── Chunky buttons, shared ─────────────────────────────────────────────── */
+/* Gold: the one thing to press on each screen. */
+#char-select .btn-primary,
+#map-select .btn-primary,
+#lobby .btn-primary,
+.mg-sel-play,
+.ob-btn.ob-btn-primary,
+#btn-hbd-story-begin,
+#boot-error .be-btn {
+    position: relative; overflow: hidden; border: 0 !important;
+    color: var(--ui-gold-ink) !important;
+    background: var(--ui-gold-face) !important;
+    box-shadow: 0 5px 0 var(--ui-gold-lip), 0 12px 26px rgba(245,170,30,.28), inset 0 -3px 0 rgba(160,90,0,.22) !important;
+    font-family: 'Bebas Neue', Impact, sans-serif; letter-spacing: 1.5px; line-height: 1;
+    transition: transform .08s ease, box-shadow .08s ease !important;
+    -webkit-tap-highlight-color: transparent;
+}
+#char-select .btn-primary:active:not(:disabled),
+#map-select .btn-primary:active:not(:disabled),
+#lobby .btn-primary:active:not(:disabled),
+.mg-sel-play:active:not(:disabled),
+.ob-btn.ob-btn-primary:active,
+#btn-hbd-story-begin:active,
+#boot-error .be-btn:active {
+    transform: translateY(4px) !important; opacity: 1 !important;
+    box-shadow: 0 1px 0 var(--ui-gold-lip), 0 4px 10px rgba(245,170,30,.24), inset 0 -3px 0 rgba(160,90,0,.22) !important;
+}
+/* Gloss on the upper half, as on the home buttons. */
+#char-select .btn-primary::after,
+#map-select .btn-primary::after,
+#lobby .btn-primary::after,
+.mg-sel-play::after,
+.ob-btn.ob-btn-primary::after,
+#btn-hbd-story-begin::after,
+#boot-error .be-btn::after {
+    content: ''; position: absolute; inset: 0 0 54% 0; pointer-events: none;
+    border-radius: inherit;
+    background: linear-gradient(to bottom, rgba(255,255,255,.24), rgba(255,255,255,0));
+}
+/* Not ready yet: a flat, quiet slab — still readable, plainly not pressable. */
+#char-select .btn-primary:disabled,
+#map-select .btn-primary:disabled,
+#lobby .btn-primary:disabled,
+.mg-sel-play:disabled {
+    filter: none !important; opacity: 1 !important; transform: none !important;
+    color: rgba(255,255,255,.55) !important;
+    background: rgba(255,255,255,.07) !important;
+    box-shadow: 0 3px 0 rgba(0,0,0,.35), inset 0 0 0 1.5px rgba(255,255,255,.14) !important;
+}
+#char-select .btn-primary:disabled::after,
+#map-select .btn-primary:disabled::after,
+#lobby .btn-primary:disabled::after,
+.mg-sel-play:disabled::after { display: none; }
+
+/* Quiet: back, close, sort, share, the other choices. The home sheet's BACK. */
+.lobby-back, .mg-sel-back, .mg-sort, .lobby-share,
+.ob-btn:not(.ob-btn-primary):not(.ob-btn-danger), .ob-x {
+    min-height: 44px; min-width: 44px; cursor: pointer;
+    color: #fff; background: rgba(255,255,255,.08) !important;
+    border: 1.5px solid rgba(255,255,255,.22) !important;
+    box-shadow: 0 3px 0 rgba(0,0,0,.35);
+    transition: transform .08s ease, box-shadow .08s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.lobby-back:active, .mg-sel-back:active, .mg-sort:active, .lobby-share:active,
+.ob-btn:not(.ob-btn-primary):not(.ob-btn-danger):active, .ob-x:active {
+    transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.35);
+}
+/* The ghost buttons (SKIP, QUIT TO MENU, the settings links) a step quieter. */
+.ob-btn.ob-btn-ghost { color: var(--ui-t2); background: rgba(255,255,255,.04) !important; }
+.ob-btn.ob-btn-danger {
+    color: #fff; border: 0; position: relative;
+    background: linear-gradient(180deg, #ff8a8a 0%, #ef4444 50%, #c81e1e 100%);
+    box-shadow: 0 4px 0 #7f1212, inset 0 -3px 0 rgba(90,0,0,.22);
+}
+.ob-btn.ob-btn-danger:active { transform: translateY(3px); box-shadow: 0 1px 0 #7f1212; }
+
+/* The round back pill: one shape on every screen. */
+.lobby-back, .mg-sel-back,
+#mg-select-overlay .mg-sel-back {
+    width: auto; padding: 0 14px; border-radius: 999px; white-space: nowrap;
+    font-family: 'Bebas Neue', sans-serif; font-size: calc(17px * var(--ts, 1)); letter-spacing: 1px;
+}
+
+/* ── Panels over the board: settings, how to play, rules, pause ─────────── */
+.fs-overlay { background: rgba(10,4,24,.82); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ob-panel {
+    background: var(--ui-sheet); border: 1px solid var(--ui-line); border-radius: var(--ui-r);
+    box-shadow: var(--ui-shadow), var(--ui-inner);
+}
+.ob-head { padding: 14px 16px 12px; border-bottom-color: var(--ui-line); }
+.ob-head-title { font-size: calc(26px * var(--ts, 1)); letter-spacing: 1.5px; }
+.ob-x { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: calc(18px * var(--ts, 1)); }
+.ob-title { font-size: calc(34px * var(--ts, 1)); letter-spacing: 1.5px; }
+.ob-body { color: var(--ui-t1); }
+.ob-nav { gap: 10px; padding: 14px 16px 16px; border-top-color: var(--ui-line); }
+.ob-btn { min-height: 48px; border-radius: 14px; font-size: calc(20px * var(--ts, 1)); letter-spacing: 1.2px; }
+.ob-dot { width: 9px; height: 9px; }
+/* Settings */
+.set-row { min-height: 52px; padding: 10px 4px; border-bottom-color: rgba(255,255,255,.09); color: var(--ui-t1); }
+.set-note { color: var(--ui-t2); opacity: 1; margin-top: 2px; }
+.set-toggle { width: 28px; height: 28px; }
+.set-seg-btn { border-radius: 12px; border: 1.5px solid rgba(255,255,255,.22); box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.set-seg-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+.set-seg-btn.on { color: var(--ui-gold-ink); border-color: transparent; background: var(--ui-gold-face); box-shadow: 0 3px 0 var(--ui-gold-lip); }
+.set-wide { margin-top: 12px; font-family: 'Bebas Neue', sans-serif; }
+/* Rules */
+.ob-section { font-size: calc(20px * var(--ts, 1)); color: var(--gold); border-bottom-color: var(--ui-line); }
+.ob-ref-row { padding: 9px 4px; }
+.ob-ref-text b { font-size: calc(15px * var(--ts, 1)); }
+.ob-ref-text small { color: var(--ui-t2); line-height: 1.4; }
+/* Pause */
+.pause-panel { gap: 12px; padding: 22px 18px 20px; }
+.pause-panel .ob-title { font-size: calc(36px * var(--ts, 1)); color: var(--gold); }
+.pause-sub { color: var(--ui-t2); font-size: calc(15px * var(--ts, 1)); }
+.pause-btn { min-height: 52px; font-size: calc(20px * var(--ts, 1)); }
+.pause-panel #pause-resume { min-height: 60px; font-size: calc(26px * var(--ts, 1)); }
+.pause-confirm { border-top-color: var(--ui-line); font-size: calc(15px * var(--ts, 1)); }
+
+/* ── PLAY / PLAY WITH FRIENDS sheet ─────────────────────────────────────── */
+.home-label-note { color: var(--ui-t2); }
+.home-choice .hc-sub { color: var(--ui-t2); }
+.seat-depth { color: var(--ui-t2); }
+
+/* ── The online lobby ───────────────────────────────────────────────────── */
+#lobby {
+    background: var(--ui-bg);
+    padding: calc(env(safe-area-inset-top, 0px) + 14px) calc(env(safe-area-inset-right, 0px) + 14px)
+             calc(env(safe-area-inset-bottom, 0px) + 14px) calc(env(safe-area-inset-left, 0px) + 14px);
+}
+.lobby-sheet {
+    background: var(--ui-sheet); border: 1px solid var(--ui-line); border-radius: var(--ui-r);
+    box-shadow: var(--ui-shadow), var(--ui-inner); padding: 12px 14px 18px; gap: 12px;
+}
+.lobby-head { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; }
+.lobby-head > div:last-child { width: 44px !important; }
+.lobby-title { text-align: center; white-space: nowrap; font-size: calc(24px * var(--ts, 1)); letter-spacing: 1.5px; }
+.lobby-label { color: var(--ui-t2); letter-spacing: 1.2px; font-size: calc(16px * var(--ts, 1)); }
+.lobby-door {
+    padding: 14px; gap: 10px; border-radius: var(--ui-r-tile);
+    background: var(--ui-tile); border: 1.5px solid rgba(255,255,255,.12);
+}
+.lobby-door-note, .lobby-share-note, .lobby-char-hint { color: var(--ui-t2); }
+.lobby-or { color: var(--ui-t2); letter-spacing: 2px; }
+.lobby-input { min-height: 48px; border-radius: 14px; background: rgba(0,0,0,.28); border: 1.5px solid rgba(255,255,255,.18); }
+.lobby-input::placeholder { color: rgba(255,255,255,.45); }
+#lobby .lobby-cta { max-width: none; min-height: 56px; font-size: calc(26px * var(--ts, 1)); border-radius: 18px; padding: 10px 16px; margin: 0; }
+/* JOIN is the second door: violet when it can be pressed. */
+#lobby #btn-lobby-join:not(:disabled) {
+    color: #fff !important; background: var(--ui-violet-face) !important;
+    box-shadow: 0 5px 0 var(--ui-violet-lip), 0 10px 22px rgba(76,29,149,.42), inset 0 -3px 0 rgba(40,10,100,.25) !important;
+}
+#lobby #btn-lobby-join:not(:disabled):active { box-shadow: 0 1px 0 var(--ui-violet-lip) !important; }
+.lobby-code { border-radius: 14px; padding: 4px; }
+.lobby-share { border-radius: 14px; padding: 0 12px; font-size: calc(16px * var(--ts, 1)); }
+.lobby-seat { padding: 10px 12px; border-radius: 12px; }
+.lobby-char { border-radius: 12px; }
+.lobby-actions .btn-primary { min-height: 52px; font-size: calc(22px * var(--ts, 1)); border-radius: 16px; max-width: none; }
+.lobby-status { color: var(--ui-t2); min-height: 18px; }
+#btn-lobby-ready.is-ready {
+    color: #04260f !important; background: linear-gradient(180deg, #a3f5c0 0%, #3ddc79 48%, #16a34a 100%) !important;
+    box-shadow: 0 3px 0 #0c6a30 !important;
+}
+
+/* ── The minigame arcade ────────────────────────────────────────────────── */
+#mg-select-overlay {
+    background: var(--ui-bg);
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+}
+.mg-sel-header { padding: 12px 14px 10px; gap: 8px; border-bottom-color: var(--ui-line); }
+#mg-select-overlay .mg-sel-title { color: var(--gold); font-size: calc(24px * var(--ts, 1)); letter-spacing: 1.5px; text-shadow: none; }
+.mg-seg { padding: 4px; gap: 4px; border-radius: 14px; background: rgba(0,0,0,.25); border-color: var(--ui-line); }
+.mg-seg-btn { min-height: 44px; border-radius: 10px; font-size: calc(17px * var(--ts, 1)); color: var(--ui-t2); }
+.mg-seg-btn.sel { color: var(--ui-gold-ink); background: var(--ui-gold-face); box-shadow: 0 3px 0 var(--ui-gold-lip); }
+.mg-chips { gap: 8px; padding: 10px 12px 4px; }
+.mg-chip {
+    min-height: 44px; padding: 0 16px; font-size: calc(16px * var(--ts, 1));
+    color: var(--ui-t2); background: rgba(255,255,255,.05); border: 1.5px solid rgba(255,255,255,.18);
+}
+.mg-chip.sel { color: var(--gold); border-color: var(--gold); background: rgba(245,200,66,.14); }
+.mg-sel-bar { padding: 8px 14px 4px; }
+.mg-sel-count { font-size: calc(16px * var(--ts, 1)); color: var(--ui-t2); }
+.mg-sort { border-radius: 999px; padding: 0 14px; font-size: calc(16px * var(--ts, 1)); letter-spacing: 1px; color: #fff; }
+.mg-sel-grid { gap: 10px; padding: 10px 12px; }
+.mg-sel-card {
+    gap: 4px; border-radius: var(--ui-r-tile); background: var(--ui-tile);
+    border: 2px solid rgba(255,255,255,.12); box-shadow: 0 4px 0 rgba(0,0,0,.35);
+}
+.mg-sel-card.sel { border-color: var(--gold); background: rgba(245,200,66,.12); box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 0 3px rgba(245,200,66,.16); }
+.mg-sel-name { font-size: calc(18px * var(--ts, 1)); }
+.mg-sel-genre { font-size: calc(14px * var(--ts, 1)); opacity: 1; }
+.mg-sel-desc { font-size: calc(14px * var(--ts, 1)); color: var(--ui-t2); line-height: 1.3; }
+.mg-pip { font-size: calc(14px * var(--ts, 1)); padding: 1px 6px; border-radius: 6px; color: rgba(255,255,255,.4); }
+.mg-sel-footer {
+    gap: 10px; padding: 12px 14px 10px;
+    background: rgba(26,10,48,.97); border-top-color: var(--ui-line);
+}
+.mg-sel-play { min-height: 56px; border-radius: 18px; font-size: calc(28px * var(--ts, 1)); padding: 10px 16px; }
+.mg-sel-practice {
+    min-height: 56px; border-radius: 18px; font-size: calc(22px * var(--ts, 1));
+    color: #fff; border: 0; position: relative; overflow: hidden;
+    background: var(--ui-violet-face);
+    box-shadow: 0 5px 0 var(--ui-violet-lip), inset 0 -3px 0 rgba(40,10,100,.25);
+}
+.mg-sel-practice:active:not(:disabled) { transform: translateY(4px); background: var(--ui-violet-face); box-shadow: 0 1px 0 var(--ui-violet-lip); }
+.mg-sel-hint {
+    color: var(--ui-t2); font-size: calc(14px * var(--ts, 1)); background: rgba(26,10,48,.97);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+}
+
+/* ── Character select ───────────────────────────────────────────────────── */
+#char-select {
+    background: var(--ui-bg);
+    padding: calc(env(safe-area-inset-top, 0px) + 15px) calc(env(safe-area-inset-right, 0px) + 15px)
+             calc(env(safe-area-inset-bottom, 0px) + 15px) calc(env(safe-area-inset-left, 0px) + 15px);
+}
+#char-select .m-title { font-size: calc(34px * var(--ts, 1)); letter-spacing: 1.5px; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+#char-select .char-card { border-radius: var(--ui-r-tile); border-width: 2px; box-shadow: 0 4px 0 rgba(0,0,0,.35); }
+#char-select .char-card.sel { box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 0 3px rgba(245,200,66,.55), 0 0 22px rgba(245,200,66,.35); }
+#char-select .char-name { font-size: calc(16px * var(--ts, 1)); }
+#char-select .btn-primary, #map-select .btn-primary {
+    min-height: 60px; max-width: 340px; padding: 10px 24px; border-radius: 18px; font-size: calc(30px * var(--ts, 1));
+}
+#char-select .splash-link { min-height: 44px; }
+
+/* ── Map select ─────────────────────────────────────────────────────────── */
+#map-select {
+    background: var(--ui-bg);
+    padding-top: max(14px, env(safe-area-inset-top, 0px)); padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+    padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px));
+}
+#map-select .m-title { font-size: calc(34px * var(--ts, 1)); letter-spacing: 1.5px; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+#map-select .map-card { border-radius: var(--ui-r-tile); box-shadow: 0 4px 0 rgba(0,0,0,.35); }
+.map-card-name { font-size: calc(20px * var(--ts, 1)); }
+.map-card-desc { color: var(--ui-t2); }
+.map-preview-panel {
+    background: var(--ui-sheet); border: 1px solid var(--ui-line) !important; border-radius: var(--ui-r);
+    box-shadow: var(--ui-inner);
+}
+.map-preview-desc { font-size: calc(15px * var(--ts, 1)); color: var(--ui-t1); }
+.map-tag { padding: 3px 10px; border-radius: 999px; color: var(--ui-t1); }
+.len-label { font-family: 'Bebas Neue', sans-serif; font-weight: 400; font-size: calc(18px * var(--ts, 1)); letter-spacing: 1.5px; color: var(--ui-t2); }
+.len-sub { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; letter-spacing: 0; opacity: .85; }
+#map-select .diff-chip {
+    min-height: 56px; border-radius: 14px; border: 1.5px solid rgba(255,255,255,.2);
+    background: rgba(255,255,255,.06); box-shadow: 0 3px 0 rgba(0,0,0,.35); line-height: 1.15;
+}
+#map-select .diff-chip.sel { border-color: var(--gold); background: rgba(245,200,66,.16); box-shadow: 0 3px 0 rgba(0,0,0,.35), 0 0 0 3px rgba(245,200,66,.16); }
+#map-select .diff-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+
+/* ── The Dash story card ────────────────────────────────────────────────── */
+#hbd-story-overlay {
+    background: var(--ui-bg);
+    padding: max(28px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px))
+             max(28px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+}
+.hbd-story-title { text-shadow: 0 3px 0 rgba(0,0,0,.4), 0 0 26px rgba(245,200,66,.45); }
+.hbd-story-sub { color: var(--ui-t1); font-size: calc(16px * var(--ts, 1)); }
+.hbd-story-bonus { border-radius: var(--ui-r-tile); font-size: calc(15px * var(--ts, 1)); }
+.hbd-story-realm { background: var(--ui-tile); border-color: rgba(255,255,255,.12); border-radius: 14px; }
+.hbd-story-realm .r-name { font-size: calc(20px * var(--ts, 1)); }
+.hbd-story-realm .r-tag { color: var(--ui-t2); }
+#btn-hbd-story-begin {
+    width: 100%; max-width: 360px; min-height: 60px; padding: 10px 24px; border-radius: 18px;
+    font-size: calc(28px * var(--ts, 1));
+}
+
+/* ── The map view ───────────────────────────────────────────────────────── */
+.map-panel {
+    background: var(--ui-sheet); border: 1px solid var(--ui-line); border-radius: var(--ui-r);
+    box-shadow: var(--ui-shadow), var(--ui-inner);
+}
+.map-counter { border-radius: 999px; }
+#map-drag-hint { color: var(--ui-t2); }
+.map-labels { color: var(--ui-t2); }
+.btn-close-map {
+    min-height: 52px; border-radius: 16px; font-size: calc(22px * var(--ts, 1));
+    background: var(--ui-violet-face); box-shadow: 0 5px 0 var(--ui-violet-lip);
+    transition: transform .08s ease, box-shadow .08s ease;
+}
+.btn-close-map:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ui-violet-lip); }
+
+/* ── Board cards: item notes and the minigame scoreboard ────────────────── */
+.drop-item-desc { color: var(--ui-t2); line-height: 1.3; }
+#modal-overlay .drop-item-btn { border-radius: 14px; }
+#solo-board-kicker { font-size: calc(16px * var(--ts, 1)); }
+.solo-row .sr-rank { color: var(--ui-t2); }
+.solo-row.is-win .sr-rank { color: var(--gold); }
+
+/* The minigame title card's kicker and note, and the scoreboard's note. */
+.solo-kicker { font-size: calc(15px * var(--ts, 1)); }
+.solo-note, #solo-board-note, .solo-players .sp { font-size: calc(14px * var(--ts, 1)); }
+.solo-note, #solo-board-note { color: var(--ui-t2); }
+/* USE AN ITEM: each item a full-width tile, its note readable. */
+#use-inv-row { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+#use-inv-row .drop-item-btn {
+    display: flex; width: 100%; margin: 0; padding: 12px 14px; gap: 4px; text-align: left;
+    min-height: 56px; border-radius: 14px;
+    background: var(--ui-tile); border: 1.5px solid rgba(255,255,255,.18); box-shadow: 0 4px 0 rgba(0,0,0,.35);
+    font-size: calc(16px * var(--ts, 1));
+}
+#use-inv-row .drop-item-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+#use-inv-row .drop-item-desc { font-weight: 600; }
+
+/* ── Banners over the board: their line under the name up to the floor ─── */
+.fr-sub { font-size: calc(14px * var(--ts, 1)); }
+#realm-banner .rb-lore { font-size: calc(14px * var(--ts, 1)); color: rgba(255,255,255,.82); text-shadow: 0 2px 8px rgba(0,0,0,.85); }
+
+/* ── The win screen's chart: its axis words up to the floor ─────────────── */
+#win-screen svg text { font-size: 14px; }
+
+/* ── The engine-missing cover ───────────────────────────────────────────── */
+#boot-error {
+    background: var(--ui-bg);
+    padding: max(32px, env(safe-area-inset-top, 0px)) 24px max(32px, env(safe-area-inset-bottom, 0px));
+}
+#boot-error .be-title { font-family: 'Bebas Neue', Impact, sans-serif; font-weight: 400; font-size: calc(34px * var(--ts, 1)); letter-spacing: 1.5px; color: var(--gold); line-height: 1.05; }
+#boot-error .be-body { opacity: 1; color: var(--ui-t1); font-size: calc(16px * var(--ts, 1)); }
+#boot-error .be-btn { min-height: 56px; width: 100%; max-width: 300px; border-radius: 18px; font-size: calc(26px * var(--ts, 1)); }
+
+/* ── Phone on its side: keep the tall sheets inside 390 px ──────────────── */
+@media (orientation: landscape) and (max-height: 500px) {
+    .ob-panel { max-height: calc(100vh - 28px); }
+    .pause-panel { padding: 14px 16px; gap: 8px; }
+    .pause-panel .ob-title { font-size: calc(28px * var(--ts, 1)); }
+    .pause-btn { min-height: 46px; }
+    .pause-panel #pause-resume { min-height: 50px; font-size: calc(22px * var(--ts, 1)); }
+    #lobby { align-items: flex-start; }
+    .mg-sel-header { padding: 8px 14px 6px; }
+    .mg-sel-play, .mg-sel-practice { min-height: 48px; }
+    #char-select .btn-primary, #map-select .btn-primary, #btn-hbd-story-begin { min-height: 52px; }
+}
+
+/* ── Reduce motion: no press travel ─────────────────────────────────────── */
+body.reduce-motion .mg-sel-card,
+body.reduce-motion .ob-btn,
+body.reduce-motion #btn-hbd-story-begin { transition: none !important; }

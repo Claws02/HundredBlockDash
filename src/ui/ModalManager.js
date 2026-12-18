@@ -451,7 +451,7 @@ export function openUseModal() {
     }
     document.getElementById('use-player-label').textContent = `${p.name} — choose an item:`;
     document.getElementById('use-inv-row').innerHTML = p.inv
-        .map((it, idx) => `<button class="drop-item-btn" data-use-pid="${p.id}" data-use-idx="${idx}" style="flex-direction:column;align-items:flex-start;"><span>${ITEMS[it]?.icon || '?'} ${ITEMS[it]?.name || it}</span><small style="color:#999;font-size:11px;">${ITEMS[it]?.desc || ''}</small></button>`)
+        .map((it, idx) => `<button class="drop-item-btn" data-use-pid="${p.id}" data-use-idx="${idx}" style="flex-direction:column;align-items:flex-start;"><span>${ITEMS[it]?.icon || '?'} ${ITEMS[it]?.name || it}</span><small class="drop-item-desc">${ITEMS[it]?.desc || ''}</small></button>`)
         .join('');
     showModal('use-modal');
 }

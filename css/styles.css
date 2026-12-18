@@ -3398,3 +3398,25 @@ body:not(.tabletop-mode) .tb-bottom .tb-round-hot {
     .home-btn, .home-choice, .home-icon, #splash .diff-chip { transition: none; }
 }
 body.reduce-motion #splash .home-panel { animation: none !important; }
+
+/* The engine-missing cover, the run-length labels and the item notes in the
+   use-an-item list: these were inline styles; the same look as classes, so
+   css/panels.css can bring them up to the type scale (Dec 2026). */
+#boot-error {
+    position: fixed; inset: 0; z-index: 99999; background: #0b0b1a; color: #fff;
+    flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: 32px; font-family: 'Nunito', system-ui, sans-serif;
+}
+#boot-error .be-ic { font-size: 56px; margin-bottom: 12px; }
+#boot-error .be-title { font-size: 24px; font-weight: 900; margin-bottom: 10px; }
+#boot-error .be-body { font-size: 15px; opacity: .8; max-width: 340px; line-height: 1.5; }
+#boot-error .be-btn {
+    margin-top: 22px; padding: 12px 28px; border: none; border-radius: 12px; background: #f59e0b;
+    color: #1a1a2e; font-weight: 900; font-size: 16px; cursor: pointer;
+}
+.len-label {
+    color: rgba(255,255,255,.7); font-size: 13px; font-family: 'Nunito'; font-weight: bold;
+    margin-bottom: 8px; letter-spacing: 1px; text-align: center;
+}
+.len-sub { font-size: 11px; font-family: 'Nunito'; }
+.drop-item-desc { color: #999; font-size: 11px; }
