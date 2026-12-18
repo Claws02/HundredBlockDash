@@ -286,13 +286,13 @@ function _pose(stop, pos, look) {
         _fit.copy(t); let n = 1;
         ends.forEach(id => { _fit.add(Renderer.getPos(id)); n++; });
         _fit.multiplyScalar(1 / n);
-        let r = Math.max(8, _fit.distanceTo(t));
+        let r = Math.max(6, _fit.distanceTo(t));
         ends.forEach(id => { r = Math.max(r, _fit.distanceTo(Renderer.getPos(id))); });
         const cam = Renderer.getCamera();
         const vHalf = ((cam?.fov || 50) * Math.PI / 180) / 2;
         const half = Math.min(vHalf, Math.atan(Math.tan(vHalf) * (cam?.aspect || 0.5)));
-        const d = ((r + 4) / Math.tan(half)) * 1.05;
-        pos.copy(_fit).addScaledVector(_tmp, d * 0.57); pos.y = _fit.y + d * 0.82;   // ~55 degrees down
+        const d = (r + 2) / Math.tan(half);
+        pos.copy(_fit).addScaledVector(_tmp, d * 0.42); pos.y = _fit.y + d * 0.91;   // ~65 degrees down
         look.copy(_fit).addScaledVector(_tmp, r * 0.25);
         return;
     }
@@ -353,7 +353,8 @@ function _step(run, i) {
                 if (!_owns(run)) return;
                 // Fade the rings in, then a slow breath (a still ring under Reduce Motion).
                 const a = Math.min(1, p * 4);
-                const s = calm ? 1 : 1 + 0.1 * Math.sin(p * Math.PI * 3);
+                // The junction is shot from further back, so its rings are drawn bigger.
+                const s = (kind === 'junction' ? 1.8 : 1) * (calm ? 1 : 1 + 0.1 * Math.sin(p * Math.PI * 3));
                 for (let k = 0; k < _rings.length; k++) {
                     const r = _rings[k];
                     if (!r.visible) continue;
