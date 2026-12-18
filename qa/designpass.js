@@ -183,6 +183,9 @@ async function startMatch(page, view) {
     // The loading cover is up while the board builds.
     await page.evaluate(async () => (await import('/src/ui/LoadVeil.js')).show('Hundred Block Dash'));
     await snap(page, view, 'loading', '#load-veil', { settle: 120 });
+    // The veil this probe put up is its own: take it down, or it covers every
+    // board picture after it (the game's own hide already ran, or runs later).
+    await page.evaluate(async () => (await import('/src/ui/LoadVeil.js')).hide());
     const t0 = Date.now();
     let st = '', story = false;
     while (Date.now() - t0 < 180000) {
@@ -241,16 +244,17 @@ async function board(page, view, all) {
         });
         await snap(page, view, 'star', '#star-offer-modal');
         await clear();
-        await page.evaluate(async () => (await import('/src/ui/UIManager.js')).showTurnBanner(0));
+        await page.evaluate(async () => { (await import('/src/ui/UIManager.js')).showTurnBanner(0); clearTimeout(document.getElementById('turn-banner')._hideTimer); });
         await snap(page, view, 'turnbanner', '#turn-banner', { settle: 450 });
         await clear();
-        await page.evaluate(async () => (await import('/src/ui/UIManager.js')).showRoundBanner({ tag: 'ROUND 9 / 12 · 4 LEFT', name: 'LAST 5 ROUNDS', sub: 'The race for the Star is on. Spend what you have.', tone: 'warm' }));
+        await page.evaluate(async () => { (await import('/src/ui/UIManager.js')).showRoundBanner({ tag: 'ROUND 9 / 12 · 4 LEFT', name: 'LAST 5 ROUNDS', sub: 'The race for the Star is on. Spend what you have.', tone: 'warm' }); clearTimeout(document.getElementById('final-round')._hideTimer); });
         await snap(page, view, 'roundbanner', '#final-round', { settle: 450 });
         await clear();
         await page.evaluate(async () => {
             const C = await import('/src/config/GameConfig.js');
-            const r = C.getRealmForSpace(30) || C.getRealmForSpace(10);
+            const r = (C.getActiveRealms && C.getActiveRealms()[1]) || C.getRealmForSpace(30);
             (await import('/src/ui/UIManager.js')).showRealmBanner(r);
+            clearTimeout(document.getElementById('realm-banner')._hideTimer);
         });
         await snap(page, view, 'realmbanner', '#realm-banner', { settle: 450 });
         await clear();
