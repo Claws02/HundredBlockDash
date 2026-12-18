@@ -93,59 +93,68 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
     const runBotDuel = async (tag, reduce) => {
         const staged = await stage(1, 2);
         ok(`${tag}: the challenger's nearest rival is the other bot`, staged.nearest === 2, JSON.stringify(staged));
-        await page.evaluate(async (reduce) => {
+        // Every beat is recorded IN the page as it is played (the card read
+        // straight after it is drawn), so a slow poll can never miss one. On
+        // the run that takes pictures the match is also held on each beat
+        // (the pause menu's own Director.pause) until its picture is taken.
+        await page.evaluate(async ([reduce, shoot]) => {
             document.body.classList.toggle('reduce-motion', !!reduce);
             const Scenes = await import('/src/ui/Scenes.js');
+            const Director = await import('/src/core/Director.js');
+            const Card = await import('/src/ui/BotDuelCard.js');
             const { state } = await import('/src/core/GameState.js');
-            window.__bd = { fx: [], mg: false, ctx: [], coins: state.players.map(p => p.coins) };
+            window.__bd = { fx: [], seen: {}, want: null, coins: state.players.map(p => p.coins) };
             if (window.__bdOff) window.__bdOff();
             window.__bdOff = Scenes.onScene((name, payload) => {
-                if (name === 'fx' && payload && payload.fx === 'botDuel') window.__bd.fx.push(Object.assign({ t: Math.round(performance.now()) }, JSON.parse(JSON.stringify(payload.args))));
+                if (name !== 'fx' || !payload || payload.fx !== 'botDuel') return;
+                const args = JSON.parse(JSON.stringify(payload.args));
+                window.__bd.fx.push(Object.assign({ t: Math.round(performance.now()) }, args));
+                if (shoot && args.phase !== 'clear') { Director.pause(); window.__bd.want = args.phase; }
+                setTimeout(() => {
+                    const el = document.getElementById('bot-duel-card');
+                    if (args.phase !== 'clear') window.__bd.seen[args.phase] = Object.assign(
+                        { t: Math.round(performance.now()), anim: el ? getComputedStyle(el).animationName : '', gs: state.gameState },
+                        Card.readout() || { missing: true });
+                }, 0);
             });
             const GC = await import('/src/core/GameController.js');
             window.__bd.ret = GC.resolveSpaceEffect(state.players[1], 'duel', {});
-        }, reduce);
-        const seen = {};
+        }, [reduce, !reduce]);
         const shots = {};
-        let turnOn = null;
+        let mg = null, cleared = null, turnOn = null;
         const t0 = Date.now();
-        while (Date.now() - t0 < 9000) {
+        while (Date.now() - t0 < 15000) {
             const s = await page.evaluate(async () => {
                 const { state } = await import('/src/core/GameState.js');
                 const Card = await import('/src/ui/BotDuelCard.js');
                 const intro = document.getElementById('mg-intro-overlay');
                 const mgOpen = !!state.mgActive || state.mgContext === 'duel' || /^MINIGAME/.test(state.gameState)
                     || !!(intro && getComputedStyle(intro).display !== 'none');
-                const el = document.getElementById('bot-duel-card');
-                return { r: Card.readout(), mgOpen, gs: state.gameState, ap: state.activePlayer,
-                         anim: el ? getComputedStyle(el).animationName : '' };
+                const fxs = window.__bd.fx.map(f => f.phase);
+                return { up: !!Card.readout(), mgOpen, gs: state.gameState, ap: state.activePlayer,
+                         want: window.__bd.want, done: fxs.includes('clear') };
             });
-            if (s.r && !seen[s.r.phase]) {
-                seen[s.r.phase] = Object.assign({ at: Date.now() - t0, anim: s.anim, gs: s.gs }, s.r);
-                if (!reduce) {
-                    // A picture here is slower than a beat, so the match is
-                    // held (the pause menu's own Director.pause) while it is
-                    // taken. The card's timing is measured on the other run.
-                    await page.evaluate(async () => (await import('/src/core/Director.js')).pause());
-                    await page.waitForTimeout(260);   // let the pop land
-                    const f = path.join(__dirname, `shot-botduel-${s.r.phase}.png`);
-                    await page.screenshot({ path: f });
-                    shots[s.r.phase] = f;
-                    await page.evaluate(async () => (await import('/src/core/Director.js')).resume());
-                }
+            if (s.want) {
+                await page.waitForTimeout(260);   // let the pop land
+                const f = path.join(__dirname, `shot-botduel-${s.want}.png`);
+                await page.screenshot({ path: f });
+                shots[s.want] = f;
+                await page.evaluate(async () => { window.__bd.want = null; (await import('/src/core/Director.js')).resume(); });
+                continue;
             }
-            if (!seen.cleared && seen.result && !s.r) seen.cleared = { at: Date.now() - t0, gs: s.gs, ap: s.ap };
             // Only the duel's own window counts: once the card is down the turn
             // may hand on to a round that rightly opens a minigame of its own.
-            if (!seen.cleared && s.mgOpen) seen.mg = seen.mg || s.gs;
-            if (seen.cleared && s.ap !== 1) { turnOn = { at: Date.now() - t0, gs: s.gs, ap: s.ap }; break; }
+            if (!s.done && s.mgOpen) mg = mg || s.gs;
+            if (s.done && !cleared) cleared = { up: s.up, gs: s.gs };
+            if (s.done && s.ap !== 1) { turnOn = { gs: s.gs, ap: s.ap }; break; }
             await page.waitForTimeout(90);
         }
         const out = await page.evaluate(async () => {
             const { state } = await import('/src/core/GameState.js');
-            return { fx: window.__bd.fx, before: window.__bd.coins, after: state.players.map(p => p.coins), ret: window.__bd.ret };
+            return { fx: window.__bd.fx, seen: window.__bd.seen, before: window.__bd.coins,
+                     after: state.players.map(p => p.coins), ret: window.__bd.ret };
         });
-        return { seen, shots, turnOn, out };
+        return { seen: Object.assign({ mg, cleared }, out.seen), shots, turnOn, out };
     };
 
     const a = await runBotDuel('bot duel');
@@ -154,7 +163,8 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
     ok('bot duel: no minigame layer opens', !a.seen.mg, a.seen.mg || '');
     ok('bot duel: the card shows the pick first — challenger vs the bot they picked',
         !!face && face.a.seat === 1 && face.b.seat === 2 && /challenges/.test(face.line), JSON.stringify(face));
-    ok('bot duel: then the winner', !!res && res.at > face.at && (res.a.winner !== res.b.winner) && /wins/.test(res.line), JSON.stringify(res));
+    ok('bot duel: then the winner', !!face && !!res && res.t > face.t && (res.a.winner !== res.b.winner) && /wins/.test(res.line), JSON.stringify(res));
+    ok('bot duel: the card comes down on the clear beat', !!a.seen.cleared && !a.seen.cleared.up, JSON.stringify(a.seen.cleared));
     const facePlay = a.out.fx.find(f => f.phase === 'face') || {};
     const resPlay  = a.out.fx.find(f => f.phase === 'result') || {};
     const winner = resPlay.winner, loser = winner === 1 ? 2 : 1;
