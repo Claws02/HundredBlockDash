@@ -3582,19 +3582,6 @@ const OCCLUDE_MIN  = 0.20;   // how solid a faded prop stays — never invisible
 const OCCLUDE_RATE = 5.5;    // how fast it fades, per second
 
 const _occTmpA = new THREE.Vector3();
-const _occTmpB = new THREE.Vector3();
-const _occTmpC = new THREE.Vector3();
-
-/** Distance from `pt` to the segment a→b. */
-function _distToSeg(pt, a, b) {
-    _occTmpA.subVectors(b, a);
-    const lenSq = _occTmpA.lengthSq();
-    if (lenSq < 1e-6) return pt.distanceTo(a);
-    let t = _occTmpB.subVectors(pt, a).dot(_occTmpA) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    _occTmpC.copy(a).addScaledVector(_occTmpA, t);
-    return pt.distanceTo(_occTmpC);
-}
 
 function _fadeOccluders(dt) {
     if (!_cityEnvGroup || !camera) return;
@@ -3607,13 +3594,22 @@ function _fadeOccluders(dt) {
         let want = 1;
         if (token) {
             // Only things actually BETWEEN the two — a building behind the
-            // token is part of the backdrop and must not flicker.
-            const dCam = m.position.distanceTo(camera.position);
-            const dTok = m.position.distanceTo(token);
-            const span = camera.position.distanceTo(token);
-            if (dCam < span && dTok < span &&
-                _distToSeg(m.position, camera.position, token) < OCCLUDE_R + (m.userData.occR || 0)) {
-                want = OCCLUDE_MIN;
+            // token is part of the backdrop and must not flicker. Measured on
+            // the ground plan, against the sight line's height there: a tower
+            // is a column, and measuring from its foot let a 34 m tower the
+            // camera stood inside stay solid because its foot was far below.
+            const c = camera.position, r = m.userData.occR || 0;
+            const ax = token.x - c.x, az = token.z - c.z;
+            const len = Math.sqrt(ax * ax + az * az) || 1e-6;
+            const along = ((m.position.x - c.x) * ax + (m.position.z - c.z) * az) / len;
+            if (along < len && along > -r) {
+                const t = Math.max(0, Math.min(1, along / len));
+                const dx = c.x + ax * t - m.position.x, dz = c.z + az * t - m.position.z;
+                const lineY = c.y + (token.y - c.y) * t;
+                if (dx * dx + dz * dz < (OCCLUDE_R + r) * (OCCLUDE_R + r) &&
+                    lineY < m.position.y + (m.userData.occH === undefined ? 1e9 : m.userData.occH)) {
+                    want = OCCLUDE_MIN;
+                }
             }
         }
         const cur = m.userData.occNow === undefined ? 1 : m.userData.occNow;
@@ -3655,6 +3651,11 @@ function _canOcclude(mesh, radius) {
     mesh.userData.occludes = true;
     mesh.userData.occR = radius || 0;
     mesh.userData.occNow = 1;
+    // How tall it stands, so the fade can tell a sight line passing over it
+    // from one passing through it. Once, at build; never per frame.
+    mesh.updateWorldMatrix(true, true);
+    const bb = new THREE.Box3().setFromObject(mesh);
+    mesh.userData.occH = bb.isEmpty() ? 0 : bb.max.y - mesh.getWorldPosition(_occTmpA).y;
 
     // GIVE IT ITS OWN MATERIALS. The district materials in _CM are shared by
     // every building on the street — the whole point of them — so fading "this
