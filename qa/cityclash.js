@@ -384,7 +384,7 @@ if (require.main === module) (async () => {
     // screen for the whole city briefing.
     await p2.waitForFunction(() => document.getElementById('city-briefing') && getComputedStyle(document.getElementById('city-briefing')).display !== 'none', null, { timeout: 120000 }).catch(() => {});
     await p2.waitForTimeout(800);
-    const opening = await p2.evaluate(async ({ raySrc, src }) => {
+    const lens = () => p2.evaluate(async ({ raySrc }) => {
         const R = await import('/src/engine/Renderer.js');
         const A = await import('/src/config/ActiveMap.js');
         const S = (await import('/src/core/GameState.js')).state;
@@ -406,7 +406,8 @@ if (require.main === module) (async () => {
         const ray = (0, eval)(raySrc);
         const blocked = [[0, 1, 0], [0, 4, 0]].map(p => ray({ THREE, env }, at, new THREE.Vector3(...p))).filter(Boolean);
         return { at: at.toArray().map(n => +n.toFixed(1)), inside, blocked, state: S.cameraState };
-    }, { raySrc, src });
+    }, { raySrc });
+    const opening = await lens();
     await p2.screenshot({ path: path.join(__dirname, 'shot-cityclash-opening.png') });
     console.log('opening shot', JSON.stringify(opening));
     ok('the opening shot\'s camera is not inside a mesh', !opening.inside, opening.inside || '');
@@ -415,6 +416,17 @@ if (require.main === module) (async () => {
     // Into play: briefing closed, then the board is frozen and the camera is
     // walked round the districts on the active token.
     await p2.evaluate(() => { const b = document.getElementById('btn-cb-start'); if (b) b.click(); });
+    // The shots between Start and the first roll (Caleb's first picture is
+    // one of these): the lens must not sit inside or behind a building.
+    const startBad = [];
+    for (const [i, ms] of [[0, 400], [1, 1200], [2, 2600]]) {
+        await p2.waitForTimeout(ms - (i ? [400, 1200, 2600][i - 1] : 0));
+        const l = await lens();
+        console.log(`after Start +${ms} ms`, JSON.stringify(l));
+        if (l.inside) startBad.push(`+${ms} ms inside ${l.inside}`);
+        await p2.screenshot({ path: path.join(__dirname, `shot-cityclash-start-${i}.png`) });
+    }
+    ok('the camera after Start is never inside a mesh', !startBad.length, startBad.join(', '));
     await p2.waitForFunction(() => window.__QA.snapshot().gameState === 'PRE_ROLL', null, { timeout: 120000 }).catch(() => {});
     await p2.evaluate(async () => (await import('/src/core/Director.js')).pause());
     const perf0 = await p2.evaluate(async () => {
