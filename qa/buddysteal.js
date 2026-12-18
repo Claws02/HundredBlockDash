@@ -90,6 +90,11 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
         });
         state.activePlayer = mover;
         GC.startPreRoll();
+        // startPreRoll raises the round's buddy report; it would hide the board.
+        await new Promise(r => setTimeout(r, 300));
+        M.closeAllModals();
+        state.cameraState = 'FOLLOW';
+        R.snapCameraToActive();
         return true;
     }, { seats, mover });
 
@@ -161,6 +166,14 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
     ok('person: the victim\'s own follower is hidden during the hop, never in two places', w1.mid && w1.mid.victimHidden, JSON.stringify(w1.mid));
     ok('person: no offer and no minigame', !w1.modal);
     const r1 = await finish(0, 'r5');
+    // The landing card hides the board; put it away for the "after" picture.
+    await page.evaluate(async () => {
+        (await import('/src/ui/ModalManager.js')).closeAllModals();
+        const { state } = await import('/src/core/GameState.js');
+        state.cameraState = 'FOLLOW';
+        (await import('/src/engine/Renderer.js')).snapCameraToActive();
+    });
+    await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(__dirname, 'shot-buddysteal-after.png') });
     ok('person: the buddy moved to the mover', r1.allies[0].join() === 'banker' && r1.allies[1].length === 0, JSON.stringify(r1));
     ok('person: the mover\'s follower model is there', r1.meshes[0], JSON.stringify(r1));
@@ -200,10 +213,11 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
     // ---------------------------------------------------------------
     await setup({ 0: { pos: 'r1' }, 1: { pos: 'r2', allies: ['investor'] }, 2: { pos: 'r4', allies: ['cabbie'] } }, 0);
     await page.waitForTimeout(400);
-    await walk(0, 5, false);
-    const r4 = await finish(0, 'r6');
+    await walk(0, 4, false);
+    const r4 = await finish(0, 'r5');
     ok('one per move: passing two holders takes only from the first',
-        r4.allies[0].join() === 'investor' && r4.allies[1].length === 0 && r4.allies[2].join() === 'cabbie', JSON.stringify(r4));
+        r4.allies[0].join() === 'investor' && r4.allies[1].length === 0 && r4.allies[2].join() === 'cabbie'
+        && r4.pos === 'r5' && r4.gs !== 'MOVING', JSON.stringify(r4));
 
     ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     console.log(pass.map(p => 'PASS ' + p).join('\n'));
