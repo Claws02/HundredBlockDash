@@ -217,6 +217,7 @@ const AVOID = [
     '#ui-layer .hud-bar', '#hud-rivals', '#round-counter', '#contracts-strip', '#star-strip',
     '#ui-layer .hud-icon', '#ui-layer .action-row', '.bounty-chip', '#junction-dock',
     '#roll-callout .rc-card', '#turn-banner .tb-card.tb-active', '#space-info-card',
+    '#modal-overlay.act .modal-box',
 ];
 
 function _shown(el) {
@@ -254,7 +255,8 @@ function _place() {
         const y = flip ? vh - _qaAvoid.y : _qaAvoid.y;
         if (y < vh * 0.42) near = Math.max(near, y + 24); else far = Math.min(far, y - 24);
     }
-    const y = Math.round(near + GAP);
+    // Never pushed past the middle: a top stack that tall is a card, not HUD.
+    const y = Math.round(Math.min(near, vh * 0.5) + GAP);
     box.style.left = '50%';
     box.style.width = railW + 'px';
     box.style.maxWidth = 'none';
