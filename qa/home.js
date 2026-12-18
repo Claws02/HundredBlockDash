@@ -294,7 +294,7 @@ const overflowX = page => page.evaluate(() => {
             const hv8 = await hero(page), ft8 = await frontText(page);
             const top = mm.slice().sort((a, b) => a.y - b.y)[0];
             ok(`H1 ${name}: the live board renders over its stage, above the buttons`, hv8.mode === 'live' && hv8.calls > 10 && hv8.stage && hv8.stage.h >= 140 &&
-               hv8.canvas.shown && Math.abs(hv8.canvas.b - hv8.stage.b) < 2 && (name === 'landscape' || hv8.stage.b <= top.y + 1),
+               hv8.canvas.shown && Math.abs(hv8.canvas.b - hv8.stage.b) < 2 && (name === 'landscape' || (hv8.stage.b <= top.y + 1 && hv8.canvas.w >= w - 1)),
                JSON.stringify({ mode: hv8.mode, calls: hv8.calls, canvas: hv8.canvas, stage: hv8.stage }));
             ok(`H3 ${name}: every piece of text on the front is at least 14 px`, ft8.small.length === 0, ft8.small.slice(0, 6).join(' | ') || 'all ≥ 14 px');
             ok(`H4 ${name}: nothing on the front is off the screen`, ft8.off.length === 0, ft8.off.slice(0, 6).join(' | ') || `all inside ${w}x${h}`);

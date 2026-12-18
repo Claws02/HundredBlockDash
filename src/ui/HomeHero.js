@@ -203,7 +203,9 @@ function _place() {
     const lift = Math.min(70, r.height * 0.22);
     // Portrait: the full width of the screen. A phone on its side puts the
     // doors beside the stage, so the board keeps to the stage's column.
-    const side = r.width < splash.clientWidth * 0.7;
+    // (Beside, not merely narrower: on a tablet the stage is a centred column.)
+    const main = $('home-main'), mr = main && main.getBoundingClientRect();
+    const side = !!mr && mr.width > 0 && mr.left >= r.right - 1;
     const W = Math.round(side ? r.right - sr.left + 12 : splash.clientWidth), H = Math.round(r.height + lift);
     const top = r.top - sr.top + splash.scrollTop - lift;
     _canvas.style.top = `${Math.round(top)}px`;
@@ -392,7 +394,7 @@ function _checker() {
     const S = 64, N = 8, c = document.createElement('canvas'); c.width = c.height = S;
     const x = c.getContext('2d');
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-        x.fillStyle = (i + j) % 2 ? '#dccdf7' : '#fbf8ff';
+        x.fillStyle = (i + j) % 2 ? '#bfa8ee' : '#ffffff';
         x.fillRect(i * S / N, j * S / N, S / N, S / N);
     }
     const t = new THREE.CanvasTexture(c);
