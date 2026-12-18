@@ -21,6 +21,7 @@ import * as Stars from '../core/Stars.js';
 import { MAP_REGISTRY } from '../config/MapRegistry.js';
 import * as Storage from '../core/Storage.js';
 import { roundInfo, cityStretchLen, stretchBannerText } from '../core/Rounds.js';
+import * as Settings from '../core/Settings.js';
 import * as HudLook from './HudLook.js';
 import * as JunctionGuide from './JunctionGuide.js';
 
@@ -2034,24 +2035,60 @@ function _tickCoin() {
 
 // ---- Starfield background canvas ----
 
+// The starfield behind the board's sky. It used to redraw every frame forever,
+// including under the home screen and every other full-screen page that hides
+// it. Now it draws only while something can see it: the page is in front, the
+// district's sky lets stars through (Renderer sets the canvas opacity), and no
+// opaque screen covers it. It twinkles at about 12 frames a second (the slowest
+// star takes ~15 s per cycle, so more frames buy nothing), keyed to the clock so
+// the speed is the same as before, and holds still under Battery saver or
+// Reduce Motion. While nothing can see it, it checks twice a second and draws
+// nothing.
+const BG_COVERS = ['splash', 'char-select', 'minigame-layer', 'mg-intro-overlay',
+                   'win-screen', 'mg-select-overlay'];
+const BG_FRAME_MS = 80, BG_IDLE_MS = 500;
+export const bgStats = { draws: 0, running: false };
+function _bgVisible(bgc) {
+    if (document.hidden) return false;
+    if (bgc.style.opacity !== '' && parseFloat(bgc.style.opacity) <= 0.01) return false;
+    for (const id of BG_COVERS) {
+        const el = document.getElementById(id);
+        if (el && getComputedStyle(el).display !== 'none') return false;
+    }
+    return true;
+}
 function _initBackground() {
     const bgc = document.getElementById('bg-canvas');
+    if (!bgc) return;
     const bx  = bgc.getContext('2d');
-    let W, H;
-    const resize = () => { W = bgc.width = window.innerWidth || 300; H = bgc.height = window.innerHeight || 500; };
+    let W, H, dirty = true;
+    const resize = () => { W = bgc.width = window.innerWidth || 300; H = bgc.height = window.innerHeight || 500; dirty = true; };
     resize(); window.addEventListener('resize', resize);
     const stars = Array.from({ length: 60 }, () => ({
         x: Math.random(), y: Math.random(), r: 0.5 + Math.random(),
         base: 0.15 + Math.random() * 0.5, phase: Math.random() * 6,
         speed: 0.007 + Math.random() * 0.006,
     }));
-    let frame = 0;
-    (function draw() {
-        requestAnimationFrame(draw); frame++;
+    try { window.__bgStars = bgStats; } catch (e) {}
+    let still = false;
+    try { Settings.onChange(s => { still = !!(s.batterySaver || s.reduceMotion); dirty = true; }); } catch (e) {}
+    const paint = (frame) => {
         bx.clearRect(0, 0, W, H);
         stars.forEach(s => {
             bx.fillStyle = `rgba(255,255,255,${s.base + Math.sin(frame * s.speed + s.phase) * 0.2})`;
             bx.beginPath(); bx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); bx.fill();
         });
-    })();
+        bgStats.draws++;
+    };
+    const tick = () => {
+        const on = _bgVisible(bgc);
+        bgStats.running = on && !still;
+        if (on && (dirty || !still)) {
+            // frame count at the old 60 fps, from the clock
+            paint(still ? 0 : performance.now() * 0.06);
+            dirty = false;
+        }
+        setTimeout(tick, on && !still ? BG_FRAME_MS : BG_IDLE_MS);
+    };
+    tick();
 }

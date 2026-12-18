@@ -29,6 +29,8 @@
 //     H6 it stops: a sheet pauses it, leaving the splash throws its WebGL
 //        context away, coming back builds it again
 //     H7 reduce motion: one still frame, nothing loops, PLAY does not breathe
+//     H8 the menu starfield draws only when it can be seen, at ~12 fps
+//     H9 a phone on its side: the board runs the full height, the logo clears the icons
 //
 // usage: node qa/home.js        (pictures: qa/shot-home-*.png)
 // ============================================================
@@ -177,6 +179,20 @@ const overflowX = page => page.evaluate(() => {
     ok('H5 cheap: ≤ 30 fps, ≤ 110 draw calls, ≤ 60k triangles', fps <= 33 && hv.calls <= 110 && hv.tris <= 60000,
        `${fps.toFixed(1)} fps · ${hv.calls} draws · ${hv.tris} tris · ${hv.ms} ms avg render (max ${hv.maxMs}) in software GL`);
     console.log(`  · home hero (phone): ${fps.toFixed(1)} fps, ${hv.calls} draw calls, ${hv.tris} triangles, ${hv.ms} ms avg render, ${hv.maxMs} ms max`);
+    {
+        // H8: the starfield behind the board draws only while something can see it.
+        const bg = () => page.evaluate(() => ({ ...(window.__bgStars || { draws: -1 }) }));
+        let a = await bg(); await page.waitForTimeout(1200); let b = await bg();
+        ok('H8 the menu starfield draws nothing under the home screen', a.draws >= 0 && a.draws === b.draws && !b.running, `draws ${a.draws}→${b.draws}`);
+        await page.evaluate(() => { document.getElementById('splash').style.display = 'none'; document.getElementById('bg-canvas').style.opacity = '1'; });
+        a = await bg(); await page.waitForTimeout(2000); b = await bg();
+        const rate = (b.draws - a.draws) / 2;
+        ok('H8 with the board showing it twinkles at about 12 fps, not 60', b.running && rate >= 6 && rate <= 16, `${rate} draws/s`);
+        await page.evaluate(() => { document.getElementById('bg-canvas').style.opacity = '0.00'; });
+        await page.waitForTimeout(700); a = await bg(); await page.waitForTimeout(1200); b = await bg();
+        ok('H8 a daylight sky (no stars showing) stops it', a.draws === b.draws && !b.running, `draws ${a.draws}→${b.draws}`);
+        await page.evaluate(() => { document.getElementById('splash').style.display = ''; document.getElementById('bg-canvas').style.opacity = ''; });
+    }
 
     await tap(page, '[data-mode="1p"]');
     btns = await visibleButtons(page);
@@ -296,6 +312,11 @@ const overflowX = page => page.evaluate(() => {
             ok(`H1 ${name}: the live board renders over its stage, above the buttons`, hv8.mode === 'live' && hv8.calls > 10 && hv8.stage && hv8.stage.h >= 140 &&
                hv8.canvas.shown && Math.abs(hv8.canvas.b - hv8.stage.b) < 2 && (name === 'landscape' || (hv8.stage.b <= top.y + 1 && hv8.canvas.w >= w - 1)),
                JSON.stringify({ mode: hv8.mode, calls: hv8.calls, canvas: hv8.canvas, stage: hv8.stage }));
+            if (name === 'landscape') {
+                const cr = await page.evaluate(() => { const c = document.querySelector('#splash .home-corner').getBoundingClientRect(), t = document.querySelector('#splash .home-hero').getBoundingClientRect(); return { cb: c.bottom, cl: c.left, tt: t.top, tr: t.right }; });
+                ok('H9 landscape: the live board runs the full height of the screen', hv8.stage && hv8.stage.h >= h * 0.75, `stage ${hv8.stage && Math.round(hv8.stage.h)} of ${h}`);
+                ok('H9 landscape: the logo sits clear of the corner icons', cr.tt >= cr.cb - 1 || cr.tr <= cr.cl + 1, JSON.stringify(cr));
+            }
             ok(`H3 ${name}: every piece of text on the front is at least 14 px`, ft8.small.length === 0, ft8.small.slice(0, 6).join(' | ') || 'all ≥ 14 px');
             ok(`H4 ${name}: nothing on the front is off the screen`, ft8.off.length === 0, ft8.off.slice(0, 6).join(' | ') || `all inside ${w}x${h}`);
             const pb = mm.find(b => b.id === 'btn-play');
