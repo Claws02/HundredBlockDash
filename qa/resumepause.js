@@ -151,7 +151,7 @@ const shot = n => path.join(__dirname, `shot-resumepause-${n}.png`);
     s = await snap();
     t = await touch(`[data-roll="${s.activePlayer}"]`);
     const rolled = await page.waitForFunction(() => window.__QA.snapshot().gameState !== 'PRE_ROLL', null, { timeout: 8000 }).then(() => true).catch(() => false);
-    ok('the match continues: a touch on ROLL rolls', rolled, (await snap()).gameState + ' top=' + t.top);
+    ok('the match continues: a touch on ROLL rolls', s.gameState === 'PRE_ROLL' && t.onTop && rolled, (await snap()).gameState + ' top=' + t.top);
 
     // ---- 2. A bot's turn ------------------------------------------------
     s = await playUntil(x => x.activeIsBot && x.gameState !== 'PRE_ROLL', 90000);
@@ -173,13 +173,12 @@ const shot = n => path.join(__dirname, `shot-resumepause-${n}.png`);
     ok('bot turn: the bot carries on and the turn passes', s.activePlayer !== held.activePlayer || s.totalTurns > held.totalTurns, `${held.activePlayer}/${held.totalTurns} -> ${s.activePlayer}/${s.totalTurns}`);
 
     // ---- 3. WebGL context lost while away -------------------------------
-    s = await playUntil(x => x.gameState === 'PRE_ROLL' && !x.activeIsBot, 90000);
+    s = await playUntil(x => x.gameState === 'PRE_ROLL' && !x.activeIsBot, 240000);
+    const yours3 = s.gameState === 'PRE_ROLL' && !s.activeIsBot;
     await leave();
     const lost = await page.evaluate(async () => {
-        // The board's canvas: the biggest one outside the minigame layer.
-        const cs = [...document.querySelectorAll('canvas')].filter(c => !c.closest('#minigame-layer'));
-        cs.sort((a, b) => b.width * b.height - a.width * a.height);
-        const c = cs[0];
+        // The board's canvas (Renderer.init puts it in #game-container).
+        const c = document.querySelector('#game-container canvas');
         const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
         const ext = gl && gl.getExtension('WEBGL_lose_context');
         if (!ext) return { ok: false };
@@ -205,12 +204,12 @@ const shot = n => path.join(__dirname, `shot-resumepause-${n}.png`);
     s = await snap();
     t = await touch(`[data-roll="${s.activePlayer}"]`);
     const rolled2 = await page.waitForFunction(() => window.__QA.snapshot().gameState !== 'PRE_ROLL', null, { timeout: 8000 }).then(() => true).catch(() => false);
-    ok('after a context loss the match continues: ROLL rolls', rolled2, (await snap()).gameState + ' top=' + t.top);
+    ok('after a context loss the match continues: ROLL rolls', yours3 && t.onTop && rolled2, `yours=${yours3} ${(await snap()).gameState} top=${t.top}`);
 
     // ---- 3b. The menu's own touch guard ---------------------------------
     // Should a minigame state ever come up under an open menu (a timer the
     // match clock does not own), the menu's buttons must still take a touch.
-    s = await playUntil(x => x.gameState === 'PRE_ROLL' && !x.activeIsBot, 90000);
+    s = await playUntil(x => x.gameState === 'PRE_ROLL' && !x.activeIsBot, 240000);
     const forced = await page.evaluate(async () => {
         const PM = await import('/src/ui/PauseMenu.js');
         const { state } = await import('/src/core/GameState.js');
