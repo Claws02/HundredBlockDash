@@ -130,7 +130,14 @@ export function show(roads) {
         el.innerHTML = `<i class="jt-edge">➤</i><b class="jt-mark bfont">${markFor(i)}</b><b class="jt-name bfont">${opt.icon ? opt.icon + ' ' : ''}${_esc(name)}</b>`
             + (note ? `<span class="jt-note">${_esc(note)}</span>` : '');
         _box.appendChild(el);
-        return { el, nodeId: opt.nodeId, at: getPos(info.labelAt).clone(), x: -1, y: -1, hw: 0, hh: 0 };
+        // Where the label may hang, best first: its own spot a few spaces
+        // down, then each space back toward the fork. The first one on the
+        // visible board wins, so the label sits on its trail whenever any of
+        // the trail is in view (the dock covers the bottom of the play view).
+        const road = info.trail.slice(1);
+        const k = Math.max(0, road.indexOf(info.labelAt));
+        const at = road.slice(0, k + 1).reverse().map(id => getPos(id).clone());
+        return { el, nodeId: opt.nodeId, at, x: -1, y: -1, hw: 0, hh: 0 };
     });
     _box.style.display = 'block';
     // Half sizes, measured once: a label is kept wholly on screen.
@@ -177,11 +184,17 @@ export function position() {
     const flip = document.body.classList.contains('tabletop-p2-turn');
     for (let i = 0; i < _labels.length; i++) {
         const L = _labels[i];
-        _v.copy(L.at).setY(1.2).project(cam);
-        const behind = _v.z > 1;
-        let x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
-        if (behind) { x = W - x; y = H; }
-        if (flip) { x = W - x; y = H - y; }
+        let x = 0, y = 0, behind = false;
+        for (let a = 0; a < L.at.length; a++) {
+            _v.copy(L.at[a]).setY(1.2).project(cam);
+            const back = _v.z > 1;
+            let px = (_v.x * 0.5 + 0.5) * W, py = (-_v.y * 0.5 + 0.5) * H;
+            if (back) { px = W - px; py = H; }
+            if (flip) { px = W - px; py = H - py; }
+            const seen = !back && px > 0 && px < W && py > _limits.top && py < _limits.bottom;
+            if (a === 0 || seen) { x = px; y = py; behind = back; }
+            if (seen) break;
+        }
         // Slid in far enough to be read whole; only a road whose spot is out of
         // the visible board is called off screen (dashed, with an arrow to it).
         const cx = Math.min(W - L.hw - 4, Math.max(L.hw + 4, x));
