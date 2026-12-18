@@ -267,6 +267,23 @@ export function customDice(p) {
     return best;
 }
 
+// The space a bot walks to with Custom Dice, from DiceReach.options(): the
+// best thing to land on, and on a tie the one further along (it is a race).
+// A shut gate is a stop and a challenge, so it scores low; the Crown wins.
+export function customDicePick(p, options) {
+    if (!options || !options.length) return null;
+    const far = options.reduce((a, b) => (b.steps > a.steps ? b : a));
+    if (!profile().smart) return far;
+    const fin = ActiveMap.isLinear() ? (state.hbd ? state.hbd.finish : 99) : null;
+    let best = far, bestV = -Infinity;
+    for (const o of options) {
+        const type = o.gate ? 'gate' : state.board[o.to]?.type;
+        const v = (fin !== null && o.to >= fin) ? 100 : (SPACE_VALUE[type] ?? 0);
+        if (v > bestV || (v === bestV && o.steps > best.steps)) { bestV = v; best = o; }
+    }
+    return best;
+}
+
 // ── Duels ───────────────────────────────────────────────────────────────────
 export function duelBet(p, opp) {
     const safe = Math.min(p.coins, opp.coins, 10);

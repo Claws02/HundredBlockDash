@@ -89,6 +89,8 @@ export const SCENE_TIER = {
     duelPick:     TIER.OWNER,   // who to fight — the lander's decision
     duelBet:      TIER.OWNER,
     junction:     TIER.OWNER,
+    dicePick:     TIER.OWNER,   // Custom Dice: the reachable spaces, lit on the map
+    dicePickEnd:  TIER.OWNER,   // ...and taken down (confirmed or put back)
     allyEncounter:TIER.OWNER,
     allySteal:    TIER.OWNER,
 };

@@ -1,0 +1,38 @@
+/* Custom Dice → pick a space on the map (src/ui/DicePicker.js) */
+#dp-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: none; }
+.tabletop-p2-turn #dp-layer { transform: rotate(180deg); }
+#dp-layer .dp-banner {
+    position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 50%; transform: translateX(-50%);
+    padding: 9px 18px; border-radius: 999px; background: rgba(8, 12, 24, .86); color: #f5c842;
+    border: 2px solid rgba(245, 200, 66, .55); font-size: 16px; letter-spacing: .06em; white-space: nowrap;
+}
+#dp-layer .dp-pins { position: absolute; inset: 0; }
+#dp-layer .dp-pin {
+    position: absolute; left: 0; top: 0; width: 48px; height: 48px; border-radius: 50%;
+    pointer-events: auto; cursor: pointer;
+    background: #0b2a3a; color: #e6fbff; border: 3px solid #38e8ff; box-shadow: 0 4px 10px rgba(0,0,0,.5);
+    font-size: 22px; line-height: 1; display: flex; align-items: center; justify-content: center; padding: 0;
+    will-change: transform;
+}
+#dp-layer .dp-pin::after {   /* the point under the pin, aimed at the space */
+    content: ''; position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%);
+    border: 8px solid transparent; border-top: 9px solid #38e8ff; border-bottom: 0;
+}
+#dp-layer .dp-pin.sel::after { border-top-color: #fff7cc; }
+#dp-layer .dp-pin.sel { background: #facc15; color: #2a1300; border-color: #fff7cc; z-index: 2; }
+#dp-layer .dp-pin:disabled { opacity: .85; cursor: default; }
+#dp-layer .dp-bar {
+    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%);
+    width: min(92vw, 420px); padding: 14px 14px 12px; border-radius: 22px; pointer-events: auto;
+    background: rgba(8, 12, 24, .92); border: 2px solid rgba(56, 232, 255, .45); box-shadow: 0 10px 30px rgba(0,0,0,.55);
+    color: #e5e7eb; text-align: center;
+}
+#dp-layer .dp-what { font-family: 'Nunito', sans-serif; font-size: 17px; margin-bottom: 10px; min-height: 22px; }
+#dp-layer .dp-what b { color: #facc15; }
+#dp-layer .dp-row { display: flex; gap: 10px; justify-content: center; }
+#dp-layer .dp-row button { min-height: 52px; min-width: 48px; border-radius: 14px; font-size: 19px; letter-spacing: .05em; padding: 0 18px; cursor: pointer; }
+#dp-layer .dp-back { flex: 0 0 auto; background: rgba(255,255,255,.08); color: #e5e7eb; border: 2px solid rgba(255,255,255,.25); }
+#dp-layer .dp-confirm { flex: 1 1 auto; background: #facc15; color: #2a1300; border: 0; box-shadow: 0 4px 0 #a16207; }
+#dp-layer .dp-confirm:disabled, #dp-layer .dp-back:disabled { opacity: .5; }
+#dp-layer .dp-confirm:active { transform: translateY(3px); box-shadow: 0 1px 0 #a16207; }
+body.dicepick-open #swipe-zone { display: none !important; }

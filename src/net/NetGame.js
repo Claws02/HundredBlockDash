@@ -30,6 +30,7 @@ import * as Session from './NetSession.js';
 import * as Sync from './NetSync.js';
 import * as NetMinigame from './NetMinigame.js';
 import * as GC from '../core/GameController.js';
+import * as DicePicker from '../ui/DicePicker.js';
 import * as ReadyGate from './ReadyGate.js';
 import { MSG, PROTOCOL_VERSION } from './NetProtocol.js';
 import * as T from '../claw-core/net/NetTransport.js';
@@ -323,6 +324,14 @@ function _replayScene(kind, p, Modal, UI) {
         }
         case 'junction':
             UI.showJunctionArrows(p.junctionId, p.fromNodeId, p.options, p.stepsLeft);
+            return;
+        // Custom Dice on the map. The host sends the spaces it worked out, so
+        // the phone lights exactly what the host will accept.
+        case 'dicePick':
+            DicePicker.open({ seat: p.seat, options: p.options || [], interactive: true, canCancel: p.canCancel !== false });
+            return;
+        case 'dicePickEnd':
+            DicePicker.close({ silent: true });
             return;
         case 'buddyReport':
             UI.showBuddyReport(p.rep, p.isNew, () => {});
