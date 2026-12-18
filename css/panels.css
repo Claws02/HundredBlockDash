@@ -373,6 +373,9 @@
 
 /* ── The win screen's chart: its axis words up to the floor ─────────────── */
 #win-screen svg text { font-size: 14px; }
+/* The y-axis words end at the plot's left edge; at 14 px FINISH would be
+   clipped by the svg box, so let it draw into the panel's padding. */
+#win-screen svg { overflow: visible; }
 
 /* ── The engine-missing cover ───────────────────────────────────────────── */
 #boot-error {
@@ -427,6 +430,8 @@
     #char-select .char-grid-3col { grid-template-columns: repeat(6, 1fr) !important; gap: 8px; margin-top: 8px; }
     #char-select .m-title { font-size: calc(28px * var(--ts, 1)); margin-bottom: 0; }
     #char-select .btn-primary { margin-top: 12px; }
+    #char-select .char-card { padding: 8px 6px; }
+    #char-select .char-shot { max-width: 64px; }
     #char-select .btn-primary, #map-select .btn-primary, #btn-hbd-story-begin { min-height: 52px; }
 }
 
