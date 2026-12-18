@@ -24,6 +24,7 @@ import { roundInfo, cityStretchLen, stretchBannerText } from '../core/Rounds.js'
 import * as Settings from '../core/Settings.js';
 import * as HudLook from './HudLook.js';
 import * as JunctionGuide from './JunctionGuide.js';
+import * as Toasts from './Toasts.js';
 
 // World units panned per pixel of drag on the map view.
 const MAP_DRAG_GAIN = 0.055;
@@ -1565,9 +1566,9 @@ export function resetTurnAnnouncer() { _lastAnnouncedTurn = -1; }
 //      behind a black pill at the precise moment the player was trying to watch
 //      it.
 //
-// The box is now a rail on the active player's own edge, clear of the middle of
-// the screen (see the CSS), and anything that is not urgent WAITS while the
-// board is animating. Nothing is lost — the queue is flushed the moment the
+// The box is now a rail at the top, under the HUD and clear of the middle of
+// the screen (Toasts.js measures where), and anything that is not urgent WAITS
+// while the board is animating. Nothing is lost — the queue is flushed the moment the
 // token lands, which is when the player is looking for it anyway.
 
 const _toastQueue = [];
@@ -1583,30 +1584,26 @@ export function toast(msg, color, opts = {}) {
     // after — currently only the shield absorbing a hit, which explains why a
     // fine cost them nothing.
     if (!opts.urgent && _boardIsBusy()) {
-        _toastQueue.push({ msg, color });
+        _toastQueue.push({ msg, color, opts });
         while (_toastQueue.length > TOAST_MAX_QUEUE) _toastQueue.shift();
         return;
     }
-    _emitToast(msg, color);
+    _emitToast(msg, color, opts);
 }
 
-let _lastToast = { msg: '', at: 0 };
-function _emitToast(msg, color) {
-    const box = document.getElementById('toast-box');
-    if (!box) return;
-    // The same line twice inside two seconds is one event said twice.
-    const now = performance.now();
-    if (msg === _lastToast.msg && now - _lastToast.at < 2000) return;
-    _lastToast = { msg, at: now };
-    // Two at a time. Five stacked pills is not a notification, it is a wall.
-    while (box.children.length >= 2) box.removeChild(box.firstChild);
-    const el = document.createElement('div');
-    el.className = 'toast';
-    el.textContent = msg;
-    el.style.color = color || '#fff';
-    el.style.borderColor = color || 'rgba(255,255,255,0.4)';
-    box.appendChild(el);
-    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, SCENE.TOAST);
+// Drawing, placement, stacking and merging live in Toasts.js — one look for
+// every line. This only announces it for the other phones: a line about a seat
+// (coins, an item, a buddy) is the table's news and goes to everybody; a "no"
+// meant for one player (Cabbie already used, no items at the gate) goes only to
+// that player's phone.
+function _emitToast(msg, color, opts = {}) {
+    const kind = opts.kind || Toasts.kindOf(msg, color);
+    const inMatch = !!state.gameStarted;
+    if (inMatch) {
+        if (kind === 'warn') Scenes.emit('toastOwn', { msg, color, kind, seat: typeof opts.seat === 'number' ? opts.seat : state.activePlayer });
+        else Scenes.emit('toast', { msg, color, kind, seat: opts.seat });
+    }
+    Toasts.show(msg, color, { kind, seat: opts.seat });
 }
 
 // Release anything that was held back while the board was moving. Called when
@@ -1615,11 +1612,11 @@ function _emitToast(msg, color) {
 export function flushToasts() {
     if (!_toastQueue.length) return;
     const batch = _toastQueue.splice(0, _toastQueue.length);
-    batch.forEach((t, i) => setTimeout(() => _emitToast(t.msg, t.color), i * 220));
+    batch.forEach((t, i) => setTimeout(() => _emitToast(t.msg, t.color, t.opts), i * 220));
 }
 
 export function pendingToastCount() { return _toastQueue.length; }
-export function clearToastQueue() { _toastQueue.length = 0; }
+export function clearToastQueue() { _toastQueue.length = 0; Toasts.clearAll(); }
 
 // ---- Space info card ----
 

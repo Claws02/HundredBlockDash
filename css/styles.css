@@ -73,18 +73,8 @@ body { background: transparent; }
     opacity: 0; pointer-events: none; transition: opacity .3s ease;
 }
 #modal-overlay.act { opacity: 1; pointer-events: auto; }
-/* The toast rail. This used to sit at top:50%/left:50% — dead centre, exactly
-   where the token, the dice and the tile being moved toward all are — and it
-   could stack five deep. It now hugs the ACTIVE player's own edge and leaves
-   the middle of the screen alone, which is the part of the screen the game is
-   actually being played on. */
-#toast-box {
-    position: fixed; left: 50%; bottom: calc(var(--hud-h) + 10px); top: auto;
-    transform: translateX(-50%);
-    z-index: 300; display: flex; flex-direction: column-reverse; align-items: center;
-    gap: 6px; pointer-events: none;
-    max-width: min(92vw, 360px);
-}
+/* The toast rail and its cards: see the TOASTS block near the end of this
+   file, and src/ui/Toasts.js, which places the rail under the HUD. */
 
 .bfont { font-family: 'Bebas Neue', 'Arial Narrow', 'Oswald', Impact, system-ui, sans-serif; }
 .stitle { font-size: calc(60px * var(--ts, 1)); line-height: 1; color: #fff; text-align: center; margin-bottom: 12px; text-shadow: 0 0 30px rgba(245,200,66,.8); }
@@ -188,12 +178,6 @@ body[data-hud-mode="solo"] #contracts-strip { top: calc(var(--rival-h) + 40px); 
 
 /* Tabletop mode: flip center UI and the 3D canvas when P2 is the active player */
 .tabletop-p2-turn #game-container canvas { transform: rotate(180deg); }
-/* Tabletop, Player 2's turn: the rail moves to THEIR edge and faces them. */
-.tabletop-p2-turn #toast-box {
-    bottom: auto; top: calc(var(--hud-h) + 10px);
-    transform: translateX(-50%) rotate(180deg);
-    flex-direction: column-reverse;
-}
 /* .modal-box, #mg-page-info and #mg-page-hold are rotated through the
    --card-rot custom property instead (see the DUAL READ block at the end of
    this file), so the turn-flip and the manual ⟳ flip can compose. */
@@ -505,8 +489,6 @@ body[data-hud-mode="solo"] #contracts-strip { top: calc(var(--rival-h) + 40px); 
 .win-card-stat { display: flex; justify-content: space-between; font-family: 'Nunito'; font-size: calc(13px * var(--ts, 1)); color: rgba(255,255,255,.7); margin-bottom: 4px; }
 .win-btn { margin-top: 22px; animation: fadeSlideUp .5s 1.2s backwards ease; }
 
-.toast { font-size: calc(22px * var(--ts, 1)); background: rgba(0,0,0,.88); padding: 12px 26px; border-radius: 40px; border: 2px solid; animation: toastAnim 2.5s forwards; white-space: nowrap; z-index: 9999; }
-@keyframes toastAnim { 0% { opacity: 0; transform: translateY(20px) scale(.9) } 15% { opacity: 1; transform: none } 85% { opacity: 1 } 100% { opacity: 0; transform: translateY(-20px) } }
 
 .coin-changed { animation: coinPop .4s ease; }
 @keyframes coinPop { 0% { transform: scale(1); } 50% { transform: scale(1.4); color: #fbbf24; } 100% { transform: scale(1); } }
@@ -1158,21 +1140,6 @@ body[data-hud-mode="solo"] #star-strip { top: calc(var(--rival-h) + 38px); }
     box-shadow: 0 3px 16px rgba(245,200,66,0.38) !important;
 }
 
-/* --- Toast upgrade --- */
-.toast {
-    background: rgba(8, 5, 18, 0.96) !important;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 10px 36px rgba(0,0,0,0.65), 0 0 24px rgba(0,0,0,0.3) !important;
-    font-size: calc(15px * var(--ts, 1)) !important;
-    padding: 7px 16px !important;
-    max-width: 100%;
-    white-space: normal !important;
-    text-align: center; line-height: 1.25;
-    letter-spacing: 0.5px;
-    border-width: 1.5px !important;
-}
-
 /* --- Map panel glassmorphism --- */
 .map-panel {
     background: rgba(8, 5, 20, 0.93) !important;
@@ -1711,23 +1678,6 @@ body.reduce-motion .hbd-story-crown, body.reduce-motion #realm-banner { animatio
     color: #4ade80 !important;
 }
 
-/* A toast is pinned to the centre of the screen, which is where a card sits;
-   they were overlapping and neither was readable. While a card is up, the
-   toast moves to the edge nearest whoever is being addressed. */
-#toast-box { transition: bottom .25s ease, top .25s ease, transform .25s ease; }
-/* A modal owns the lower half of the screen, so the rail steps aside rather
-   than sitting under it. */
-body.modal-open #toast-box { bottom: calc(var(--hud-h) + 4px); }
-/* The gate card is anchored to the same edge as the rail and would sit on top
-   of its ROLL button. The gate scene hides #ui-layer, so the opposite edge is
-   empty — send the rail there for the duration. */
-body.gate-scene #toast-box { bottom: auto; top: calc(var(--hud-h) + 10px); }
-body.gate-scene.tabletop-p2-turn #toast-box { top: auto; bottom: calc(var(--hud-h) + 10px); }
-/* The buddy report hugs the same edge the rail normally sits on, and round-end
-   toasts (Banker interest, a buddy expiring) fire in the same beat — so without
-   this a notification lands squarely on the report's GOT IT button. */
-body.buddy-report #toast-box { bottom: auto; top: calc(var(--hud-h) + 10px); }
-body.buddy-report.tabletop-p2-turn #toast-box { top: auto; bottom: calc(var(--hud-h) + 10px); }
 
 /* ══════════════════════════════════════════════════════════════════════════
    POST-MINIGAME SCOREBOARD
@@ -3423,3 +3373,56 @@ body:not(.tabletop-mode) .tb-bottom .tb-round-hot {
     .home-btn, .home-choice, .home-icon, #splash .diff-chip { transition: none; }
 }
 body.reduce-motion #splash .home-panel { animation: none !important; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   TOASTS — every pop-up line on the board (src/ui/Toasts.js)
+   One card for every kind: an icon chip in the kind's colour, the line in
+   16 px white on a near-opaque panel, the acting seat's colour as the left
+   bar. The rail sits at the top under the HUD (Toasts.js sets top/bottom and
+   the tabletop turn), takes no pointer events at all — a tap clears the card
+   it lands on and still reaches the button or board under it — and holds two
+   cards at most. Slide + fade in; Reduce Motion cuts (the global rule zeroes
+   the transitions, and the transform is dropped below).
+   ══════════════════════════════════════════════════════════════════════════ */
+#toast-box {
+    position: fixed; left: 50%; top: calc(var(--hud-h) + 10px);
+    transform: translateX(-50%);
+    width: min(92vw, 400px);
+    z-index: 300; display: flex; flex-direction: column; align-items: center;
+    gap: 8px; pointer-events: none;
+}
+#toast-box .tst {
+    pointer-events: none; box-sizing: border-box;
+    display: flex; align-items: center; gap: 10px;
+    max-width: 100%; min-height: 44px; overflow: hidden;
+    padding: 7px 14px 7px 8px; border-radius: 14px;
+    background: rgba(12, 10, 26, .95);
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: inset 4px 0 0 var(--tst-seat, transparent),
+                0 10px 26px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.35);
+    color: #f8fafc; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: calc(16px * var(--ts, 1)); font-weight: 600; line-height: 1.25;
+    letter-spacing: .1px; text-align: left; white-space: normal;
+    opacity: 0; transform: translateY(-14px) scale(.97);
+    transition: opacity .2s ease, transform .26s cubic-bezier(.22,.9,.3,1),
+                height .22s ease, padding .22s ease, margin .22s ease;
+}
+#toast-box .tst.tst-in  { opacity: 1; transform: none; }
+#toast-box .tst.tst-out { opacity: 0; transform: translateY(-10px); padding-top: 0; padding-bottom: 0; min-height: 0; margin-bottom: -8px; }
+#toast-box .tst.tst-bump { animation: tstBump .32s ease; }
+@keyframes tstBump { 40% { transform: scale(1.04); } }
+#toast-box .tst-ic {
+    flex: 0 0 auto; width: 30px; height: 30px; margin-left: 4px; border-radius: 9px;
+    display: grid; place-items: center;
+    color: var(--tst-tone); background: rgba(255,255,255,.08);
+    background: color-mix(in srgb, var(--tst-tone) 18%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tst-tone) 55%, transparent);
+}
+#toast-box .tst-ic svg { width: 19px; height: 19px; display: block; }
+#toast-box .tst-tx { min-width: 0; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#toast-box .tst-warn { border-color: rgba(248,113,113,.45); }
+body.reduce-motion #toast-box .tst,
+body.reduce-motion #toast-box .tst.tst-in,
+body.reduce-motion #toast-box .tst.tst-out { transform: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { #toast-box .tst { transform: none !important; animation: none !important; } }

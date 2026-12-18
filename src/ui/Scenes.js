@@ -79,6 +79,10 @@ export const SCENE_TIER = {
                                  // clients render the host's final figures
                                  // rather than re-scoring the match.
     closeAll:     TIER.SHARED,   // "whatever was up, take it down"
+    // A pop-up line about a seat (coins, an item, a buddy, a Shard): the
+    // table's news, so every phone shows it. A "no" meant for one player
+    // (Cabbie already used) is `toastOwn` and goes to that player only.
+    toast:        TIER.SHARED,
 
     // Any modal raised through showModal() that needs nothing but its own id
     // to be reproduced — the shop offer, the dice picker, the pass prompt.
@@ -93,6 +97,7 @@ export const SCENE_TIER = {
     dicePickEnd:  TIER.OWNER,   // ...and taken down (confirmed or put back)
     allyEncounter:TIER.OWNER,
     allySteal:    TIER.OWNER,
+    toastOwn:     TIER.OWNER,
 };
 
 // Modals whose OPENER announces them with content the client cannot rebuild
