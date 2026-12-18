@@ -1,0 +1,453 @@
+// ============================================================
+// MAP TOUR — the board introduces itself at the start of every new match
+// ============================================================
+// Before anybody rolls, the camera visits what is actually on THIS board, in
+// the order a player will meet it: the start, the Star (or the golden spaces),
+// a shop, a junction and its roads, a moving space, a hazard, the gate, and the
+// finish. Each stop gets a highlight ring and a one-line caption. About 15-18 s,
+// with a SKIP button that goes straight to the first turn.
+//
+// Built on the live scene: no new geometry beyond three pooled rings, nothing
+// allocated per frame, and the steps ride Renderer's own animation list, so the
+// tour stands still while the match is paused. Reduce Motion cuts between stops
+// instead of flying.
+//
+// The stops are DATA — [kind, node id, space type] — so the host names them and
+// every other phone plays the same tour on its own copy of the board (Fx
+// 'mapTour'). Skipping is local: the phone that pressed SKIP skips, nobody else
+// is held up or cut short.
+//
+// Never on a resumed match: startGame's resume path returns before it.
+
+import * as Renderer from './Renderer.js';
+import * as ActiveMap from '../config/ActiveMap.js';
+import * as Settings from '../core/Settings.js';
+import { state } from '../core/GameState.js';
+import { cityTotal } from '../core/Rounds.js';
+import { MAP_REGISTRY } from '../config/MapRegistry.js';
+import { SPACE_META, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT, GATE_NUM_DICE, HBD_FINISH_BONUS, HBD_DEFAULT_CONFIG } from '../config/GameConfig.js';
+import { TILE_TOP } from './TokenRest.js';
+
+// Seconds. The overview holds a little longer: it is the first look at the map.
+const T = { OVERVIEW: 2.2, FLY: 0.8, HOLD: 1.15, CUT_HOLD: 1.6 };
+// Overview + up to 9 stops: 2.2 + 9 x 1.95 = 19.75 s at the very most. A board
+// has at most nine kinds to show, so this only bites if one gains a tenth.
+const MAX_STOPS = 10;
+// What goes first when a board has more to show than that.
+const DROP_FIRST = ['hazard', 'move', 'gold'];
+
+// Moving spaces and hazards, most telling first: the first of these types that
+// the board actually has is the one shown.
+const MOVERS  = ['boost', 'shortcut', 'cfwd', 'swap_space', 'cbwd'];
+const HAZARDS = ['trap', 'anchor_trap', 'lose_big', 'lose'];
+
+const LINES = {
+    boost:       'Roll again straight away.',
+    shortcut:    'Skips you 3-8 spaces ahead.',
+    cfwd:        'Launches you forward.',
+    cbwd:        'Drags you backward.',
+    swap_space:  'Swaps places with a rival.',
+    trap:        `Costs you ${TRAP_AMOUNT} coins.`,
+    anchor_trap: 'Sends you back a few spaces.',
+    lose_big:    `An ${BIG_FINE_AMOUNT}-coin fine.`,
+    lose:        `A ${FINE_AMOUNT}-coin fine.`,
+};
+
+const _calm = () => { try { return !!Settings.get('reduceMotion'); } catch (e) { return false; } };
+
+// ---- Which stops this board has ------------------------------------------------
+
+// The track from the start, in the order a player meets it.
+function _track() {
+    if (ActiveMap.isLinear()) return Array.isArray(state.board) ? state.board.map((_, i) => i) : [];
+    const ord = ActiveMap.ordered().slice();
+    const s = ord.indexOf(ActiveMap.startPos());
+    return s > 0 ? ord.slice(s).concat(ord.slice(0, s)) : ord;
+}
+
+const _type = id => state.board?.[id]?.type;
+
+/**
+ * The tour for the board as it stands: [[kind, node, type], ...]. Plain data —
+ * node ids and type names — so it can cross the wire.
+ */
+export function buildStops() {
+    const track = _track();
+    if (!track.length) return [];
+    const at = new Map(track.map((id, i) => [id, i]));
+    const first = (types) => {
+        for (const t of types) { const id = track.find(n => _type(n) === t); if (id !== undefined) return [id, t]; }
+        return null;
+    };
+    const mid = [];
+    const add = (kind, hit) => { if (hit) mid.push([kind, hit[0], hit[1]]); };
+
+    if (ActiveMap.has('stars') && state.starNode != null && at.has(state.starNode)) mid.push(['star', state.starNode, 'plinth']);
+    else add('gold', first(['hq', 'coin_big']));
+    add('shop', first(['shop']));
+    // The first junction a player reaches, placed in track order just after
+    // the space that leads into it.
+    if (ActiveMap.isGraph()) {
+        const g = ActiveMap.graph();
+        for (const id of track) {
+            const n = g[id]?.next?.[0];
+            if (n && ActiveMap.isJunction(n)) { mid.push(['junction', n, null, at.get(id) + 0.5]); break; }
+        }
+    }
+    add('move', first(MOVERS));
+    add('hazard', first(HAZARDS));
+    if (ActiveMap.isLinear()) {
+        const gp = (state.hbd || HBD_DEFAULT_CONFIG).gatePos;
+        if (_type(gp) === 'gate') mid.push(['gate', gp, 'gate']);
+    } else if (ActiveMap.has('gate') && ActiveMap.gateNode() && at.has(ActiveMap.gateNode())) {
+        mid.push(['gate', ActiveMap.gateNode(), _type(ActiveMap.gateNode()) || 'gate']);
+    }
+    mid.sort((a, b) => (a[3] ?? at.get(a[1])) - (b[3] ?? at.get(b[1])));
+
+    const start = track[0];
+    const stops = [['board', null, null], ['start', start, 'start']];
+    mid.forEach(s => { if (s[1] !== start) stops.push(s.slice(0, 3)); });
+    if (ActiveMap.isLinear()) {
+        const fin = track.find(n => _type(n) === 'finish');
+        stops.push(['finish', fin ?? track[track.length - 1], 'finish']);
+    } else {
+        stops.push(['finish', null, null]);
+    }
+    // Never longer than the budget: the least telling kinds go first, and the
+    // overview, start and finish always stay.
+    for (const k of DROP_FIRST) {
+        if (stops.length <= MAX_STOPS) break;
+        const i = stops.findIndex(s => s[0] === k);
+        if (i > 0) stops.splice(i, 1);
+    }
+    while (stops.length > MAX_STOPS) stops.splice(stops.length - 2, 1);
+    return stops;
+}
+
+// ---- Captions --------------------------------------------------------------------
+
+function _caption([kind, node, type]) {
+    const meta = SPACE_META[type] || {};
+    switch (kind) {
+        case 'board': {
+            const m = MAP_REGISTRY.find(r => r.id === ActiveMap.id()) || {};
+            return { ic: m.icon || '🗺️', title: m.name || 'The board', line: "Here's everything on this map." };
+        }
+        case 'start':  return { ic: '🏁', title: 'START', line: 'Everyone sets off from here.' };
+        case 'star':   return { ic: '⭐', title: 'THE STAR', line: 'Pass it with the bond and it is yours.' };
+        case 'gold':   return type === 'hq'
+            ? { ic: meta.ic, title: meta.n, line: 'Pass through for a coin payout.' }
+            : { ic: meta.ic, title: meta.n, line: 'Land here for a big coin haul.' };
+        case 'shop':   return { ic: meta.ic, title: meta.n, line: 'Spend your coins on items.' };
+        case 'junction': {
+            const roads = (ActiveMap.branches()?.[node] || []).map(b => b.label).filter(Boolean);
+            return { ic: '🔀', title: 'JUNCTION',
+                line: roads.length >= 2 ? `Pick your road: ${roads[0]} or ${roads[1]}.` : 'Pick your road here.' };
+        }
+        case 'move':
+        case 'hazard': return { ic: meta.ic, title: meta.n, line: LINES[type] || '' };
+        case 'gate': {
+            const need = ActiveMap.isLinear() ? '' : ` ${ActiveMap.gateThreshold() || 15}+`;
+            return { ic: '🔒', title: 'THE GATE', line: `Roll${need} on ${GATE_NUM_DICE} dice to break through.` };
+        }
+        case 'finish':
+            if (ActiveMap.isLinear()) return { ic: '👑', title: 'THE CROWN', line: `First here gets +${HBD_FINISH_BONUS}. Most coins wins.` };
+            return { ic: '🏆', title: 'THE FINISH', line: `${cityTotal()} rounds. Most ${ActiveMap.has('stars') ? 'Stars' : 'coins'} wins.` };
+    }
+    return { ic: '', title: '', line: '' };
+}
+
+// ---- Highlight rings (pooled) ---------------------------------------------------
+
+const _rings = [];
+function _ring(i) {
+    if (_rings[i]) return _rings[i];
+    // One geometry for all three; a material each, for its colour.
+    const geo = _rings[0]?.geometry || new THREE.RingGeometry(2.15, 2.75, 40).rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
+    const m = new THREE.Mesh(geo, mat);
+    m.renderOrder = 9; m.visible = false; m.frustumCulled = false;
+    return (_rings[i] = m);
+}
+function _hideRings() { _rings.forEach(r => { r.visible = false; }); }
+function _placeRing(i, node, color) {
+    const scene = Renderer.getScene();
+    if (!scene || node == null) return;
+    const r = _ring(i);
+    if (r.parent !== scene) scene.add(r);
+    r.position.copy(Renderer.getPos(node)); r.position.y += TILE_TOP + 0.12;
+    r.material.color.setHex(color);
+    r.material.opacity = 0;
+    r.scale.setScalar(1);
+    r.visible = true;
+}
+const _RING_COLOR = { start: 0xfbbf24, star: 0xfbbf24, gold: 0xfbbf24, shop: 0xa855f7, junction: 0xffffff,
+                      move: 0x38bdf8, hazard: 0xef4444, gate: 0xf97316, finish: 0xfbbf24 };
+
+// ---- Caption overlay and SKIP button ---------------------------------------------
+
+let _ui = null;
+function _overlay() {
+    if (_ui) return _ui;
+    const css = document.createElement('style');
+    css.textContent = `
+#map-tour { position: fixed; inset: 0; z-index: 70; pointer-events: none; display: none; }
+#map-tour .mt-skip { position: absolute; pointer-events: auto;
+    top: max(12px, calc(env(safe-area-inset-top, 0px) + 8px)); right: max(12px, calc(env(safe-area-inset-right, 0px) + 10px));
+    min-width: 96px; min-height: 48px; padding: 0 20px; border-radius: 24px; cursor: pointer;
+    background: rgba(18,14,38,.82); border: 2px solid rgba(255,255,255,.55); color: #fff;
+    font-family: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; font-size: 22px; letter-spacing: 2px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.45); touch-action: manipulation; }
+#map-tour .mt-skip:active { background: rgba(245,200,66,.28); border-color: var(--gold, #f5c842); }
+#map-tour .mt-cap { position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 20px)); width: min(92vw, 440px);
+    background: rgba(18,14,38,.86); border: 1px solid rgba(255,255,255,.22); border-left: 5px solid var(--gold, #f5c842);
+    border-radius: 16px; padding: 12px 16px; color: #fff; display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 10px 26px rgba(0,0,0,.5); transition: opacity .25s ease, transform .25s ease; }
+#map-tour .mt-cap.mt-out { opacity: 0; transform: translateX(-50%) translateY(8px); }
+#map-tour .mt-ic { font-size: 34px; line-height: 1; flex: none; }
+#map-tour .mt-title { font-family: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; font-size: 26px; letter-spacing: 1.5px; color: var(--gold, #f5c842); line-height: 1.05; }
+#map-tour .mt-line { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 15px; color: #e8e6f2; line-height: 1.3; }
+#map-tour .mt-dots { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 6px;
+    bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
+#map-tour .mt-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); }
+#map-tour .mt-dots i.on { background: var(--gold, #f5c842); }
+body.reduce-motion #map-tour .mt-cap { transition: none; }`;
+    document.head.appendChild(css);
+    const el = document.createElement('div');
+    el.id = 'map-tour';
+    el.innerHTML = `<button class="mt-skip" id="btn-map-tour-skip" type="button" aria-label="Skip the map tour">SKIP ▸▸</button>
+        <div class="mt-cap" role="status" aria-live="polite"><span class="mt-ic"></span><span><div class="mt-title"></div><div class="mt-line"></div></span></div>
+        <div class="mt-dots"></div>`;
+    document.body.appendChild(el);
+    const skip = el.querySelector('.mt-skip');
+    // pointerdown, so a tap ends the tour before the tap-anywhere handler can
+    // read it as "next stop".
+    const onSkip = (e) => { e.preventDefault(); e.stopPropagation(); skipTour(true); };
+    skip.addEventListener('pointerdown', onSkip);
+    skip.addEventListener('click', onSkip);
+    _ui = { el, cap: el.querySelector('.mt-cap'), ic: el.querySelector('.mt-ic'), title: el.querySelector('.mt-title'),
+            line: el.querySelector('.mt-line'), dots: el.querySelector('.mt-dots') };
+    return _ui;
+}
+
+function _showCaption(c, idx, total) {
+    const u = _overlay();
+    u.ic.textContent = c.ic || ''; u.title.textContent = c.title || ''; u.line.textContent = c.line || '';
+    u.cap.classList.remove('mt-out');
+    if (u.dots.childElementCount !== total) u.dots.innerHTML = '<i></i>'.repeat(total);
+    for (let i = 0; i < u.dots.children.length; i++) u.dots.children[i].classList.toggle('on', i === idx);
+}
+
+// ---- Camera poses ------------------------------------------------------------------
+
+const _centre = new THREE.Vector3();
+const _tmp = new THREE.Vector3();
+const _helper = new THREE.Object3D();
+
+function _pose(stop, pos, look) {
+    const [kind, node] = stop;
+    if (kind === 'board' || (kind === 'finish' && node == null)) {
+        // The whole board from above, fitted to the screen above the caption.
+        Renderer.setMapOverview(0.26);
+        pos.copy(Renderer.mapCamera.targetPos); look.copy(Renderer.mapCamera.targetLook);
+        if (kind === 'finish') {
+            // A lower, closing angle on the same board: the shot the briefing
+            // and the first turn take over from.
+            _tmp.copy(pos).sub(look);
+            pos.copy(look).add(_tmp.set(0, _tmp.length() * 0.62, _tmp.length() * 0.55));
+        }
+        return;
+    }
+    const t = Renderer.getPos(node);
+    // Camera on the board's inner side looking out, high and steep: steep
+    // enough to see over buildings, close enough to read the tile.
+    _tmp.set(_centre.x - t.x, 0, _centre.z - t.z);
+    if (_tmp.lengthSq() < 4) _tmp.set(0, 0, 1);
+    _tmp.normalize();
+    let back = 15, up = 22;
+    if (kind === 'junction') {
+        // Far enough back that both roads read.
+        back = 22; up = 34;
+    }
+    pos.copy(t).addScaledVector(_tmp, back); pos.y = t.y + up;
+    // Aim a little short of the tile so it sits above the caption.
+    look.copy(t).addScaledVector(_tmp, 3.5);
+}
+
+// ---- Playing ----------------------------------------------------------------------
+
+let _run = null;          // the tour in progress on this phone
+
+function _owns(run) { return _run === run && state.cameraState === 'TOUR' && !!Renderer.getCamera(); }
+
+function _end(run, skipped) {
+    if (_run !== run) return;
+    _run = null;
+    Renderer.setIntroHook(null);
+    _hideRings();
+    if (_ui) { _ui.el.style.display = 'none'; _ui.cap.classList.add('mt-out'); }
+    document.removeEventListener('pointerdown', run.onTap, true);
+    // Cancel whatever step is still on the animation list.
+    const anims = Renderer.getActiveAnims();
+    for (let i = anims.length - 1; i >= 0; i--) if (anims[i].isTour) anims.splice(i, 1);
+    const done = run.onDone; run.onDone = null;
+    if (done) done(!!skipped);
+}
+
+function _step(run, i) {
+    if (!_owns(run)) { _end(run, false); return; }
+    if (i >= run.stops.length) { _end(run, false); return; }
+    run.i = i;
+    const stop = run.stops[i];
+    const calm = _calm();
+    const cam = Renderer.getCamera();
+    _pose(stop, run.toPos, run.toLook);
+    _helper.position.copy(run.toPos); _helper.lookAt(run.toLook);
+    run.toQuat.copy(_helper.quaternion);
+    run.fromPos.copy(cam.position); run.fromQuat.copy(cam.quaternion);
+
+    // Rings: the stop itself, and for a junction the first stretch of each road.
+    _hideRings();
+    const kind = stop[0];
+    const col = _RING_COLOR[kind] || 0xfbbf24;
+    if (stop[1] != null) _placeRing(0, stop[1], col);
+    if (kind === 'junction') {
+        const g = ActiveMap.graph();
+        (g[stop[1]]?.next || []).slice(0, 2).forEach((n, k) => {
+            let id = n;
+            for (let s = 0; s < 2 && g[id]?.next?.[0] && !ActiveMap.isJunction(g[id].next[0]); s++) id = g[id].next[0];
+            _placeRing(1 + k, id, k === 0 ? 0x38bdf8 : 0xfbbf24);
+        });
+    }
+    const cap = _caption(stop);
+    if (_ui) _ui.cap.classList.add('mt-out');
+
+    const hold = () => {
+        if (!_owns(run)) { _end(run, false); return; }
+        cam.position.copy(run.toPos); cam.quaternion.copy(run.toQuat);
+        _showCaption(cap, i, run.stops.length);
+        const dur = i === 0 ? T.OVERVIEW : (calm ? T.CUT_HOLD : T.HOLD);
+        Renderer.getActiveAnims().push({ obj: { v: 0 }, start: { v: 0 }, to: { v: 1 }, dur, isTour: true,
+            onUpdate: (p) => {
+                if (!_owns(run)) return;
+                // Fade the rings in, then a slow breath (a still ring under Reduce Motion).
+                const a = Math.min(1, p * 4);
+                const s = calm ? 1 : 1 + 0.1 * Math.sin(p * Math.PI * 3);
+                for (let k = 0; k < _rings.length; k++) {
+                    const r = _rings[k];
+                    if (!r.visible) continue;
+                    r.material.opacity = 0.9 * a;
+                    r.scale.setScalar(s);
+                }
+            },
+            onComplete: () => _step(run, i + 1) });
+    };
+    // The first stop is where the camera already is; Reduce Motion cuts.
+    if (i === 0 || calm) { hold(); return; }
+    Renderer.getActiveAnims().push({ obj: { v: 0 }, start: { v: 0 }, to: { v: 1 }, dur: T.FLY, isTour: true,
+        onUpdate: (p) => {
+            if (!_owns(run)) return;
+            const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+            cam.position.lerpVectors(run.fromPos, run.toPos, e);
+            cam.position.y += Math.sin(p * Math.PI) * 6;
+            cam.quaternion.slerpQuaternions(run.fromQuat, run.toQuat, e);
+        },
+        onComplete: hold });
+}
+
+/**
+ * Put the camera on the tour's first frame (the overview). Called before the
+ * board is warmed, so the first picture anyone sees is the tour's.
+ */
+export function placeStart() {
+    const cam = Renderer.getCamera();
+    if (!cam) return;
+    const p = new THREE.Vector3(), l = new THREE.Vector3();
+    _pose(['board', null], p, l);
+    cam.position.copy(p); cam.lookAt(l);
+}
+
+/**
+ * Play `stops` on this phone. `onDone(skippedByButton)` runs once, when the
+ * tour ends or is skipped. Returns false (and calls nothing) if there is no
+ * board to tour.
+ */
+export function play(stops, onDone) {
+    if (_run) _end(_run, false);
+    if (!Array.isArray(stops) || !stops.length || !Renderer.getCamera()) return false;
+    // Stops that name a space this phone's board does not have are dropped
+    // rather than flown to the origin.
+    const ok = stops.filter(s => Array.isArray(s) && (s[1] == null || (state.board && state.board[s[1]] !== undefined) || ActiveMap.isJunction(s[1])));
+    if (!ok.length) return false;
+    Renderer.setMapOverview(0);
+    _centre.copy(Renderer.mapCamera.targetLook);
+    const run = {
+        stops: ok, i: 0, onDone,
+        fromPos: new THREE.Vector3(), toPos: new THREE.Vector3(), toLook: new THREE.Vector3(),
+        fromQuat: new THREE.Quaternion(), toQuat: new THREE.Quaternion(),
+        // A tap anywhere but SKIP moves on to the next stop.
+        onTap: (e) => { if (_ui && _ui.el.contains(e.target)) return; nextStop(); },
+    };
+    _run = run;
+    state.cameraState = 'TOUR';
+    _overlay().el.style.display = 'block';
+    // Renderer.skipFlyover() (what the probes and the old tap-to-skip call)
+    // reaches the tour through this hook.
+    Renderer.setIntroHook(() => { skipTour(false); return true; });
+    document.addEventListener('pointerdown', run.onTap, true);
+    _step(run, 0);
+    return true;
+}
+
+/** Cut the current stop short and fly to the next. */
+export function nextStop() {
+    const run = _run;
+    if (!run) return;
+    const anims = Renderer.getActiveAnims();
+    const a = anims.find(x => x.isTour);
+    if (a) a.t = a.dur;     // the step completes on the next frame and moves on
+}
+
+/**
+ * End the tour on THIS phone. `byButton` is the SKIP button: it goes straight
+ * to the first turn. Nobody else's tour is touched.
+ */
+export function skipTour(byButton) {
+    if (_run) _end(_run, !!byButton);
+}
+
+export function isPlaying() { return !!_run; }
+
+// ---- Online: the host names the stops, every phone plays them ---------------------
+
+let _expecting = false;   // this phone is a client that has not had its tour yet
+let _pending = null;      // stops that arrived before this phone was ready
+let _waiter = null;       // this phone's own start flow, waiting for them
+
+/** A client's startGame: a tour from the host is on its way. */
+export function expectHost() { _expecting = true; _pending = null; _waiter = null; }
+
+/**
+ * The 'mapTour' effect. On the host (and offline) it just plays. On a client
+ * it hands the host's stops to the client's own start flow, which is what owns
+ * the first turn's HUD there.
+ */
+export function fromFx(stops, done) {
+    if (!state.netReplica) { if (!play(stops, done)) done && done(false); return; }
+    if (!_expecting) return;
+    if (_waiter) { const w = _waiter; _waiter = null; _expecting = false; clearTimeout(w.timer); if (!play(stops, w.onDone)) w.onDone(false); }
+    else _pending = stops;
+}
+
+/**
+ * A client's start flow, once its board is drawn: play the host's tour, or
+ * — if it has not arrived within a few seconds — this phone's own reading of
+ * the same board, so a lost message never leaves a phone without its intro.
+ */
+export function awaitHost(onDone) {
+    const go = (stops) => { _expecting = false; _waiter = null; if (!play(stops, onDone)) onDone(false); };
+    if (_pending) { const s = _pending; _pending = null; go(s); return; }
+    const w = { onDone, timer: setTimeout(() => { if (_waiter === w) go(buildStops()); }, 3500) };
+    _waiter = w;
+}

@@ -32,6 +32,7 @@ import * as Renderer from '../engine/Renderer.js';
 import * as SetPieces from '../engine/SetPieces.js';
 import * as Settings from './Settings.js';
 import * as Fx from '../engine/Fx.js';
+import * as MapTour from '../engine/MapTour.js';
 import * as Physics from '../engine/Physics.js';
 import * as UIManager from '../ui/UIManager.js';
 import * as LoadVeil from '../ui/LoadVeil.js';
@@ -479,17 +480,23 @@ export function startGame(resume = null) {
             }), { keepCamera: true });
             return;
         }
-        // A tap anywhere during the opening flyover jumps to its end. It was
-        // 9 s you could not get out of, every match (RELEASE_AUDIT UX-02).
-        const skipFly = () => Renderer.skipFlyover();
+        // The opening is a tour of THIS board (MapTour.js): start, Star or gold,
+        // shop, junction, moving space, hazard, gate, finish, each captioned. A
+        // tap moves on a stop; SKIP goes straight to the first turn. Every new
+        // match — a resume returned above. Online the host names the stops and
+        // each phone plays (and may skip) its own copy.
+        if (state.netReplica) MapTour.expectHost();
+        MapTour.placeStart();
         Renderer.warmUp(() => {
             if (!state.gameStarted) { LoadVeil.hide(); return; }
-            // The sweep starts moving as the veil starts to fade, so the board
-            // is revealed already in motion.
+            // The tour starts as the veil starts to fade, so the board is
+            // revealed already on its first shot.
             LoadVeil.hide();
-            document.addEventListener('pointerdown', skipFly);
-            Renderer.startFlyover(() => {
-                document.removeEventListener('pointerdown', skipFly);
+            const afterTour = (skipped) => {
+                // SKIP means the first turn, so it passes the story card and
+                // the briefing too — offline only: online the briefing is a
+                // vote the whole table has to cast.
+                if (skipped && state.playStyle !== 'online') _skipStory = true;
                 document.getElementById('ui-layer').style.display = 'block';
                 state.cameraState = 'FOLLOW';
                 const begin = () => {
@@ -530,8 +537,10 @@ export function startGame(resume = null) {
                     // Story intro sets the scene before the first roll.
                     UIManager.showHbdStory(begin);
                 }
-            });
-        });
+            };
+            if (state.netReplica) MapTour.awaitHost(afterTour);
+            else Fx.play('mapTour', { stops: MapTour.buildStops() }, afterTour);
+        }, { keepCamera: true });
     }, 100);
 }
 
