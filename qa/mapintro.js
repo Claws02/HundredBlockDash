@@ -59,10 +59,24 @@ const scheduled = (n, calm) => 2.2 + Math.max(0, n - 1) * (calm ? 1.6 : 1.95);
         const seen = [];
         const t0 = Date.now();
         let cams = 0, lastCam = null;
-        while (Date.now() - t0 < 60000) {
+        // Software GL on CI draws a few frames a second, and the tour's clock
+        // (like every animation's) caps a frame at 0.1 s, so wall time runs long.
+        while (Date.now() - t0 < 180000) {
             const c = await caption();
             if (!c) break;
             if (!c.out && (!seen.length || seen[seen.length - 1].title !== c.title)) {
+                // Software GL runs a few frames a second, so hold the tour still
+                // a third of the way into the stop (rings faded in) while it is
+                // measured and pictured, then let it go on.
+                await page.evaluate(async () => {
+                    const R = await import('/src/engine/Renderer.js');
+                    for (let k = 0; k < 80; k++) {
+                        const a = R.getActiveAnims().find(x => x.isTour);
+                        if (!a || (a.t || 0) / a.dur >= 0.3) break;
+                        await new Promise(r => setTimeout(r, 40));
+                    }
+                    R.setGamePaused(true);
+                });
                 // Is what the caption names actually in the shot? (The overview
                 // is checked against the start space.)
                 const vis = await page.evaluate(async () => {
@@ -72,12 +86,14 @@ const scheduled = (n, calm) => 2.2 + Math.max(0, n - 1) * (calm ? 1.6 : 1.95);
                     const st = MT.currentStop();
                     if (!st) return null;
                     const node = st[1] == null ? AM.startPos() : st[1];
-                    const v = R.getPos(node).clone().project(R.getCamera());
+                    const cam = R.getCamera(); cam.updateMatrixWorld(); // frames are slow here: the last render may predate the cut
+                    const v = R.getPos(node).clone().project(cam);
                     return { kind: st[0], node, x: +v.x.toFixed(2), y: +v.y.toFixed(2), in: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 };
                 });
                 seen.push({ title: c.title, line: c.line, at: Date.now() - t0, vis });
                 const want = pics.find(p => p.match.test(c.title) && !p.done);
-                if (want) { want.done = true; await page.waitForTimeout(450); await shot(page, want.name); }
+                if (want) { want.done = true; await page.waitForTimeout(400); await shot(page, want.name); }
+                await page.evaluate(async () => (await import('/src/engine/Renderer.js')).setGamePaused(false));
             }
             if (calm) {
                 const cp = await page.evaluate(async () => { const c = (await import('/src/engine/Renderer.js')).getCamera(); return c ? [c.position.x, c.position.y, c.position.z].map(v => +v.toFixed(2)).join(',') : ''; });
