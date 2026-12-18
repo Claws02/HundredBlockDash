@@ -87,8 +87,11 @@ const scheduled = (n, calm) => 2.2 + Math.max(0, n - 1) * (calm ? 1.6 : 1.95);
                     if (!st) return null;
                     const node = st[1] == null ? AM.startPos() : st[1];
                     const cam = R.getCamera(); cam.updateMatrixWorld(); // frames are slow here: the last render may predate the cut
-                    const v = R.getPos(node).clone().project(cam);
-                    return { kind: st[0], node, x: +v.x.toFixed(2), y: +v.y.toFixed(2), in: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 };
+                    const ids = st[0] === 'junction' ? [node, ...MT.junctionRoads(node)] : [node];
+                    const vs = ids.map(id => R.getPos(id).clone().project(cam));
+                    const v = vs[0];
+                    return { kind: st[0], node, x: +v.x.toFixed(2), y: +v.y.toFixed(2), roads: vs.length - 1,
+                             in: vs.every(p => Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) };
                 });
                 seen.push({ title: c.title, line: c.line, at: Date.now() - t0, vis });
                 const want = pics.find(p => p.match.test(c.title) && !p.done);
@@ -122,10 +125,14 @@ const scheduled = (n, calm) => 2.2 + Math.max(0, n - 1) * (calm ? 1.6 : 1.95);
     ok('1 the junction names both of its roads', !!jn && /Pick your road: .+ or .+\./.test(jn.line), jn && jn.line);
     ok('1 every stop has a caption line', city.seen.every(s => s.line.length > 4), JSON.stringify(city.seen.map(s => s.line)));
     const off = city.seen.filter(s => !s.vis || !s.vis.in);
-    ok('1 every stop puts its space in the shot', off.length === 0, JSON.stringify(off.map(s => s.vis)));
+    ok('1 every stop puts its space in the shot (a junction: both roads too)', off.length === 0, JSON.stringify(off.map(s => s.vis)));
     const sched = scheduled(city.seen.length, false);
     ok('1 the tour runs 12-20 s by its schedule', sched >= 12 && sched <= 20, `${city.seen.length} stops = ${sched.toFixed(1)} s scheduled, ${city.wall.toFixed(1)} s wall`);
-    let st = ''; { const t0 = Date.now(); while (Date.now() - t0 < 30000) { st = await gs(); if (st === 'PRE_ROLL' || st === 'ROLLING' || st === 'MOVING') break; await page.waitForTimeout(300); } }
+    // The harness's own briefing dismisser gives up after 90 s, and a slow CI
+    // tour can outlast it, so the briefing is dismissed here too.
+    let st = ''; { const t0 = Date.now(); while (Date.now() - t0 < 30000) {
+        await page.evaluate(() => { const b = document.getElementById('btn-cb-start'); if (b && b.offsetParent) b.click(); }).catch(() => {});
+        st = await gs(); if (st === 'PRE_ROLL' || st === 'ROLLING' || st === 'MOVING') break; await page.waitForTimeout(300); } }
     ok('1 after the tour the first turn starts', ['PRE_ROLL', 'ROLLING', 'MOVING'].includes(st), st);
     ok('1 the camera follows again after the tour', await page.evaluate(async () => (await import('/src/core/GameState.js')).state.cameraState) === 'FOLLOW');
 

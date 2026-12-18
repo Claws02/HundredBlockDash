@@ -246,6 +246,17 @@ const _tmp = new THREE.Vector3();
 // A camera, not an Object3D: lookAt points a camera down -z, anything else
 // down +z, and the shot came out facing the sky.
 const _helper = new THREE.PerspectiveCamera();
+const _fit = new THREE.Vector3();
+
+// Two spaces into each road out of a junction: where the roads have parted.
+function _roadEnds(jn) {
+    const g = ActiveMap.graph();
+    return (g[jn]?.next || []).slice(0, 2).map(n => {
+        let id = n;
+        for (let s = 0; s < 2 && g[id]?.next?.[0] && !ActiveMap.isJunction(g[id].next[0]); s++) id = g[id].next[0];
+        return id;
+    });
+}
 
 function _pose(stop, pos, look) {
     const [kind, node] = stop;
@@ -267,11 +278,25 @@ function _pose(stop, pos, look) {
     _tmp.set(_centre.x - t.x, 0, _centre.z - t.z);
     if (_tmp.lengthSq() < 4) _tmp.set(0, 0, 1);
     _tmp.normalize();
-    let back = 15, up = 22;
     if (kind === 'junction') {
-        // Far enough back that both roads read.
-        back = 22; up = 34;
+        // The fork and the first stretch of both roads, fitted to the screen's
+        // narrower side (a phone held upright is narrow), seen steeply from the
+        // board's inner side.
+        const ends = _roadEnds(node);
+        _fit.copy(t); let n = 1;
+        ends.forEach(id => { _fit.add(Renderer.getPos(id)); n++; });
+        _fit.multiplyScalar(1 / n);
+        let r = Math.max(8, _fit.distanceTo(t));
+        ends.forEach(id => { r = Math.max(r, _fit.distanceTo(Renderer.getPos(id))); });
+        const cam = Renderer.getCamera();
+        const vHalf = ((cam?.fov || 50) * Math.PI / 180) / 2;
+        const half = Math.min(vHalf, Math.atan(Math.tan(vHalf) * (cam?.aspect || 0.5)));
+        const d = ((r + 4) / Math.tan(half)) * 1.05;
+        pos.copy(_fit).addScaledVector(_tmp, d * 0.57); pos.y = _fit.y + d * 0.82;   // ~55 degrees down
+        look.copy(_fit).addScaledVector(_tmp, r * 0.25);
+        return;
     }
+    const back = 15, up = 22;
     pos.copy(t).addScaledVector(_tmp, back); pos.y = t.y + up;
     // Aim a little short of the tile so it sits above the caption.
     look.copy(t).addScaledVector(_tmp, 3.5);
@@ -314,14 +339,7 @@ function _step(run, i) {
     const kind = stop[0];
     const col = _RING_COLOR[kind] || 0xfbbf24;
     if (stop[1] != null) _placeRing(0, stop[1], col);
-    if (kind === 'junction') {
-        const g = ActiveMap.graph();
-        (g[stop[1]]?.next || []).slice(0, 2).forEach((n, k) => {
-            let id = n;
-            for (let s = 0; s < 2 && g[id]?.next?.[0] && !ActiveMap.isJunction(g[id].next[0]); s++) id = g[id].next[0];
-            _placeRing(1 + k, id, k === 0 ? 0x38bdf8 : 0xfbbf24);
-        });
-    }
+    if (kind === 'junction') _roadEnds(stop[1]).forEach((id, k) => _placeRing(1 + k, id, k === 0 ? 0x38bdf8 : 0xfbbf24));
     const cap = _caption(stop);
     if (_ui) _ui.cap.classList.add('mt-out');
 
@@ -420,6 +438,9 @@ export function skipTour(byButton) {
 }
 
 export function isPlaying() { return !!_run; }
+
+/** The two road spaces a junction stop rings (for the probe). */
+export function junctionRoads(jn) { return _roadEnds(jn); }
 
 /** The stop on screen now, [kind, node, type] (for the probe). */
 export function currentStop() { return _run ? _run.stops[_run.i] : null; }
