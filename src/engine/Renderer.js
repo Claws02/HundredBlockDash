@@ -20,6 +20,7 @@ import { iconLift, easeLift } from './IconClear.js';
 export { createCharacterMesh };
 import { layoutFor } from '../config/layouts/index.js';
 import { settleScenery } from './SceneryClear.js';
+import * as JunctionTrails from './JunctionTrails.js';
 
 let scene, camera, renderer, clock;
 let boardGrp, diceGrp;
@@ -2532,7 +2533,18 @@ export function showJunctionMarkers(junctionId, roads) {
         _jMarkers.push(m);
     });
 }
+// The roads themselves, painted for several spaces past the fork (see
+// JunctionTrails.js). `roads`: [{ nodeId, color, nodes: [junctionId, ...ids], landId }].
+export function showJunctionTrails(roads) {
+    JunctionTrails.show(scene, (roads || []).map(r => ({
+        nodeId: r.nodeId, color: r.color,
+        points: (r.nodes || []).map(id => getPos(id)),
+        landAt: r.landId != null ? getPos(r.landId) : null,
+    })));
+}
+export function junctionTrailInfo() { return JunctionTrails.describe(); }
 export function clearJunctionMarkers() {
+    JunctionTrails.clear();
     _jMarkers.forEach(m => { scene && scene.remove(m); m.material.dispose(); });
     if (_jMarkers[0]) _jMarkers[0].geometry.dispose();
     _jMarkers = [];
@@ -2632,6 +2644,27 @@ export function setMapOverview(sheetFrac = 0.28) {
     const tV = Math.tan(vHalf) * (1 - sheetFrac), tH = Math.tan(vHalf) * camera.aspect;
     const h = (R / Math.min(tV, tH)) * 1.06;
     // Shift the aim down the screen so the board sits in the visible top part.
+    const lookZ = cz + Math.tan(vHalf) * h * sheetFrac * 0.9;
+    mapCam.targetPos.set(cx, h, lookZ + h * 0.08);
+    mapCam.targetLook.set(cx, 0, lookZ);
+    mapCam.dragCamStart.copy(mapCam.targetPos);
+    mapCam.dragLookStart.copy(mapCam.targetLook);
+}
+
+// Fit a set of spaces (a fork, its trails and the player) into the part of the
+// screen the map sheet leaves visible, looking nearly straight down. The map's
+// recentre button uses it at a fork, so "where am I and which road is which"
+// is one tap away however far the map was dragged.
+export function setMapFrame(ids, sheetFrac = 0.28) {
+    const pts = (ids || []).map(id => getPos(id)).filter(Boolean);
+    if (!pts.length || !camera) return;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    pts.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); });
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    const R = Math.max(14, (maxX - minX) / 2 + 6, (maxZ - minZ) / 2 + 6);
+    const vHalf = (camera.fov * Math.PI / 180) / 2;
+    const tV = Math.tan(vHalf) * (1 - sheetFrac), tH = Math.tan(vHalf) * camera.aspect;
+    const h = (R / Math.min(tV, tH)) * 1.1;
     const lookZ = cz + Math.tan(vHalf) * h * sheetFrac * 0.9;
     mapCam.targetPos.set(cx, h, lookZ + h * 0.08);
     mapCam.targetLook.set(cx, 0, lookZ);
@@ -2904,6 +2937,7 @@ function _loop(ts) {
 
     _tickReactions(dt, time);
     if (_jMarkers.length) _tickJunctionMarkers(time);
+    if (JunctionTrails.active()) JunctionTrails.tick(dt, time, dt > 0 && !_batteryOn && !_reduceMotion(), state.cameraState === 'MAP');
     _cameraWatchdog(dt);
 
     const cs = state.cameraState;
