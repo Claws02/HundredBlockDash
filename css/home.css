@@ -204,4 +204,5 @@ body.reduce-motion #splash #btn-play, body.reduce-motion #splash #btn-play::befo
         grid-template-areas: "hero panel";
     }
     #splash:not([data-panel="home"]) .stitle { font-size: min(calc(46px * var(--ts, 1)), 7vw) !important; }
+    #splash:not([data-panel="home"]) .home-hero { align-self: center; }
 }
