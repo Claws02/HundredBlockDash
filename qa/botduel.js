@@ -123,10 +123,15 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
             if (s.r && !seen[s.r.phase]) {
                 seen[s.r.phase] = Object.assign({ at: Date.now() - t0, anim: s.anim, gs: s.gs }, s.r);
                 if (!reduce) {
+                    // A picture here is slower than a beat, so the match is
+                    // held (the pause menu's own Director.pause) while it is
+                    // taken. The card's timing is measured on the other run.
+                    await page.evaluate(async () => (await import('/src/core/Director.js')).pause());
                     await page.waitForTimeout(260);   // let the pop land
                     const f = path.join(__dirname, `shot-botduel-${s.r.phase}.png`);
                     await page.screenshot({ path: f });
                     shots[s.r.phase] = f;
+                    await page.evaluate(async () => (await import('/src/core/Director.js')).resume());
                 }
             }
             if (!seen.cleared && seen.result && !s.r) seen.cleared = { at: Date.now() - t0, gs: s.gs, ap: s.ap };
@@ -161,12 +166,6 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
         `stake ${facePlay.stake}, paid ${resPlay.coins}, winner ${winner} ${dW >= 0 ? '+' : ''}${dW}, loser ${loser} ${dL}`);
     ok('bot duel: the bystanders\' coins do not move', a.out.after[0] === a.out.before[0] && a.out.after[3] === a.out.before[3],
         `${a.out.before} -> ${a.out.after}`);
-    // Timed in the page, from the beats themselves: the probe's own pictures
-    // stall its polling loop, so its wall clock overstates the card.
-    const clearPlay = a.out.fx.find(f => f.phase === 'clear');
-    const span = clearPlay && facePlay.t != null ? clearPlay.t - facePlay.t : null;
-    ok('bot duel: the card is about three seconds, pick to clear', span != null && span >= 2600 && span <= 3800,
-        span != null ? `${span} ms (pick ${resPlay.t - facePlay.t} ms, winner ${clearPlay.t - resPlay.t} ms)` : 'never cleared');
     ok('bot duel: the turn carries on to the next seat', !!a.turnOn, JSON.stringify(a.turnOn));
     ok('bot duel: mirrored through Fx — face, result, clear', a.out.fx.map(f => f.phase).join(',') === 'face,result,clear', a.out.fx.map(f => f.phase).join(','));
     ok('bot duel: the pop runs with motion on', !!face && face.anim === 'bdcPop', face && face.anim);
@@ -191,6 +190,12 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
     ok('reduce motion: the card cuts in (no pop)', !!b.seen.face && b.seen.face.anim === 'none' && !!b.seen.result && b.seen.result.anim === 'none',
         `${b.seen.face && b.seen.face.anim} / ${b.seen.result && b.seen.result.anim}`);
     ok('reduce motion: still no minigame and the turn moves on', !b.seen.mg && !!b.turnOn, JSON.stringify(b.turnOn));
+    // Timed in the page from the beats themselves, on this run, which takes no
+    // pictures and so never holds the match.
+    const bf = k => b.out.fx.find(f => f.phase === k);
+    const span = bf('face') && bf('clear') ? bf('clear').t - bf('face').t : null;
+    ok('the card is about three seconds, pick to clear', span != null && span >= 2600 && span <= 3800,
+        span != null ? `${span} ms (pick ${bf('result').t - bf('face').t} ms, winner ${bf('clear').t - bf('result').t} ms)` : 'never cleared');
     await page.evaluate(() => document.body.classList.remove('reduce-motion'));
 
     // A person in the duel: the minigame still opens, no card.
