@@ -29,6 +29,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
 const KINDS = {
     coinup:  ['Ana claims contract: +5 coins!', '#fbbf24'],
     coindn:  ['🕵️ Lifted 4 coins from Ana.', '#f5c842'],
+    duelwin: ['Ana wins the duel! +6 coins!', '#fbbf24'],
     item:    ['Ana used Rocket!', '#f5c842'],
     star:    ['✨ Ana takes a Star Shard — 2/4', '#c084fc'],
     buddy:   ['Ana gained 🦺 Bodyguard!', '#fbbf24'],
@@ -39,7 +40,7 @@ const KINDS = {
 // The lines name 'Ana' and 'Bo'; the match's real seat names go in their
 // place so the seat accent can be checked.
 const NAMES = (msg, names) => msg.replace(/\bAna\b/g, names[0]).replace(/\bBo\b/g, names[1]);
-const EXPECT_KIND = { coinup: 'coins', coindn: 'coins', item: 'item', star: 'star', buddy: 'buddy', event: 'event', warn: 'warn' };
+const EXPECT_KIND = { coinup: 'coins', coindn: 'coins', duelwin: 'coins', item: 'item', star: 'star', buddy: 'buddy', event: 'event', warn: 'warn' };
 
 async function boot(browser, map, vp) {
     const page = await browser.newPage({ viewport: vp, hasTouch: true });
@@ -238,7 +239,9 @@ function checkLayout(tag, m) {
                 if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) overlap++;
             }
             if (m.toasts.length) lastAt = performance.now() - t0;
-            if (!m.toasts.length && performance.now() - t0 > 1500) break;
+            // Done when nothing is up AND nothing is waiting (a card handing
+            // over to the next leaves a beat with nothing fully visible).
+            if (!m.toasts.length && !document.getElementById('toast-box').children.length && performance.now() - t0 > 1500) break;
             await new Promise(r => setTimeout(r, 100));
         }
         return { seen: [...seen], most, overlap, lastAt: Math.round(lastAt), left: document.getElementById('toast-box').children.length };

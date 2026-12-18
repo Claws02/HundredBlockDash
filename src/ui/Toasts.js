@@ -48,6 +48,8 @@ const KINDS = {
 };
 export const TOAST_KINDS = Object.keys(KINDS);
 
+const _LEAD_EMOJI = /^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*\s*/u;
+
 // The red the game uses for "no" lines.
 const _RED = /^#(ef4444|f87171|dc2626)$/i;
 
@@ -57,7 +59,8 @@ const _RED = /^#(ef4444|f87171|dc2626)$/i;
  */
 export function kindOf(msg, color) {
     const m = String(msg || '');
-    if (/⚔️|duel|BREAKS THROUGH|gate holds|Gate open|Office joins|Cursed Die|Anchor|Full Circuit|goes first|Welcome back|Ante up/i.test(m)) return 'event';
+    // A duel's result is about what changed hands (coins, a Shard), not the duel.
+    if (/⚔️|DUEL!|BREAKS THROUGH|gate holds|Gate open|Office joins|Cursed Die|Anchor|Full Circuit|goes first|Welcome back|Ante up/.test(m)) return 'event';
     if (/Shard|\bStars?\b|bond/i.test(m)) return 'star';
     if (_RED.test(color || '') && !/stole/i.test(m)) return 'warn';
     if (/already|first!|failed|nothing|no items|inventory empty|stayed put/i.test(m)) return 'warn';
@@ -166,7 +169,8 @@ function _raise(t) {
     ic.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${k.svg}</svg>`;
     const tx = document.createElement('span');
     tx.className = 'tst-tx';
-    tx.textContent = t.msg;
+    // The chip is the line's icon now; a leading emoji would say it twice.
+    tx.textContent = t.msg.replace(_LEAD_EMOJI, '') || t.msg;
     el.append(ic, tx);
     box.appendChild(el);
     const v = { el, msg: t.msg, timer: 0, leaving: false };
