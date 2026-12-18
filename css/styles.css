@@ -1979,7 +1979,7 @@ body.reduce-motion #junction-dock { animation: none; }
 .jt-edge { display: none; font-style: normal; color: var(--jc, #fff); font-size: calc(14px * var(--ts, 1)); }
 .jt-label.jt-off { border-style: dashed; }
 .jt-label.jt-off .jt-edge { display: inline-block; }
-.j-mark { color: inherit; letter-spacing: -1px; }
+.j-mark { color: inherit; font-size: 1.25em; letter-spacing: -1px; margin-right: 2px; }
 .j-note { font-family: 'Nunito', system-ui, sans-serif; font-size: calc(11px * var(--ts, 1)); font-weight: 800; color: var(--gold); }
 /* Back to the player and the fork after dragging the map away. */
 .map-actions { display: flex; gap: 8px; width: 100%; }

@@ -33,15 +33,23 @@ async function boot(browser, map) {
     await page.waitForFunction(() => !!window.CITY_GRAPH_REF, null, { timeout: 30000 });
     await page.evaluate(() => window.__QA.bind());
     await page.evaluate(m => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: m, rounds: 6 }), map);
-    let st = {};
-    for (let i = 0; i < 300; i++) {
-        st = await page.evaluate(async () => { (await import('/src/engine/Renderer.js')).skipFlyover(); for (const id of ['btn-msg-continue', 'btn-cb-start']) { const x = document.getElementById(id); if (x && x.offsetParent) x.click(); } return window.__QA.snapshot(); }).catch(() => ({}));
-        if (st.gameState === 'PRE_ROLL' && st.activePlayer === 0) break;
+    let st = '';
+    for (let i = 0; i < 400; i++) {
+        st = await page.evaluate(async () => {
+            (await import('/src/engine/Renderer.js')).skipFlyover();
+            for (const id of ['btn-msg-continue', 'btn-cb-start']) { const x = document.getElementById(id); if (x && x.offsetParent) x.click(); }
+            const m = document.querySelector('#modal-overlay button'); if (m && m.offsetParent) m.click();
+            const { state } = await import('/src/core/GameState.js');
+            if (state.gameState === 'PRE_ROLL' && !state.players[state.activePlayer].isBot) return 'READY';
+            if (state.gameState !== 'PRE_ROLL' && state.gameState !== 'INIT') window.__QA.step();
+            return state.gameState;
+        }).catch(() => '');
+        if (st === 'READY') break;
         await page.waitForTimeout(600);
     }
     // The agent would answer the fork itself: from here on the probe plays.
     await page.evaluate(() => window.__QA.unbind && window.__QA.unbind());
-    return { page, errors, ready: st.gameState === 'PRE_ROLL' };
+    return { page, errors, ready: st === 'READY' };
 }
 
 // Stand P1 on the space before fork `j` and roll `steps` for real: the fork

@@ -130,9 +130,11 @@ export function show(roads) {
         el.innerHTML = `<i class="jt-edge">➤</i><b class="jt-mark bfont">${markFor(i)}</b><b class="jt-name bfont">${opt.icon ? opt.icon + ' ' : ''}${_esc(name)}</b>`
             + (note ? `<span class="jt-note">${_esc(note)}</span>` : '');
         _box.appendChild(el);
-        return { el, nodeId: opt.nodeId, at: getPos(info.labelAt).clone(), x: -1, y: -1 };
+        return { el, nodeId: opt.nodeId, at: getPos(info.labelAt).clone(), x: -1, y: -1, hw: 0, hh: 0 };
     });
     _box.style.display = 'block';
+    // Half sizes, measured once: a label is kept wholly on screen.
+    _labels.forEach(L => { L.hw = (L.el.offsetWidth || 120) / 2; L.hh = (L.el.offsetHeight || 30) / 2; });
     _limitsFor = '';
     position();
 }
@@ -173,7 +175,6 @@ export function position() {
     if (_limitsFor !== mode) _readLimits(mode);
     const W = window.innerWidth || 300, H = window.innerHeight || 500;
     const flip = document.body.classList.contains('tabletop-p2-turn');
-    const padX = 70;
     for (let i = 0; i < _labels.length; i++) {
         const L = _labels[i];
         _v.copy(L.at).setY(1.2).project(cam);
@@ -181,9 +182,11 @@ export function position() {
         let x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
         if (behind) { x = W - x; y = H; }
         if (flip) { x = W - x; y = H - y; }
-        const cx = Math.min(W - padX, Math.max(padX, x));
-        const cy = Math.min(_limits.bottom - 22, Math.max(_limits.top + 22, y));
-        const off = behind || Math.abs(cx - x) > 2 || Math.abs(cy - y) > 2;
+        // Slid in far enough to be read whole; only a road whose spot is out of
+        // the visible board is called off screen (dashed, with an arrow to it).
+        const cx = Math.min(W - L.hw - 4, Math.max(L.hw + 4, x));
+        const cy = Math.min(_limits.bottom - L.hh, Math.max(_limits.top + L.hh, y));
+        const off = behind || x < 0 || x > W || y < _limits.top || y > _limits.bottom;
         if (Math.abs(cx - L.x) < 0.5 && Math.abs(cy - L.y) < 0.5 && off === L.off) continue;
         L.x = cx; L.y = cy; L.off = off;
         L.el.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, -50%)${flip ? ' rotate(180deg)' : ''}`;
