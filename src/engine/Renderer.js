@@ -12,6 +12,7 @@ import * as Stars from '../core/Stars.js';
 import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
 import { buildRealmLife } from './RealmLife.js';
+import * as ShadowFit from './ShadowFit.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
 import { TILE_HEIGHT, TILE_TOP, CLEARANCE, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
 import * as Look from './BoardLook.js';
@@ -965,6 +966,10 @@ export function init(container) {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
     scene.add(sun);
+    // City: the shadow window follows the camera (ShadowFit.js), so the map is
+    // spent on what is on screen rather than on the whole city at once. HBD
+    // keeps the fixed window its realms were lit against.
+    if (isHBD) ShadowFit.detach(); else ShadowFit.attach(sun);
     const rimLight = new THREE.DirectionalLight(isHBD ? 0x4466ee : 0x88bbff, isHBD ? 0.36 : 0.5);
     rimLight.position.set(-25, 15, -35);
     scene.add(rimLight);
@@ -1019,6 +1024,13 @@ function _buildPathTubes() {
     // used to be this function's own hardcoded list of City node ids, so a
     // second graph board would have drawn City's roads on top of its own tiles.
     // They are declared on the map module now (`LAYOUT.roads`).
+    //
+    // Not on City Circuit. There each tube lay half sunk in the district's own
+    // surface at 14% opacity, so the road showed as a pale see-through band
+    // across the tiles, and at every junction two of them crossed at an angle
+    // (Caleb's screenshots, Dec 18). The district strips, the ring road and the
+    // spurs already draw where the roads go, solid.
+    if (!_isClover()) return _buildJunctionMarkers();
     ActiveMap.roads().forEach(({ nodes, district }) => {
         const pts = nodes.map(id => getPos(id).clone().setY(-0.3));
         if (pts.length < 2) return;
@@ -1033,7 +1045,10 @@ function _buildPathTubes() {
         boardGrp.add(mesh);
         _pathTubes.push(mesh);
     });
+    _buildJunctionMarkers();
+}
 
+function _buildJunctionMarkers() {
     // Junction markers — every fork this board has, not City's four. These
     // were 1.8-unit glowing gold spheres sitting on the road; from the follow
     // camera the nearest one filled the bottom of the screen as a featureless
@@ -2943,6 +2958,7 @@ function _loop(ts) {
 
     Look.tickTokenShadows(state.players, scene, CLEARANCE);
     _fitNear();
+    if (renderer && renderer.shadowMap.enabled) ShadowFit.fit(camera);
     if (renderer && scene && camera) renderer.render(scene, camera);
 }
 
@@ -3319,8 +3335,17 @@ function _ribbon(points, width, material, y) {
         const len = Math.hypot(tx, tz) || 1;
         // Sideways is the tangent turned a quarter turn in the XZ plane.
         const nx = -tz / len * half, nz = tx / len * half;
-        pos.push(points[i].x + nx, y, points[i].z + nz);
-        pos.push(points[i].x - nx, y, points[i].z - nz);
+        let lx = points[i].x + nx, lz = points[i].z + nz, rx = points[i].x - nx, rz = points[i].z - nz;
+        // On a bend tighter than the half-width the inside edge would step
+        // BACKWARDS and fold the strip over itself (a face-down quad: a hole).
+        // Hold that edge where it was instead; the quad just narrows.
+        if (i > 0) {
+            const k = pos.length - 6;
+            if ((lx - pos[k]) * tx + (lz - pos[k + 2]) * tz < 0) { lx = pos[k]; lz = pos[k + 2]; }
+            if ((rx - pos[k + 3]) * tx + (rz - pos[k + 5]) * tz < 0) { rx = pos[k + 3]; rz = pos[k + 5]; }
+        }
+        pos.push(lx, y, lz);
+        pos.push(rx, y, rz);
         if (i < points.length - 1) {
             const k = i * 2;
             idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
@@ -4901,12 +4926,15 @@ function _buildDistrictSurfaces() {
     // Every region on THIS board that names a surface — it used to be City's
     // four district keys written out, which is the one line in the dressing
     // passes that a second graph board could not reach.
+    const runs = _isClover() ? [] : districtRuns();
     [...ActiveMap.regionKeys(), ActiveMap.hubKey()].filter(Boolean).forEach(key => {
         const base = _SURF[DISTRICT_BIOMES[key]?.surface];
         if (!base) return;
         const lk = _lookOf(key);
         const cfg = { ...base, col: lk?.slab ?? base.col, seam: lk?.seam ?? base.seam };
         const mat = _dressMat(cfg.col, { rough: cfg.rough, metal: cfg.metal });
+        const run = runs.find(r => (r.ids || []).some(id => ActiveMap.graph()[id]?.district === key));
+        if (run) { _districtStrip(run, key, cfg, mat); return; }
         const seamMat = _dressMat(cfg.seam, { rough: 0.6, opacity: 0.5 });
         _districtNodes(key).forEach((id, i) => {
             const pos = getPos(id).clone().setY(0);
@@ -4943,6 +4971,91 @@ function _buildDistrictSurfaces() {
                 puddle.userData.followsSpaces = true; _cityEnvGroup.add(puddle);
             }
         });
+    });
+}
+
+// ONE SURFACE PER DISTRICT, laid along its road.
+//
+// City's district ground was a 16×13 slab per tile, each turned to face the
+// centre of the city. The lobes do not run round the centre, so every slab sat
+// at its own angle to the road and to its neighbours: the district read as a
+// stack of overlapping patches with a sawtooth edge over its pavement, and the
+// joint and hazard stripes (half-transparent, one per slab) crossed each other
+// at the bends (Caleb's screenshots, Dec 18). Now the surface is one strip
+// along the same curve the tiles and the pavement follow, from just before the
+// first space to just after the last; the stripes are opaque and square to
+// the road at each space; the puddles are opaque and share one material.
+const STRIP_W = 13;           // the slabs' width across the road
+const STRIP_RUN_ON = 7;       // units of strip past the first and last space
+function _districtStrip(run, key, cfg, mat) {
+    const all = lobeSamples(run, 120);
+    const nodes = run.ids.map(id => getPos(id)).filter(Boolean);
+    if (all.length < 2 || !nodes.length) return;
+    const nearest = v => {
+        let bi = 0, bd = Infinity;
+        for (let i = 0; i < all.length; i++) {
+            const d = (all[i].x - v.x) ** 2 + (all[i].z - v.z) ** 2;
+            if (d < bd) { bd = d; bi = i; }
+        }
+        return bi;
+    };
+    const runOn = (i, dir) => {
+        let sum = 0;
+        while (i + dir >= 0 && i + dir < all.length && sum < STRIP_RUN_ON) { sum += all[i].distanceTo(all[i + dir]); i += dir; }
+        return i;
+    };
+    let i0 = nearest(nodes[0]), i1 = nearest(nodes[nodes.length - 1]);
+    if (i0 > i1) [i0, i1] = [i1, i0];
+    const strip = _ribbon(all.slice(runOn(i0, -1), runOn(i1, 1) + 1), STRIP_W, mat, CITY_GROUND.surface);
+    strip.userData.followsSpaces = true;
+    strip.userData.districtSurface = key;
+    _cityEnvGroup.add(strip);
+
+    // The stripes, drawn solid and soft: the half-transparent ones they
+    // replace came out a little lighter than the surface, not white. Joints
+    // go BETWEEN the spaces, where one slab used to meet the next; the
+    // Industrial hazard bands stay three to a space.
+    const hazard = key === 'ind' || key === 'mine';
+    const seamCol = new THREE.Color(cfg.col).lerp(new THREE.Color(cfg.seam), hazard ? 0.45 : 0.3);
+    const seamMat = _dressMat(seamCol.getHex(), { rough: cfg.rough, metal: cfg.metal });
+    const seamGeo = new THREE.PlaneGeometry(hazard ? 1.1 : 0.3, STRIP_W - 2);
+    const puddleMat = key === 'ba' ? new THREE.MeshStandardMaterial({ color: 0x161b23, roughness: 0.05, metalness: 0.5 }) : null;
+    const T = new THREE.Vector3(), N = new THREE.Vector3(), at = new THREE.Vector3();
+    const across = p => {
+        const k = nearest(p);
+        T.copy(all[Math.min(all.length - 1, k + 1)]).sub(all[Math.max(0, k - 1)]).setY(0).normalize();
+        N.set(-T.z, 0, T.x);                          // across the road
+        if (N.x * p.x + N.z * p.z < 0) N.negate();    // pointing away from the centre
+        // PlaneGeometry's long side is its local y; turned flat with
+        // rotation.z = θ it lies along (-sin θ, 0, -cos θ).
+        return Math.atan2(-N.x, -N.z);
+    };
+    const stripe = (p, theta, along) => {
+        const line = new THREE.Mesh(seamGeo, seamMat);
+        line.rotation.x = -Math.PI / 2;
+        line.rotation.z = theta;
+        line.position.set(p.x + T.x * along, CITY_GROUND.seam, p.z + T.z * along);
+        line.userData.followsSpaces = true; _cityEnvGroup.add(line);
+    };
+    if (!hazard) {
+        for (let n = 1; n < nodes.length; n++) {
+            at.copy(nodes[n - 1]).add(nodes[n]).multiplyScalar(0.5);
+            const k = nearest(at);
+            stripe(all[k], across(all[k]), 0);
+        }
+    }
+    nodes.forEach((pos, n) => {
+        const theta = across(pos);
+        if (hazard) for (let s = 0; s < 3; s++) stripe(pos, theta, (s - 1) * 3.4);
+        // Back Alley puddles: dark glossy discs that catch the key light, to
+        // the outside of the road.
+        if (puddleMat && _seeded(n * 7 + 3) > 0.45) {
+            const puddle = new THREE.Mesh(new THREE.CircleGeometry(1.1 + _seeded(n * 11) * 1.3, 14), puddleMat);
+            puddle.rotation.x = -Math.PI / 2;
+            const out = 2.4 + _seeded(n * 5) * 2.6;
+            puddle.position.set(pos.x + N.x * out, CITY_GROUND.puddle, pos.z + N.z * out);
+            puddle.userData.followsSpaces = true; _cityEnvGroup.add(puddle);
+        }
     });
 }
 

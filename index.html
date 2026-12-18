@@ -38,52 +38,100 @@
     <div id="bg-gradient"></div>
     <canvas id="bg-canvas"></canvas>
 
-    <!-- SPLASH / MODE SELECT -->
-    <div id="splash">
+    <!-- HOME. Three doors instead of nine buttons: PLAY (you against bots, the
+         common case), PLAY WITH FRIENDS (same phone, tabletop or online) and
+         MINIGAMES. Everything else moved one step in, onto the panel behind the
+         door that needs it, and HOW TO PLAY / SETTINGS became the two round
+         buttons in the corner. Every id and data-* the game and the QA probes
+         read is still here — src/ui/Home.js only decides which panel shows
+         (#splash[data-panel] = home | play | friends). -->
+    <div id="splash" data-panel="home">
+        <div class="home-corner">
+            <button class="home-icon" id="btn-how-to-play" aria-label="How to play" title="How to play">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.4-1.5 1.1-1.5 2.1v.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18.6" r="1.5" fill="currentColor"/></svg>
+            </button>
+            <button class="home-icon" id="btn-settings" aria-label="Settings" title="Settings">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.2 4.7-.1-2.6 2-1.6-2-3.5-2.5.8-2.2-1.3L14.9 2h-4l-.6 2.5-2.2 1.3-2.5-.8-2 3.5 2 1.6-.1 2.6-2 1.6 2 3.5 2.5-.8 2.2 1.3.6 2.5h4l.6-2.5 2.2-1.3 2.5.8 2-3.5-2-1.6Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+            </button>
+        </div>
         <div class="screen-content">
-            <div class="stitle bfont">HUNDRED<br>BLOCK<span> DASH</span></div>
-            <div style="color:rgba(255,255,255,.9);margin-bottom:16px;font-size:16px;font-family:'Nunito';font-weight:bold;">SELECT PLAY MODE</div>
-            <div style="display:flex;flex-direction:column;width:100%;">
-                <button class="sbtn bfont" data-mode="1p">1 PLAYER vs BOTS<br><span style="font-size:13px;font-family:'Nunito'">You against 1, 2 or 3 bots</span></button>
-                <button class="sbtn bfont" data-mode="tabletop">2 PLAYER (TABLETOP)<br><span style="font-size:13px;font-family:'Nunito'">Device flat between 2 players</span></button>
-                <button class="sbtn bfont" data-mode="pass">2–4 PLAYER (PASS &amp; PLAY)<br><span style="font-size:13px;font-family:'Nunito'">Hand device back &amp; forth</span></button>
+            <div class="home-hero">
+                <div class="home-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+                <div class="stitle bfont">HUNDRED<br>BLOCK<span> DASH</span></div>
+                <div class="home-tag">Roll · race · win the minigames</div>
             </div>
-            <button class="sbtn bfont sbtn-online" id="btn-online">📶 ONLINE · 2–4 PHONES<br><span style="font-size:13px;font-family:'Nunito'">Everyone plays on their own phone</span></button>
-            <!-- Seat count, for every local mode that can seat more than two.
-                 TABLETOP is the one that cannot: it puts two people at opposite
-                 edges of one screen and there is no third edge to give anybody.
-                 1P used to be excluded too, on the reading that one human means
-                 two seats — but a solo player wanting three opponents is the
-                 ordinary case, and the empty seats are bots. -->
-            <div id="players-select" style="display:none;width:100%;max-width:300px;margin-top:4px;">
-                <div style="color:rgba(255,255,255,.7);font-size:13px;font-family:'Nunito';font-weight:bold;margin-bottom:8px;letter-spacing:1px;">HOW MANY PLAYERS?</div>
-                <div class="diff-chips">
-                    <button class="diff-chip bfont sel" data-players="2">2</button>
-                    <button class="diff-chip bfont" data-players="3">3</button>
-                    <button class="diff-chip bfont" data-players="4">4</button>
+
+            <!-- The front: at most three big buttons (four with a match to resume). -->
+            <div class="home-panel home-main" id="home-main">
+                <!-- A saved local match, if there is one (RELEASE_AUDIT RA-04).
+                     When it is there it is the first and brightest thing. -->
+                <button class="home-btn hb-resume bfont" id="btn-resume" style="display:none;">
+                    <span class="hb-row"><svg class="hb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5Z" fill="currentColor"/></svg>RESUME MATCH</span>
+                    <span class="hb-sub resume-sub" id="resume-sub"></span>
+                </button>
+                <button class="home-btn hb-play bfont" data-mode="1p" id="btn-play">
+                    <span class="hb-row"><svg class="hb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5Z" fill="currentColor"/></svg>PLAY</span>
+                    <span class="hb-sub">You against 1–3 bots</span>
+                </button>
+                <button class="home-btn hb-friends bfont" id="btn-friends">
+                    <span class="hb-row"><svg class="hb-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8" r="3.3" fill="currentColor"/><circle cx="16.5" cy="9" r="2.7" fill="currentColor" opacity=".8"/><path d="M2.5 19.5c.4-3.6 2.9-5.6 6-5.6s5.6 2 6 5.6Z" fill="currentColor"/><path d="M15.3 13.6c2.9-.3 5.6 1.4 6.2 5.1h-5.2c-.1-2-.4-3.6-1-5.1Z" fill="currentColor" opacity=".8"/></svg>PLAY WITH FRIENDS</span>
+                    <span class="hb-sub">Same phone, tabletop or online</span>
+                </button>
+                <button class="home-btn hb-arcade bfont" id="btn-minigames">
+                    <span class="hb-row"><svg class="hb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.3l-.9 3.3a2.5 2.5 0 0 1-4.3 1L14.6 15H9.4l-2 2.6a2.5 2.5 0 0 1-4.3-1l-.9-3.3A5 5 0 0 1 7 7Z" fill="currentColor"/><path d="M7.5 9.6v3.6M5.7 11.4h3.6" stroke="#2a1046" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="10.3" r="1.1" fill="#2a1046"/><circle cx="17.9" cy="12.3" r="1.1" fill="#2a1046"/></svg>MINIGAMES</span>
+                </button>
+                <div id="splash-stats" class="splash-stats" style="display:none;"></div>
+            </div>
+
+            <!-- One sheet behind both doors: PLAY shows the seat count and the
+                 bots' difficulty; PLAY WITH FRIENDS shows the three ways to play
+                 together, then the seat count for SAME PHONE. -->
+            <div class="home-panel home-setup" id="home-setup">
+                <div class="home-head">
+                    <button class="home-back bfont" id="btn-home-back">← BACK</button>
+                    <div class="home-title bfont" id="home-setup-title">PLAY vs BOTS</div>
+                    <span class="home-head-pad" aria-hidden="true"></span>
                 </div>
-                <!-- How deep the draw bag is at this seat count on THIS screen.
-                     The tablet recommendation, stated as a consequence rather
-                     than a preference. -->
-                <div class="seat-depth" id="seat-depth"></div>
-            </div>
-            <div id="difficulty-select" style="display:none;width:100%;max-width:300px;margin-top:4px;">
-                <div style="color:rgba(255,255,255,.7);font-size:13px;font-family:'Nunito';font-weight:bold;margin-bottom:8px;letter-spacing:1px;">BOT DIFFICULTY</div>
-                <div class="diff-chips">
-                    <button class="diff-chip bfont" data-diff="easy">EASY</button>
-                    <button class="diff-chip bfont sel" data-diff="medium">MEDIUM</button>
-                    <button class="diff-chip bfont" data-diff="hard">HARD</button>
+                <div class="home-choices" id="home-friends">
+                    <button class="home-choice" data-mode="pass">
+                        <svg class="hc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></svg>
+                        <span class="hc-txt"><span class="hc-name bfont">SAME PHONE</span><span class="hc-sub">Pass it around · 2–4 players</span></span>
+                    </button>
+                    <button class="home-choice" data-mode="tabletop">
+                        <svg class="hc-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2.4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.5M12 19v2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                        <span class="hc-txt"><span class="hc-name bfont">TABLETOP</span><span class="hc-sub">2 players · phone flat between you</span></span>
+                    </button>
+                    <button class="home-choice hc-online" id="btn-online">
+                        <svg class="hc-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5a13 13 0 0 1 18 0M6.2 13a8.4 8.4 0 0 1 11.6 0M9.4 16.4a3.8 3.8 0 0 1 5.2 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="19.6" r="1.5" fill="currentColor"/></svg>
+                        <span class="hc-txt"><span class="hc-name bfont">ONLINE</span><span class="hc-sub">2–4 phones · everyone on their own</span></span>
+                    </button>
                 </div>
+                <!-- Seat count, for every local mode that can seat more than two.
+                     TABLETOP is the one that cannot: it puts two people at opposite
+                     edges of one screen and there is no third edge to give anybody.
+                     In PLAY the empty seats are bots. -->
+                <div id="players-select" class="home-field" style="display:none;">
+                    <div class="home-label bfont">HOW MANY PLAYERS? <span class="home-label-note" id="players-note"></span></div>
+                    <div class="diff-chips">
+                        <button class="diff-chip bfont sel" data-players="2">2</button>
+                        <button class="diff-chip bfont" data-players="3">3</button>
+                        <button class="diff-chip bfont" data-players="4">4</button>
+                    </div>
+                    <!-- How deep the draw bag is at this seat count on THIS screen.
+                         The tablet recommendation, stated as a consequence rather
+                         than a preference. -->
+                    <div class="seat-depth" id="seat-depth"></div>
+                </div>
+                <div id="difficulty-select" class="home-field" style="display:none;">
+                    <div class="home-label bfont">BOT DIFFICULTY</div>
+                    <div class="diff-chips">
+                        <button class="diff-chip bfont" data-diff="easy">EASY</button>
+                        <button class="diff-chip bfont sel" data-diff="medium">MEDIUM</button>
+                        <button class="diff-chip bfont" data-diff="hard">HARD</button>
+                    </div>
+                </div>
+                <button class="home-btn hb-play hb-next bfont" id="btn-next"><span class="hb-row">NEXT<svg class="hb-ic hb-ic-after" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h12M12.5 6.5 18 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
             </div>
-            <!-- A saved local match, if there is one (RELEASE_AUDIT RA-04). -->
-            <button class="btn-primary bfont" id="btn-resume" style="display:none;">▶ RESUME MATCH<br><span class="resume-sub" id="resume-sub"></span></button>
-            <button class="btn-primary bfont" id="btn-next">NEXT</button>
-            <button class="mg-arcade-btn bfont" id="btn-minigames">🎮 MINIGAME ARCADE</button>
-            <div class="splash-secondary">
-                <button class="splash-link bfont" id="btn-how-to-play">❓ HOW TO PLAY</button>
-                <button class="splash-link bfont" id="btn-settings">⚙️ SETTINGS</button>
-            </div>
-            <div id="splash-stats" class="splash-stats" style="display:none;"></div>
         </div>
     </div>
 
