@@ -110,7 +110,9 @@ function measureShadow(page, top, bottom) {
         ray.setFromCamera(new THREE.Vector2(0, 1 - (top + bottom)), cam);
         const look = ray.ray.intersectPlane(plane, new THREE.Vector3());
         const info = R.getRenderInfo();
-        return { texel: +Math.max(tx, ty).toFixed(4), tx: +tx.toFixed(4), ty: +ty.toFixed(4),
+        const SF = await import('/src/engine/ShadowFit.js').catch(() => null);
+        const fitState = SF && SF.qaState ? SF.qaState() : null;
+        return { fit: fitState && { hx: +fitState.hx.toFixed(2), hy: +fitState.hy.toFixed(2) }, texel: +Math.max(tx, ty).toFixed(4), tx: +tx.toFixed(4), ty: +ty.toFixed(4),
                  win: [c.left, c.right, c.bottom, c.top].map(x => +x.toFixed(2)), near: c.near, far: c.far,
                  cover: seen ? +(inside / seen).toFixed(3) : 1, seen, fogged: far,
                  look: look ? [+look.x.toFixed(1), +look.z.toFixed(1)] : null,
@@ -119,10 +121,13 @@ function measureShadow(page, top, bottom) {
     }, { top, bottom });
 }
 
-// Draw calls/triangles of the current view, and its frame time (median).
+// Draw calls/triangles of the current view, and its frame time (median), with
+// the shadow fit on and, on City, with the old fixed ±100 window put back
+// (`old`): the before/after for the shadow change in one run, on one machine.
 function cost(page) {
     return page.evaluate(async () => {
         const R = await import('/src/engine/Renderer.js');
+        const SF = await import('/src/engine/ShadowFit.js').catch(() => null);
         const THREE = window.THREE;
         const cam = R.getCamera();
         const look = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(cam.position);
@@ -130,15 +135,30 @@ function cost(page) {
         const cv = [...document.querySelectorAll('canvas')].map(c => ({ c, gl: c.getContext('webgl2') || c.getContext('webgl') }))
             .find(x => x.gl && x.c.offsetParent);
         const gl = cv.gl, px = new Uint8Array(4);
-        const one = R.qaRenderFrom(pos, at);
-        const times = [];
-        for (let r = 0; r < 9; r++) {
-            const t0 = performance.now();
-            for (let k = 0; k < 3; k++) { R.qaRenderFrom(pos, at); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
-            times.push((performance.now() - t0) / 3);
+        const measure = () => {
+            const one = R.qaRenderFrom(pos, at);
+            const times = [];
+            for (let r = 0; r < 7; r++) {
+                const t0 = performance.now();
+                for (let k = 0; k < 3; k++) { R.qaRenderFrom(pos, at); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+                times.push((performance.now() - t0) / 3);
+            }
+            times.sort((a, b) => a - b);
+            return { calls: one.calls, tris: one.triangles, ms: +times[3].toFixed(2) };
+        };
+        const now = measure();
+        const st = SF && SF.qaState && SF.qaState();
+        if (st && st.on) {
+            SF.setEnabled(false);
+            now.old = measure();
+            SF.setEnabled(true);
+            // Alternate once more so a slow patch of the machine hits both.
+            const again = measure();
+            now.ms = +Math.min(now.ms, again.ms).toFixed(2);
+            SF.setEnabled(false); const o2 = measure(); SF.setEnabled(true);
+            now.old.ms = +Math.min(now.old.ms, o2.ms).toFixed(2);
         }
-        times.sort((a, b) => a - b);
-        return { calls: one.calls, tris: one.triangles, ms: +times[4].toFixed(2) };
+        return now;
     });
 }
 
@@ -153,7 +173,7 @@ async function settle(page, ms = 9000) {
         if (d < 0.05) break;
         await page.waitForTimeout(250);
     }
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1500);
 }
 
 // The ground, piece by piece (needs ?noopt so pieces stay separate).
@@ -380,7 +400,7 @@ function groundPieces(page) {
     // ---- Report ----
     for (const [k, v] of Object.entries(views)) {
         if (!v || !v.shadow) continue;
-        console.log(`VIEW ${k.padEnd(12)} texel ${v.shadow.texel} (${v.shadow.tx}×${v.shadow.ty})  cover ${v.shadow.cover} of ${v.shadow.seen}  win ${v.shadow.win}  near/far ${v.shadow.near}/${v.shadow.far}  look ${v.shadow.look}  cam ${v.shadow.cam}` +
+        console.log(`VIEW ${k.padEnd(12)} texel ${v.shadow.texel} (${v.shadow.tx}×${v.shadow.ty})  cover ${v.shadow.cover} of ${v.shadow.seen}  win ${v.shadow.win} fit ${JSON.stringify(v.shadow.fit)}  near/far ${v.shadow.near}/${v.shadow.far}  look ${v.shadow.look}  cam ${v.shadow.cam}` +
             (v.cost ? `  calls ${v.cost.calls} tris ${v.cost.tris} ${v.cost.ms} ms` : ''));
     }
     const cityViews = Object.keys(views).filter(k => /^(play|map-|close-)/.test(k));
@@ -412,9 +432,13 @@ function groundPieces(page) {
         const rows = costViews.filter(k => BASELINE[k]).map(k => ({ k, c: views[k].cost, b: BASELINE[k] }));
         ok('cost: draw calls within +10% of origin/main in every view', rows.every(r => r.c.calls <= r.b.calls * 1.10),
             rows.map(r => `${r.k} ${r.b.calls}→${r.c.calls}`).join(', '));
-        ok('cost: frame time within +10% (+2 ms) of origin/main in every view', rows.every(r => r.c.ms <= r.b.ms * 1.10 || r.c.ms - r.b.ms <= 2),
+        console.log('COST frame time against origin/main\'s run (different machine, for the record): ' +
             rows.map(r => `${r.k} ${r.b.ms}→${r.c.ms} ms`).join(', '));
-    } else console.log('COST no baseline given (CITYSURF_BASE); recording only');
+    }
+    const ab = costViews.filter(k => views[k].cost.old);
+    ok('cost: frame time with the fitted shadow window within +10% (+2 ms) of the old fixed window, same run',
+        ab.length >= 5 && ab.every(k => views[k].cost.ms <= views[k].cost.old.ms * 1.10 || views[k].cost.ms - views[k].cost.old.ms <= 2),
+        ab.map(k => `${k} ${views[k].cost.old.ms}→${views[k].cost.ms} ms, ${views[k].cost.old.calls}→${views[k].cost.calls} calls`).join(', '));
     ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 
     // Contact sheet of the pictures, 4 across.

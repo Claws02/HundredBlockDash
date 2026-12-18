@@ -3239,8 +3239,17 @@ function _ribbon(points, width, material, y) {
         const len = Math.hypot(tx, tz) || 1;
         // Sideways is the tangent turned a quarter turn in the XZ plane.
         const nx = -tz / len * half, nz = tx / len * half;
-        pos.push(points[i].x + nx, y, points[i].z + nz);
-        pos.push(points[i].x - nx, y, points[i].z - nz);
+        let lx = points[i].x + nx, lz = points[i].z + nz, rx = points[i].x - nx, rz = points[i].z - nz;
+        // On a bend tighter than the half-width the inside edge would step
+        // BACKWARDS and fold the strip over itself (a face-down quad: a hole).
+        // Hold that edge where it was instead; the quad just narrows.
+        if (i > 0) {
+            const k = pos.length - 6;
+            if ((lx - pos[k]) * tx + (lz - pos[k + 2]) * tz < 0) { lx = pos[k]; lz = pos[k + 2]; }
+            if ((rx - pos[k + 3]) * tx + (rz - pos[k + 5]) * tz < 0) { rx = pos[k + 3]; rz = pos[k + 5]; }
+        }
+        pos.push(lx, y, lz);
+        pos.push(rx, y, rz);
         if (i < points.length - 1) {
             const k = i * 2;
             idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
@@ -4906,31 +4915,42 @@ function _districtStrip(run, key, cfg, mat) {
     strip.userData.districtSurface = key;
     _cityEnvGroup.add(strip);
 
-    // The stripes: what a half-transparent stripe looked like over this
-    // surface, drawn solid. Hazard bands in Industrial, a joint elsewhere.
+    // The stripes, drawn solid and soft: the half-transparent ones they
+    // replace came out a little lighter than the surface, not white. Joints
+    // go BETWEEN the spaces, where one slab used to meet the next; the
+    // Industrial hazard bands stay three to a space.
     const hazard = key === 'ind' || key === 'mine';
-    const seamCol = new THREE.Color(cfg.seam).lerp(new THREE.Color(cfg.col), 0.5);
-    const seamMat = _dressMat(seamCol.getHex(), { rough: 0.6 });
-    const seamGeo = new THREE.PlaneGeometry(hazard ? 1.1 : 0.35, STRIP_W - 2);
+    const seamCol = new THREE.Color(cfg.col).lerp(new THREE.Color(cfg.seam), hazard ? 0.45 : 0.3);
+    const seamMat = _dressMat(seamCol.getHex(), { rough: cfg.rough, metal: cfg.metal });
+    const seamGeo = new THREE.PlaneGeometry(hazard ? 1.1 : 0.3, STRIP_W - 2);
     const puddleMat = key === 'ba' ? new THREE.MeshStandardMaterial({ color: 0x161b23, roughness: 0.05, metalness: 0.5 }) : null;
-    const T = new THREE.Vector3(), N = new THREE.Vector3();
-    nodes.forEach((pos, n) => {
-        const k = nearest(pos);
+    const T = new THREE.Vector3(), N = new THREE.Vector3(), at = new THREE.Vector3();
+    const across = p => {
+        const k = nearest(p);
         T.copy(all[Math.min(all.length - 1, k + 1)]).sub(all[Math.max(0, k - 1)]).setY(0).normalize();
         N.set(-T.z, 0, T.x);                          // across the road
-        if (N.x * pos.x + N.z * pos.z < 0) N.negate();  // pointing away from the centre
+        if (N.x * p.x + N.z * p.z < 0) N.negate();    // pointing away from the centre
         // PlaneGeometry's long side is its local y; turned flat with
         // rotation.z = θ it lies along (-sin θ, 0, -cos θ).
-        const theta = Math.atan2(-N.x, -N.z);
-        const count = hazard ? 3 : 1;
-        for (let s = 0; s < count; s++) {
-            const line = new THREE.Mesh(seamGeo, seamMat);
-            line.rotation.x = -Math.PI / 2;
-            line.rotation.z = theta;
-            const along = (s - (count - 1) / 2) * 3.4;
-            line.position.set(pos.x + T.x * along, CITY_GROUND.seam, pos.z + T.z * along);
-            line.userData.followsSpaces = true; _cityEnvGroup.add(line);
+        return Math.atan2(-N.x, -N.z);
+    };
+    const stripe = (p, theta, along) => {
+        const line = new THREE.Mesh(seamGeo, seamMat);
+        line.rotation.x = -Math.PI / 2;
+        line.rotation.z = theta;
+        line.position.set(p.x + T.x * along, CITY_GROUND.seam, p.z + T.z * along);
+        line.userData.followsSpaces = true; _cityEnvGroup.add(line);
+    };
+    if (!hazard) {
+        for (let n = 1; n < nodes.length; n++) {
+            at.copy(nodes[n - 1]).add(nodes[n]).multiplyScalar(0.5);
+            const k = nearest(at);
+            stripe(all[k], across(all[k]), 0);
         }
+    }
+    nodes.forEach((pos, n) => {
+        const theta = across(pos);
+        if (hazard) for (let s = 0; s < 3; s++) stripe(pos, theta, (s - 1) * 3.4);
         // Back Alley puddles: dark glossy discs that catch the key light, to
         // the outside of the road.
         if (puddleMat && _seeded(n * 7 + 3) > 0.45) {

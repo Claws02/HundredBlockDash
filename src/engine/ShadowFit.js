@@ -34,9 +34,9 @@ const DEPTH_HALF = 250;       // casters this far toward the sun still reach the
 const STEP = Math.pow(2, 0.25);   // size ladder: 19% a rung
 
 let THREE_ = null;
-let _sun = null, _maxHalf = MAX_HALF, _on = true;
+let _sun = null, _maxHalf = MAX_HALF, _on = true, _orig = null;
 const _st = { hx: 0, hy: 0, l: 0, r: 0, b: 0, t: 0, n: 0, f: 0 };
-let _inv = null, _v = null, _p = null, _o = null, _dir = null, _gp = null;
+let _inv = null, _v = null, _p = null, _dir = null, _gp = null;
 const _ndc = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1]];
 
 /** Hand the fitter the sun it is to steer. `maxHalf` caps the window. */
@@ -44,9 +44,12 @@ export function attach(sun, opts = {}) {
     THREE_ = window.THREE;
     _sun = sun;
     _maxHalf = opts.maxHalf || MAX_HALF;
-    _st.hx = _st.hy = 0;
+    _st.hx = _st.hy = 0; _st.l = _st.r = _st.b = _st.t = _st.n = _st.f = 0;
+    _on = true;
+    const c0 = sun.shadow.camera;
+    _orig = { l: c0.left, r: c0.right, b: c0.bottom, t: c0.top, n: c0.near, f: c0.far };
     _inv = new THREE_.Matrix4(); _v = new THREE_.Vector3(); _p = new THREE_.Vector3();
-    _o = new THREE_.Vector3(); _dir = new THREE_.Vector3(); _gp = new THREE_.Vector3();
+    _dir = new THREE_.Vector3(); _gp = new THREE_.Vector3();
     // The light's frame. The light and its target never move, so this is the
     // same matrix the shadow pass builds every frame.
     const cam = sun.shadow.camera;
@@ -58,18 +61,36 @@ export function attach(sun, opts = {}) {
 
 export function detach() { _sun = null; }
 
-/** QA: switch the fit off (the old fixed window comes back on attach). */
-export function setEnabled(on) { _on = !!on; }
+/** QA: switch the fit off, putting back the fixed window the sun was made with. */
+export function setEnabled(on) {
+    _on = !!on;
+    if (_on || !_sun || !_orig) return;
+    const c = _sun.shadow.camera;
+    c.left = _orig.l; c.right = _orig.r; c.bottom = _orig.b; c.top = _orig.t; c.near = _orig.n; c.far = _orig.f;
+    c.updateProjectionMatrix();
+    _st.hx = _st.hy = 0; _st.l = NaN;
+}
 
-function _rung(need, prev) {
-    // Smallest rung that holds `need`; keep the previous rung while it still
-    // holds it and is no more than two rungs too big (no flapping on a turn).
+/** QA: the window as last fitted. */
+export function qaState() { return _sun ? { on: _on, ..._st } : null; }
+
+// The smallest rung that holds `need`. A window grows the moment the view
+// needs it to; it shrinks only once the smaller rung has been enough for
+// SHRINK_MS without a break, so it settles on the tightest fit once the
+// camera stops (after a map pan or a camera flight) and never flaps between
+// two rungs while a turn is being taken.
+const SHRINK_MS = 300;
+function _rung(need, prev, axis, now) {
     let h = MIN_HALF;
     while (h < need && h < _maxHalf) h *= STEP;
     h = Math.min(h, _maxHalf);
-    if (prev && prev >= need && prev <= h * STEP * STEP + 1e-6) return prev;
+    if (!prev || h >= prev) { _shrink[axis] = 0; return h; }
+    if (!_shrink[axis]) { _shrink[axis] = now; return prev; }
+    if (now - _shrink[axis] < SHRINK_MS) return prev;
+    _shrink[axis] = 0;
     return h;
 }
+const _shrink = [0, 0];
 
 /** Fit the sun's shadow window to what `camera` sees. Call before rendering. */
 export function fit(camera) {
@@ -105,8 +126,9 @@ export function fit(camera) {
     if (!isFinite(minX)) return;
 
     const n = _sun.shadow.mapSize.x, m = _sun.shadow.mapSize.y;
-    const hx = _rung((maxX - minX) / 2 + PAD, _st.hx);
-    const hy = _rung((maxY - minY) / 2 + PAD, _st.hy);
+    const now = performance.now();
+    const hx = _rung((maxX - minX) / 2 + PAD, _st.hx, 0, now);
+    const hy = _rung((maxY - minY) / 2 + PAD, _st.hy, 1, now);
     const tx = 2 * hx / n, ty = 2 * hy / m;
     // Centre the window on the box, on the texel grid.
     const cx = Math.round((minX + maxX) / 2 / tx) * tx;
