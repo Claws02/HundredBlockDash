@@ -1481,6 +1481,9 @@ export function resolveSpaceEffect(p, spaceType, space) {
             // player than the one it staged at four.
             const foe = Targeting.nearestRival(p) || opp;
             state.pendingDuelTarget = foe.id;
+            // Two bots: nobody needs to watch it. No face-off camera, no
+            // minigame — the bot-duel card tells it (_startDuel → _botDuel).
+            if (_botOnlyDuel(p, foe)) { _startDuel(p, Bot.duelBet(p, foe)); return null; }
             Fx.play('duelFaceoff', { a: p.id, b: foe.id }, () => {
                 Renderer.endCinematic();
                 if (state.gameState !== 'ACKNOWLEDGE') return;
@@ -3253,23 +3256,13 @@ function _startDuel(p, betAmount) {
         return;
     }
     state.pendingDuelBet = safe;
+    if (_botOnlyDuel(p, opp)) { _botDuel(p, opp, safe); return; }
     state.mgContext = 'duel';
     const duelSeats = [p.id, opp.id];
     UIManager.toast(`⚔️ DUEL! ${p.name} and ${opp.name} bet ${_coins(safe)}!`, '#ef4444');
     _contest(duelSeats, (winnerId) => {
         state.mgContext = null;
-        // A duel is between exactly these two, whoever else is in the match:
-        // the loser is the other duellist, not "whoever did not win".
-        const winner  = state.players[winnerId] === p || state.players[winnerId] === opp
-            ? state.players[winnerId] : p;
-        const loser   = winner === p ? opp : p;
-        const actual  = Math.min(state.pendingDuelBet, loser.coins);
-        loseCoins(loser, actual); earnCoins(winner, actual);
-        winner.duelsWon++;
-        UIManager.toast(`${winner.name} wins the duel! +${_coins(actual)}!`, '#fbbf24');
-        _checkContract(winner, 'duel_win');
-        state.pendingDuelBet = 0;
-        state.pendingDuelTarget = null;
+        const { winner } = _settleCoinDuel(p, opp, winnerId, true);
         state.gameState = 'ACKNOWLEDGE';
         Renderer.startPostMinigameFlyover(() => { state.cameraState = 'FOLLOW'; });
         // A duel is one of the two things that pays a Star Shard. The other is
@@ -3277,6 +3270,68 @@ function _startDuel(p, betAmount) {
         // a player with no coins and no route to an Office still has.
         _awardShard(winner, 'duel', () => Director.hold('POST_RESULT', finishTurn));
     }, { title: '⚔️ DUEL DRAW' });
+}
+
+/**
+ * Pay out a coin duel: the stake crosses from loser to winner. One body for the
+ * played duel and the bot-only one, so the two can never settle differently.
+ * A duel is between exactly these two, whoever else is in the match: the loser
+ * is the other duellist, not "whoever did not win".
+ */
+function _settleCoinDuel(p, opp, winnerId, announce) {
+    const winner  = state.players[winnerId] === p || state.players[winnerId] === opp
+        ? state.players[winnerId] : p;
+    const loser   = winner === p ? opp : p;
+    const actual  = Math.min(state.pendingDuelBet, loser.coins);
+    loseCoins(loser, actual); earnCoins(winner, actual);
+    winner.duelsWon++;
+    // The played duel says it in a toast; the bot duel's card says it instead.
+    if (announce) UIManager.toast(`${winner.name} wins the duel! +${_coins(actual)}!`, '#fbbf24');
+    _checkContract(winner, 'duel_win');
+    state.pendingDuelBet = 0;
+    state.pendingDuelTarget = null;
+    return { winner, loser, actual };
+}
+
+// BOT VS BOT: NOTHING TO WATCH.
+//
+// Caleb: "if two bots are dueling, I do not need to watch that. Show their
+// choice of who they play against, then show the victor." A duel is a bot-only
+// duel when neither seat is a person — offline that is `isBot`; online the
+// turn engine runs on the host alone, and there `isBot` is set exactly for the
+// seats no phone is playing (NetGame._beginMatch), so the same test holds.
+function _botOnlyDuel(p, opp) {
+    return !!(p && opp && p !== opp && p.isBot && opp.isBot);
+}
+
+/**
+ * The duel, told rather than played: the challenge card, then the winner card,
+ * then the turn carries on. About three seconds (SCENE.BOT_DUEL_*), on the
+ * Director so a paused match holds the card where it is.
+ *
+ * WHO WINS. Both bots play from the one difficulty profile (Bot.profile() —
+ * state.botDifficulty is match-wide), so neither has an edge over the other in
+ * any minigame and the fair result is an even draw — the same draw the board
+ * already uses when a contest has no game to play (_contest's fallback). The
+ * played version was not fairer: a bot-vs-bot minigame drives only slot 1's bot
+ * (MinigameManager: `isBot` describes one slot), leaving the other side idle.
+ *
+ * The stake and the payout are the played duel's own (Bot.duelBet,
+ * _settleCoinDuel, the Shard after), so the coins come out the same either way.
+ */
+function _botDuel(p, opp, stake) {
+    Fx.play('botDuel', { phase: 'face', a: p.id, b: opp.id, stake });
+    Director.hold('BOT_DUEL_FACE', () => {
+        const winnerId = Math.random() < 0.5 ? p.id : opp.id;
+        const { winner, actual } = _settleCoinDuel(p, opp, winnerId);
+        Fx.play('botDuel', { phase: 'result', a: p.id, b: opp.id, winner: winner.id, coins: actual });
+        _refreshWallets();
+        Director.hold('BOT_DUEL_RESULT', () => {
+            Fx.play('botDuel', { phase: 'clear' });
+            state.gameState = 'ACKNOWLEDGE';
+            _awardShard(winner, 'duel', () => Director.hold('POST_RESULT', finishTurn));
+        });
+    });
 }
 
 /**

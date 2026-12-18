@@ -27,6 +27,7 @@
 import * as SetPieces from './SetPieces.js';
 import * as Renderer from './Renderer.js';
 import * as Scenes from '../ui/Scenes.js';
+import * as BotDuelCard from '../ui/BotDuelCard.js';
 import { state } from '../core/GameState.js';
 
 const _seat = id => state.players[id];
@@ -86,6 +87,18 @@ const FX = {
     // played and lost slumps, and a tie has every player cheering.
     mgResult:     (a, done) => {
         (a.played || []).forEach(s => Renderer.tokenReact(_seat(s), a.tied || s === a.seat ? 'cheer' : 'slump', 0.4));
+        done && done();
+    },
+    // A duel between two bots, told on a card instead of played (BotDuelCard.js).
+    // Named by seats and a coin count; the beats are timed by the host's
+    // Director, so a client only draws what it is told: face, result, clear.
+    // The result beat also has the two tokens react, like a minigame result.
+    botDuel:      (a, done) => {
+        if (a.phase === 'face') BotDuelCard.showFace(a);
+        else if (a.phase === 'result') {
+            BotDuelCard.showResult(a);
+            [a.a, a.b].forEach(s => { if (_seat(s)) Renderer.tokenReact(_seat(s), s === a.winner ? 'cheer' : 'slump', 0.4); });
+        } else BotDuelCard.hide();
         done && done();
     },
 };
