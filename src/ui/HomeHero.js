@@ -360,7 +360,7 @@ function _build() {
         return g;
     });
     // Whose turn it is: the gold ring a match puts under the player to move.
-    _turnRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.12, 32), new THREE.MeshBasicMaterial({
+    _turnRing = new THREE.Mesh(new THREE.RingGeometry(1.02, 1.32, 32), new THREE.MeshBasicMaterial({
         color: 0xffd23f, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
     _turnRing.rotation.x = -Math.PI / 2;
     _turnRing.renderOrder = 2;
