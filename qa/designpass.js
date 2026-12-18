@@ -189,10 +189,14 @@ async function startMatch(page, view) {
     const t0 = Date.now();
     let st = '', story = false;
     while (Date.now() - t0 < 180000) {
+        // Skip the opening map tour first, on its own: ending the tour puts the
+        // story card up straight away, and it must be pictured before it is
+        // tapped through below.
+        await page.evaluate(async () => (await import('/src/engine/Renderer.js')).skipFlyover()).catch(() => {});
+        await page.waitForTimeout(300);
         const up = await page.evaluate(() => { const s = document.getElementById('hbd-story-overlay'); return !!s && getComputedStyle(s).display !== 'none' && !!document.getElementById('btn-hbd-story-begin'); });
         if (up && !story) { story = true; await snap(page, view, 'story', '#hbd-story-overlay'); }
         st = await page.evaluate(async () => {
-            (await import('/src/engine/Renderer.js')).skipFlyover();
             for (const id of ['btn-msg-continue', 'btn-cb-start', 'btn-hbd-story-begin']) { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }
             return window.__QA.snapshot().gameState;
         }).catch(() => '');
