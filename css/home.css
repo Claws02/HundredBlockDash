@@ -173,24 +173,36 @@ body.reduce-motion #splash #btn-play, body.reduce-motion #splash #btn-play::befo
     #splash .home-duo .home-btn { min-height: 104px; font-size: calc(26px * var(--ts, 1)); border-radius: 24px; }
     #splash .home-duo .hb-tile-ic { width: 34px; height: 34px; }
 }
-/* A phone on its side: logo and the live board on the left, doors on the right. */
+/* A phone on its side: the live board fills the whole left side, top to
+   bottom; the logo, the chips and the doors stack on the right. (It used to
+   share the left column with the logo, which left it a ~190 px strip.)
+   The other sheets keep the logo on the left and the sheet on the right. */
 @media (orientation: landscape) and (max-height: 560px) {
     #splash .screen-content {
-        display: grid; max-width: 820px; width: 100%; column-gap: 26px; align-items: center;
-        grid-template-columns: minmax(0, 1fr) minmax(280px, 370px);
-        grid-template-rows: auto minmax(0, 1fr);
-        grid-template-areas: "hero panel" "stage panel";
+        display: grid; max-width: 860px; width: 100%; column-gap: 22px; align-items: center;
+        grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+        grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr);
+        grid-template-areas: "stage ." "stage hero" "stage panel" "stage .";
     }
     .home-hero { grid-area: hero; align-self: end; }
     .home-stage { grid-area: stage; }
-    #splash[data-panel="home"] .home-stage { min-height: 150px; height: 100%; max-height: none; }
-    #splash .home-panel { grid-area: panel; max-width: 370px; }
-    #splash .stitle { font-size: min(calc(46px * var(--ts, 1)), 7vw) !important; }
-    .home-facts { margin-top: 10px; }
-    .home-facts .hf { font-size: calc(14px * var(--ts, 1)); padding: 4px 8px 3px 7px; }
-    #splash #btn-play, #splash #btn-resume { min-height: 72px; font-size: calc(36px * var(--ts, 1)); }
-    #splash .home-duo .home-btn { min-height: 70px; }
+    #splash[data-panel="home"] .home-stage { min-height: 150px; height: 100%; max-height: none; align-self: stretch; }
+    #splash .home-panel { grid-area: panel; max-width: 360px; }
+    #splash .stitle { font-size: min(calc(34px * var(--ts, 1)), 5.4vw) !important; }
+    .home-facts { margin-top: 6px; gap: 5px; }
+    .home-facts .hf { font-size: calc(14px * var(--ts, 1)); padding: 3px 7px 2px 6px; }
+    #splash #btn-play, #splash #btn-resume { min-height: 64px; font-size: calc(32px * var(--ts, 1)); }
+    #splash #btn-play .hb-sub { margin-top: 2px; }
+    #splash .home-duo .home-btn { min-height: 58px; }
     #splash .home-duo .hb-tile-ic { width: 22px; height: 22px; margin-bottom: 2px; }
     #splash .home-duo .hb-sub { display: none; }
-    #splash:not([data-panel="home"]) .screen-content { grid-template-areas: "hero panel" "hero panel"; }
+    /* With a saved match there are three doors: the chips make room. */
+    #splash:has(#btn-resume:not([style*="none"])) .home-facts { display: none; }
+    #splash:not([data-panel="home"]) .screen-content {
+        grid-template-columns: minmax(0, 1fr) minmax(280px, 370px);
+        grid-template-rows: auto;
+        grid-template-areas: "hero panel";
+    }
+    #splash:not([data-panel="home"]) .stitle { font-size: min(calc(46px * var(--ts, 1)), 7vw) !important; }
+    #splash:not([data-panel="home"]) .home-hero { align-self: center; }
 }
