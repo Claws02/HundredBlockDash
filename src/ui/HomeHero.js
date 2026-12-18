@@ -279,8 +279,9 @@ function _build() {
     s.add(isl);
 
     // START: one big tile of the board's own bevelled hex, with a seat-coloured
-    // spot under each figure.
-    const start = new THREE.Mesh(bevelHex(START_R, 0.5), new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: _checker() }));
+    // spot under each figure. Its colour is a dim multiplier: the scene is lit
+    // past 1.0 on top, and a white tile would clip the check flat.
+    const start = new THREE.Mesh(bevelHex(START_R, 0.5), new THREE.MeshLambertMaterial({ color: 0xaea4c4, vertexColors: true, map: _checker() }));
     start.position.set(START[0], 0.25 - TILE_TOP, START[1]);
     s.add(start);
     const spots = new THREE.InstancedMesh(new THREE.CircleGeometry(1.0, 24), new THREE.MeshLambertMaterial({ color: 0xffffff }), PADS.length);
