@@ -20,6 +20,7 @@ import { iconLift, easeLift } from './IconClear.js';
 export { createCharacterMesh };
 import { layoutFor } from '../config/layouts/index.js';
 import { settleScenery } from './SceneryClear.js';
+import * as JunctionTrails from './JunctionTrails.js';
 
 let scene, camera, renderer, clock;
 let boardGrp, diceGrp;
@@ -2526,7 +2527,18 @@ export function showJunctionMarkers(junctionId, roads) {
         _jMarkers.push(m);
     });
 }
+// The roads themselves, painted for several spaces past the fork (see
+// JunctionTrails.js). `roads`: [{ nodeId, color, nodes: [junctionId, ...ids], landId }].
+export function showJunctionTrails(roads) {
+    JunctionTrails.show(scene, (roads || []).map(r => ({
+        nodeId: r.nodeId, color: r.color,
+        points: (r.nodes || []).map(id => getPos(id)),
+        landAt: r.landId != null ? getPos(r.landId) : null,
+    })));
+}
+export function junctionTrailInfo() { return JunctionTrails.describe(); }
 export function clearJunctionMarkers() {
+    JunctionTrails.clear();
     _jMarkers.forEach(m => { scene && scene.remove(m); m.material.dispose(); });
     if (_jMarkers[0]) _jMarkers[0].geometry.dispose();
     _jMarkers = [];
@@ -2890,6 +2902,7 @@ function _loop(ts) {
 
     _tickReactions(dt, time);
     if (_jMarkers.length) _tickJunctionMarkers(time);
+    if (JunctionTrails.active()) JunctionTrails.tick(dt, time, dt > 0 && !_batteryOn && !_reduceMotion(), state.cameraState === 'MAP');
     _cameraWatchdog(dt);
 
     const cs = state.cameraState;

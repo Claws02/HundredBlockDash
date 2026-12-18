@@ -22,6 +22,7 @@ import { MAP_REGISTRY } from '../config/MapRegistry.js';
 import * as Storage from '../core/Storage.js';
 import { roundInfo, cityStretchLen, stretchBannerText } from '../core/Rounds.js';
 import * as HudLook from './HudLook.js';
+import * as JunctionGuide from './JunctionGuide.js';
 
 // World units panned per pixel of drag on the map view.
 const MAP_DRAG_GAIN = 0.055;
@@ -648,6 +649,19 @@ function _jColor(district) {
     return _J_FALLBACK[h % _J_FALLBACK.length];
 }
 const _hexCss = n => '#' + n.toString(16).padStart(6, '0');
+// One colour per road at a fork, never two the same: a region without a fixed
+// colour is hashed onto the palette, and at Star Territory's Boot Hill fork the
+// hub and the Badlands hashed onto the same yellow — two cards and two trails
+// nobody could tell apart.
+function _jColors(options) {
+    const used = new Set();
+    return options.map(o => {
+        let c = _jColor(o.district || 'ring');
+        if (used.has(c)) c = _J_FALLBACK.find(f => !used.has(f)) ?? c;
+        used.add(c);
+        return c;
+    });
+}
 
 export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
     Scenes.emit('junction', { junctionId, fromNodeId, options, stepsLeft, seat: state.activePlayer });
@@ -666,11 +680,16 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
     }).sort((p, q) => p.right - q.right).map(o => o.opt);
 
     _junction = { junctionId, fromNodeId, options: ordered, frame: null };
+    // Where each road goes and what is down it, for its card, its trail on
+    // the board and the label over that trail (JunctionGuide).
+    const colors = _jColors(ordered);
+    const infos  = ordered.map(o => JunctionGuide.roadInfo(junctionId, o.nodeId, stepsLeft));
 
     box.style.setProperty('--jn', String(Math.min(3, ordered.length)));
-    box.innerHTML = ordered.map(opt => {
+    box.innerHTML = ordered.map((opt, i) => {
         const locked = /Locked/i.test(opt.desc || '');
-        const col = _hexCss(_jColor(opt.district || 'ring'));
+        const col = _hexCss(colors[i]);
+        const note = JunctionGuide.notesText(infos[i]);
         return `<button class="j-arrow j-${opt.district || 'ring'}${locked ? ' j-locked' : ''}" data-node="${opt.nodeId}" style="--jc:${col}"
                     aria-label="${(opt.short || opt.label || '').replace(/"/g, '')}, ${opt.spaces || ''} spaces. ${(opt.desc || '').replace(/"/g, '')}">
             <span class="j-head"><i>➤</i></span>
@@ -678,6 +697,7 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
                 <span class="j-name bfont">${opt.short || opt.label}</span>
                 <span class="j-meta">${opt.spaces ? `${opt.spaces} spaces` : ''}</span>
                 <span class="j-desc">${opt.desc || ''}</span>
+                ${note ? `<span class="j-note">${note}</span>` : ''}
             </span>
         </button>`;
     }).join('');
@@ -700,7 +720,8 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
 
     state.cameraState = 'JUNCTION';
     focusJunction(junctionId, fromNodeId, ordered.map(o => _anchorNode(o.nodeId)));
-    showJunctionMarkers(junctionId, ordered.map(o => ({ nodeId: o.nodeId, anchorId: _anchorNode(o.nodeId), color: _jColor(o.district || 'ring') })));
+    showJunctionMarkers(junctionId, ordered.map((o, i) => ({ nodeId: o.nodeId, anchorId: _anchorNode(o.nodeId), color: colors[i] })));
+    JunctionGuide.show(ordered.map((opt, i) => ({ opt, color: colors[i], info: infos[i] })));
     layer.style.display = 'block';
     document.body.classList.add('junction-open');
     applyOrientation();
@@ -713,6 +734,7 @@ export function hideJunctionArrows() {
     document.body.classList.remove('junction-open');
     if (_junction && _junction.frame) cancelAnimationFrame(_junction.frame);
     _junction = null;
+    JunctionGuide.hide();
     clearJunctionFocus();
 }
 
@@ -725,6 +747,8 @@ export function junctionPending() { return !!_junction; }
 function _positionJunctionArrows() {
     if (!_junction) return;
     _junction.frame = requestAnimationFrame(_positionJunctionArrows);
+    // The road labels stay up in the map view too, where the dock is hidden.
+    JunctionGuide.position();
     const layer = document.getElementById('junction-layer');
     if (!layer || layer.style.display === 'none') return;
     const jScreen = worldToScreen(getPos(_junction.junctionId));
@@ -1676,6 +1700,14 @@ export function openMap() {
     updateMapSlider({ keepCamera: !_isHBD() });
 }
 
+// The map flies back to the active player's token, as the slider would.
+export function recenterMap() {
+    const slider = document.getElementById('map-slider');
+    if (!slider) return;
+    slider.value = _playerMapIndex();
+    updateMapSlider();
+}
+
 export function closeMap() {
     mapCamera.dragging = false;
     document.getElementById('map-ui').style.display    = 'none';
@@ -1797,6 +1829,8 @@ function _wireMapEvents() {
     slider.addEventListener('input', updateMapSlider);
 
     document.getElementById('btn-close-map').addEventListener('click', () => closeMap());
+    // Dragged off somewhere and lost: straight back to your own token.
+    document.getElementById('btn-map-recenter')?.addEventListener('click', () => recenterMap());
 
     window.addEventListener('pointerdown', e => {
         if (state.gameState !== 'MAP') return;
