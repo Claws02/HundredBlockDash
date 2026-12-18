@@ -37,22 +37,23 @@
 const fs = require('fs');
 const path = require('path');
 
-// The token path. A tile is a hex of radius 1.6; four seats spread 0.95 from
-// the centre and the widest figure is 0.86 either side of its feet: 1.8 from
-// the road line. CORRIDOR keeps a metre more than that.
-const CORRIDOR = 3.0;
-const TILE_CLEAR = 3.4;          // tile 1.6 + seats and a margin, any height
-const OVERHEAD = 4.6;            // a piece wholly above this may cross the road
-const GROUND = 0.3;              // flat ground, kerbs and painted lines below this
-const SINK = 0.12;               // how deep two big pieces may touch
-// The district pavement is 23 wide and the slabs the tiles sit on 16: a walker
-// keeps to the pavement between them, a metre in from the street.
-const PAVE_HALF = 11.5 - 0.7;
-const WALK_ROAD = 8.6;
-// The central lawn is 20 across the middle; buildings keep off its edge.
-const LAWN = 20.6;
-
 function clashCheck(ctx) {
+    // The rules live inside so the page gets them with clashCheck.toString().
+    // The token path. A tile is a hex of radius 1.6; four seats spread 0.95 from
+    // the centre and the widest figure is 0.86 either side of its feet: 1.8 from
+    // the road line. CORRIDOR keeps a metre more than that.
+    const CORRIDOR = 3.0;
+    const TILE_CLEAR = 3.4;          // tile 1.6 + seats and a margin, any height
+    const OVERHEAD = 4.6;            // a piece wholly above this may cross the road
+    const GROUND = 0.3;              // flat ground, kerbs and painted lines below this
+    const SINK = 0.12;               // how deep two big pieces may touch
+    // The district pavement is 23 wide and the slabs the tiles sit on 16: a walker
+    // keeps to the pavement between them, a metre in from the street.
+    const PAVE_HALF = 11.5 - 0.7;
+    const WALK_ROAD = 8.6;
+    // The central lawn is 20 across the middle; buildings keep off its edge.
+    const LAWN = 20.6;
+
     const { R, A, S, THREE } = ctx;
     const scene = R.getScene();
     const g = A.graph();
@@ -316,7 +317,7 @@ function blockedRay(ctx, from, to) {
     return null;
 }
 
-module.exports = { clashCheck, blockedRay, CORRIDOR, TILE_CLEAR, OVERHEAD };
+module.exports = { clashCheck, blockedRay };
 
 // ============================================================
 // The browser run
