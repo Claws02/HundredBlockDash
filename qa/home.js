@@ -320,10 +320,10 @@ const overflowX = page => page.evaluate(() => {
     {
         await page.waitForTimeout(500);
         const a = await hero(page); await page.waitForTimeout(1200); const b = await hero(page);
-        const breathe = await page.evaluate(() => getComputedStyle(document.getElementById('btn-play')).animationName);
-        ok('H7 reduce motion: the live board is one still frame and PLAY does not breathe',
+        const breathe = await page.evaluate(() => getComputedStyle(document.getElementById('btn-play'), '::before').animationName);
+        ok('H7 reduce motion: the live board is one still frame and the shine on PLAY is off',
            b.mode === 'still' && !b.running && b.stills >= 1 && a.frames === b.frames && breathe === 'none',
-           `mode ${b.mode} stills ${b.stills} frames ${a.frames}→${b.frames} play anim ${breathe}`);
+           `mode ${b.mode} stills ${b.stills} frames ${a.frames}→${b.frames} shine ${breathe}`);
         await page.screenshot({ path: path.join(__dirname, 'shot-home-still.png') });
     }
     await tap(page, '[data-mode="1p"]');

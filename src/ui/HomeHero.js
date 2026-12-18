@@ -38,7 +38,7 @@ const MAX_RATIO = 1.5;
 const TILE_R = 1.6, TILE_H = 0.4, TILE_TOP = TILE_H / 2;
 const HOP_EVERY = 2.2;            // seconds between one figure's hop and the next
 const HOP_LEN = 0.72;             // how long a hop takes
-const DIE_Y = 4.0;
+const DIE_X = 3.9, DIE_Y = 3.9;      // the die hovers to the right, clear of the Star
 
 // Where things stand (x, z). The four figures share the START tile, the way
 // tokens share a tile in a match (and so they can be big on a narrow phone);
@@ -79,8 +79,11 @@ export function init() {
     new MutationObserver(sync).observe(splash, { attributes: true, attributeFilter: ['style', 'data-panel'] });
     document.addEventListener('visibilitychange', sync);
     const stage = $('home-stage');
-    if (stage && window.ResizeObserver) new ResizeObserver(() => { _place(); if (_gl && !_raf) _still(); }).observe(stage);
-    window.addEventListener('resize', () => { _place(); if (_gl && !_raf) _still(); });
+    // A new size needs a new still frame only when the still frame is all
+    // there is; a live loop draws the next one anyway.
+    const resized = () => { _place(); if (_gl && stats.mode === 'still') _still(); };
+    if (stage && window.ResizeObserver) new ResizeObserver(resized).observe(stage);
+    window.addEventListener('resize', resized);
     Settings.onChange(() => sync());
     sync();
 }
@@ -210,7 +213,7 @@ function _place() {
 
 // The points that must be on screen: the pad edges, the figures' heads at the
 // top of a hop, the die, the far end of the road and the Star.
-const _KEY = [[-3.6, 0, 2.4], [3.6, 0, 2.4], [0, 0, 4.1], [-3.3, 3.7, 0.35], [3.3, 3.7, 0.35], [0, 4.95, -0.5],
+const _KEY = [[-3.6, 0, 2.4], [3.6, 0, 2.4], [0, 0, 4.1], [-3.3, 3.7, 0.35], [3.3, 3.7, 0.35], [4.8, 4.8, -0.9],
               [0.4, 3.9, -13.6]].map(p => new THREE.Vector3(...p));
 const _v = new THREE.Vector3(), _aim = new THREE.Vector3();
 const TILT = 0.3;                          // radians above the horizon (~29°)
@@ -255,7 +258,7 @@ function _frameCamera(W, H, liftFrac) {
 function _build() {
     stats.builds++;
     const s = new THREE.Scene();
-    s.fog = new THREE.Fog(0x3a1361, 30, 72);
+    s.fog = new THREE.Fog(0x3a1361, 24, 62);
     _cam = new THREE.PerspectiveCamera(32, 1, 0.5, 120);
 
     s.add(new THREE.HemisphereLight(0xfff0ff, 0x3b2160, 0.95));
@@ -271,10 +274,10 @@ function _build() {
 
     // START: one big tile of the board's own bevelled hex, with a seat-coloured
     // spot under each figure.
-    const start = new THREE.Mesh(bevelHex(START_R, 0.5), new THREE.MeshLambertMaterial({ color: 0xfff1c9, vertexColors: true }));
+    const start = new THREE.Mesh(bevelHex(START_R, 0.5), new THREE.MeshLambertMaterial({ color: 0xf3e6ff, vertexColors: true }));
     start.position.set(START[0], 0.25 - TILE_TOP, START[1]);
     s.add(start);
-    const spots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.82, 20), new THREE.MeshLambertMaterial({ color: 0xffffff }), PADS.length);
+    const spots = new THREE.InstancedMesh(new THREE.CircleGeometry(1.0, 24), new THREE.MeshLambertMaterial({ color: 0xffffff }), PADS.length);
     const col = new THREE.Color();
     PADS.forEach(([x, z], i) => {
         _o.position.set(x, TILE_TOP + 0.012, z); _o.rotation.set(-Math.PI / 2, 0, 0); _o.updateMatrix();
@@ -307,7 +310,7 @@ function _build() {
     s.add(stoneMesh);
 
     // What floats over the road: coin rings, a mystery gem, and the Star.
-    const gold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.55, metalness: 0.45, roughness: 0.3 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.55, metalness: 0.45, roughness: 0.3, fog: false });
     const ringGeo = new THREE.TorusGeometry(0.5, 0.15, 8, 20);
     _spin = [];
     ROAD.forEach(([x, z, , what], i) => {
@@ -323,7 +326,7 @@ function _build() {
             const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 1.0, 8), new THREE.MeshLambertMaterial({ color: 0xfff1c2 }));
             plinth.position.set(x, 0.7, z); s.add(plinth);
             _star = new THREE.Mesh(_starGeo(1.25, 0.55, 0.42), new THREE.MeshStandardMaterial({
-                color: 0xffd43b, emissive: 0xf59e0b, emissiveIntensity: 0.9, metalness: 0.3, roughness: 0.3 }));
+                color: 0xffd43b, emissive: 0xf59e0b, emissiveIntensity: 0.9, metalness: 0.3, roughness: 0.3, fog: false }));
             _star.position.set(x, 2.7, z);
             s.add(_star);
             const glow = new THREE.Mesh(new THREE.CircleGeometry(2.6, 28), new THREE.MeshBasicMaterial({
@@ -337,7 +340,7 @@ function _build() {
     _die = new THREE.Group();
     _die.add(new THREE.Mesh(_roundedBox(1.25, 1.25, 1.25, 0.24, 3), new THREE.MeshStandardMaterial({ color: 0xfdfdff, roughness: 0.35 })));
     _die.add(_pips(1.25));
-    _die.position.set(0, DIE_Y, -0.5);
+    _die.position.set(DIE_X, DIE_Y, -0.9);
     s.add(_die);
 
     // The cast.
@@ -427,18 +430,23 @@ function _trees(s) {
     s.add(trunk, crown);
 }
 
+// Little houses far back: a body and a pyramid roof each, two draws for all.
 function _houses(s) {
-    const spots = [[-13.5, -16, 0xf472b6, 3.2], [-10, -19.5, 0x60a5fa, 5.0], [10.5, -17.5, 0xfbbf24, 3.8],
-                   [14, -13, 0xa78bfa, 2.6], [6.5, -21, 0xf87171, 6.2], [-4, -21.5, 0x34d399, 4.4]];
-    const m = new THREE.InstancedMesh(_roundedBox(1, 1, 1, 0.08, 2),
-        new THREE.MeshLambertMaterial({ color: 0xffffff }), spots.length);
+    const spots = [[-12.5, -17.5, 0xf9a8d4, 0xbe185d], [-7.5, -20.5, 0x93c5fd, 0x1d4ed8], [9.5, -18.5, 0xfde68a, 0xb45309],
+                   [13.5, -14.5, 0xc4b5fd, 0x6d28d9], [4.5, -21.5, 0xfca5a5, 0xb91c1c], [-2, -22.5, 0x86efac, 0x15803d],
+                   [-15.5, -12.5, 0xfdba74, 0xc2410c]];
+    const body = new THREE.InstancedMesh(_roundedBox(1, 1, 1, 0.06, 2), new THREE.MeshLambertMaterial({ color: 0xffffff }), spots.length);
+    const roof = new THREE.InstancedMesh(new THREE.ConeGeometry(0.78, 0.62, 4), new THREE.MeshLambertMaterial({ color: 0xffffff }), spots.length);
     const c = new THREE.Color();
-    spots.forEach(([x, z, hex, h], i) => {
-        _o.position.set(x, h / 2, z); _o.scale.set(2.6, h, 2.6); _o.updateMatrix();
-        m.setMatrixAt(i, _o.matrix); m.setColorAt(i, c.setHex(hex));
+    spots.forEach(([x, z, wall, top], i) => {
+        const h = 1.7 + (i % 3) * 0.45, w = 2.3;
+        _o.position.set(x, h / 2, z); _o.rotation.set(0, 0.3 * (i % 2 ? 1 : -1), 0); _o.scale.set(w, h, w); _o.updateMatrix();
+        body.setMatrixAt(i, _o.matrix); body.setColorAt(i, c.setHex(wall));
+        _o.position.set(x, h + 0.62 * w / 2 - 0.05, z); _o.rotation.y += Math.PI / 4; _o.scale.set(w, w, w); _o.updateMatrix();
+        roof.setMatrixAt(i, _o.matrix); roof.setColorAt(i, c.setHex(top));
     });
-    _o.scale.set(1, 1, 1);
-    s.add(m);
+    _o.rotation.set(0, 0, 0); _o.scale.set(1, 1, 1);
+    s.add(body, roof);
 }
 
 // ---- motion ----

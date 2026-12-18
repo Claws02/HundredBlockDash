@@ -13,9 +13,11 @@
    The doors sit in the bottom half, under the thumb; HOW TO PLAY and
    SETTINGS stay in the far corner.
 
-   Motion: PLAY breathes and a shine crosses it every few seconds (transform
-   and scale only, so the compositor does it). Both stop under reduce motion
-   and Battery saver (#splash.home-calm), as does the live board.
+   Motion: a shine crosses PLAY every few seconds (a transform on a
+   pseudo-element inside it, so the compositor does it and the button itself
+   never moves: a breathing button is one a test, or a thumb, can't pin down).
+   It stops under reduce motion and Battery saver (#splash.home-calm), as does
+   the live board.
    ============================================================ */
 
 #splash {
@@ -86,8 +88,6 @@
     background: linear-gradient(180deg, #fff09a 0%, #ffd84d 38%, #f5b414 78%, #e99a07 100%);
     box-shadow: 0 7px 0 #a65f03, 0 0 0 3px rgba(255,236,150,.35), 0 16px 34px rgba(245,160,20,.45),
                 inset 0 -4px 0 rgba(160,90,0,.22), inset 0 2px 0 rgba(255,255,255,.65);
-    scale: 1;
-    animation: hbBreathe 2.6s ease-in-out infinite;
 }
 #splash #btn-play:active { transform: translateY(5px);
     box-shadow: 0 2px 0 #a65f03, 0 0 0 3px rgba(255,236,150,.3), 0 6px 14px rgba(245,160,20,.35), inset 0 -4px 0 rgba(160,90,0,.22); }
@@ -101,7 +101,6 @@
     transform: translateX(-140%) skewX(-18deg);
     animation: hbShine 4.2s ease-in-out 1.2s infinite;
 }
-@keyframes hbBreathe { 0%, 100% { scale: 1; } 50% { scale: 1.022; } }
 @keyframes hbShine { 0%, 62% { transform: translateX(-140%) skewX(-18deg); } 88%, 100% { transform: translateX(420%) skewX(-18deg); } }
 
 /* RESUME on top: PLAY steps down, the tiles with it. */
