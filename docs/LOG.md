@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-18 · Home: starfield only draws when seen; landscape board runs full height
+
+- **Did:** Caleb okayed both follow-ups from Home v2. The starfield behind the board (`_initBackground` in `src/ui/UIManager.js`) used to redraw every frame forever, even under the home screen and every opaque full-screen page. It now draws only while the page is in front, the district's sky lets stars through and no opaque screen covers it, at about 12 fps keyed to the clock (the twinkle speed is unchanged), and holds still under Battery saver or Reduce Motion. On a phone on its side the live board now fills the whole left side, top to bottom, with the logo, chips and doors stacked on the right (`css/home.css`, no lift in `src/ui/HomeHero.js`); with a saved match the chips step aside to fit three doors.
+- **Verified:** `qa/home.js` 63/63 with new checks H8 (no starfield draws under the home screen; 12 draws a second with the board showing; none under a daylight sky) and H9 (landscape stage 360 of 390 px, logo clear of the corner icons).
+- **Left:** In landscape the board's left edge crops the die a little. Phone check: turn the phone on its side on the home screen, then start a match on the Back Alley and confirm the stars still twinkle.
+
 ## 2026-12-18 · Home v2: a live little board sells the game
 
 - **Did:** Caleb said the home screen "screams this game sucks" and asked for today's design techniques. Researched current start screens (11 findings in `hbd-review/home-v2-research-2026-12-18.md`) and rebuilt the splash around a live mini board (`src/ui/HomeHero.js`): a grass island with hex tiles, coins, a gem, a die and the Star on a plinth, with Bloop, Crate, Thumper and Spook on a START tile hopping in turn over a gold turn ring. Fact chips (2-4 PLAYERS · 43 MINIGAMES · ONLINE OR ONE PHONE), a big gold PLAY with a shine, and PLAY WITH FRIENDS and MINIGAMES as two colour tiles (`css/home.css`, `index.html`, `src/ui/Home.js`). The board runs at 30 fps or less with pixel ratio 1.5 or less, pauses on the PLAY and friends sheets, frees its WebGL context when you leave the home screen, shows a still frame under Battery saver or Reduce Motion, and falls back to the old look without WebGL. Every old id is kept.

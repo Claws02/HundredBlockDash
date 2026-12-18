@@ -200,12 +200,14 @@ function _place() {
     // The canvas spans the full width of the screen (the content column is
     // narrower) and reaches a little above the stage so the trees and houses
     // at the back can stand behind the tag line.
-    const lift = Math.min(70, r.height * 0.22);
     // Portrait: the full width of the screen. A phone on its side puts the
     // doors beside the stage, so the board keeps to the stage's column.
     // (Beside, not merely narrower: on a tablet the stage is a centred column.)
     const main = $('home-main'), mr = main && main.getBoundingClientRect();
     const side = !!mr && mr.width > 0 && mr.left >= r.right - 1;
+    // On its side the stage runs the full height with no words above it, so
+    // there is nothing to stand behind: no lift.
+    const lift = side ? 0 : Math.min(70, r.height * 0.22);
     const W = Math.round(side ? r.right - sr.left + 12 : splash.clientWidth), H = Math.round(r.height + lift);
     const top = r.top - sr.top + splash.scrollTop - lift;
     _canvas.style.top = `${Math.round(top)}px`;
