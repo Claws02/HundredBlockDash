@@ -12,11 +12,13 @@ import * as Stars from '../core/Stars.js';
 import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
 import { buildRealmLife } from './RealmLife.js';
+import * as ShadowFit from './ShadowFit.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
 import { TILE_HEIGHT, TILE_TOP, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, seatOffset as _seatOffset } from './TokenRest.js';
 import { iconLift, easeLift } from './IconClear.js';
 export { createCharacterMesh };
 import { layoutFor } from '../config/layouts/index.js';
+import { settleScenery } from './SceneryClear.js';
 
 let scene, camera, renderer, clock;
 let boardGrp, diceGrp;
@@ -914,6 +916,10 @@ export function init(container) {
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
     scene.add(sun);
+    // City: the shadow window follows the camera (ShadowFit.js), so the map is
+    // spent on what is on screen rather than on the whole city at once. HBD
+    // keeps the fixed window its realms were lit against.
+    if (isHBD) ShadowFit.detach(); else ShadowFit.attach(sun);
     const rimLight = new THREE.DirectionalLight(isHBD ? 0x4466ee : 0x88bbff, isHBD ? 0.36 : 0.5);
     rimLight.position.set(-25, 15, -35);
     scene.add(rimLight);
@@ -967,6 +973,13 @@ function _buildPathTubes() {
     // used to be this function's own hardcoded list of City node ids, so a
     // second graph board would have drawn City's roads on top of its own tiles.
     // They are declared on the map module now (`LAYOUT.roads`).
+    //
+    // Not on City Circuit. There each tube lay half sunk in the district's own
+    // surface at 14% opacity, so the road showed as a pale see-through band
+    // across the tiles, and at every junction two of them crossed at an angle
+    // (Caleb's screenshots, Dec 18). The district strips, the ring road and the
+    // spurs already draw where the roads go, solid.
+    if (!_isClover()) return _buildJunctionMarkers();
     ActiveMap.roads().forEach(({ nodes, district }) => {
         const pts = nodes.map(id => getPos(id).clone().setY(-0.3));
         if (pts.length < 2) return;
@@ -980,7 +993,10 @@ function _buildPathTubes() {
         boardGrp.add(mesh);
         _pathTubes.push(mesh);
     });
+    _buildJunctionMarkers();
+}
 
+function _buildJunctionMarkers() {
     // Junction markers — every fork this board has, not City's four. These
     // were 1.8-unit glowing gold spheres sitting on the road; from the follow
     // camera the nearest one filled the bottom of the screen as a featureless
@@ -1224,7 +1240,7 @@ function _buildHBDShopMesh(idx, pos) {
     const t = Math.max(0.001, Math.min(idx / _hbdMax, 0.999));
     const tangent = boardCurve.getTangentAt(t).normalize();
     const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
-    shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
+    shopGrp.position.copy(pos).addScaledVector(right, SHOP_STALL_OFF); shopGrp.position.y = 0;
     shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
     _addMarketStall(shopGrp, 0xa855f7, idx);
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 });
@@ -1365,13 +1381,25 @@ export function _mkSheriffStar(scale = 1) {
     return mesh;
 }
 
+// How far a shop space's stall stands to the right of its space. At 3.2 the
+// awning's road edge was 2.3 from the centre, over the hex's rim and the seats
+// round it; at 3.5 it stands clear of the tile and of a token on it.
+const SHOP_STALL_OFF = 3.5;
+// The stall's centre and reach, for the scenery to keep out of (SceneryClear).
+function _shopStallSpot(nodeId) {
+    const pos = getPos(nodeId), nextId = ActiveMap.graph()[nodeId]?.next?.[0];
+    const t = nextId ? new THREE.Vector3().subVectors(getPos(nextId), pos).setY(0).normalize() : new THREE.Vector3(1, 0, 0);
+    // right = up x tangent
+    return { x: pos.x + t.z * SHOP_STALL_OFF, z: pos.z - t.x * SHOP_STALL_OFF, r: 2.0 };
+}
+
 function _buildShopMesh(nodeId, pos, district) {
     const shopGrp = new THREE.Group();
     const nextId  = ActiveMap.graph()[nodeId]?.next?.[0];
     const nextPos = nextId ? getPos(nextId) : pos.clone().add(new THREE.Vector3(1, 0, 0));
     const tangent = new THREE.Vector3().subVectors(nextPos, pos).normalize();
     const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
-    shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
+    shopGrp.position.copy(pos).addScaledVector(right, SHOP_STALL_OFF); shopGrp.position.y = 0;
     shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
 
     const colors = { fin: 0x3b82f6, ba: 0xef4444, shop: 0xec4899, ind: 0xeab308, ring: 0xa855f7,
@@ -2117,9 +2145,12 @@ export function startFlyover(onComplete) {
         });
     } else {
         // City Circuit: circular flyover
+        // It ends high enough to look over the civic halls round the lawn:
+        // at 28 up and 55 out its last frame, which stays on screen through
+        // the city briefing, sat behind the hall nearest the lens.
         const flyObj = { angle: 0, height: 90, dist: 110 };
         activeAnims.push({
-            obj: flyObj, start: { angle: 0, height: 90, dist: 110 }, to: { angle: Math.PI * 1.5, height: 28, dist: 55 },
+            obj: flyObj, start: { angle: 0, height: 90, dist: 110 }, to: { angle: Math.PI * 1.5, height: 40, dist: 58 },
             dur: (_reduceMotion() ? 0.35 : SCENE.FLYOVER_CITY / 1000), isFlyover: true,
             onUpdate: () => {
                 if (!_flyoverOwns(mode)) return;
@@ -2849,6 +2880,7 @@ function _loop(ts) {
     }
 
     _fitNear();
+    if (renderer && renderer.shadowMap.enabled) ShadowFit.fit(camera);
     if (renderer && scene && camera) renderer.render(scene, camera);
 }
 
@@ -3223,8 +3255,17 @@ function _ribbon(points, width, material, y) {
         const len = Math.hypot(tx, tz) || 1;
         // Sideways is the tangent turned a quarter turn in the XZ plane.
         const nx = -tz / len * half, nz = tx / len * half;
-        pos.push(points[i].x + nx, y, points[i].z + nz);
-        pos.push(points[i].x - nx, y, points[i].z - nz);
+        let lx = points[i].x + nx, lz = points[i].z + nz, rx = points[i].x - nx, rz = points[i].z - nz;
+        // On a bend tighter than the half-width the inside edge would step
+        // BACKWARDS and fold the strip over itself (a face-down quad: a hole).
+        // Hold that edge where it was instead; the quad just narrows.
+        if (i > 0) {
+            const k = pos.length - 6;
+            if ((lx - pos[k]) * tx + (lz - pos[k + 2]) * tz < 0) { lx = pos[k]; lz = pos[k + 2]; }
+            if ((rx - pos[k + 3]) * tx + (rz - pos[k + 5]) * tz < 0) { rx = pos[k + 3]; rz = pos[k + 5]; }
+        }
+        pos.push(lx, y, lz);
+        pos.push(rx, y, rz);
         if (i < points.length - 1) {
             const k = i * 2;
             idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
@@ -3566,19 +3607,6 @@ const OCCLUDE_MIN  = 0.20;   // how solid a faded prop stays — never invisible
 const OCCLUDE_RATE = 5.5;    // how fast it fades, per second
 
 const _occTmpA = new THREE.Vector3();
-const _occTmpB = new THREE.Vector3();
-const _occTmpC = new THREE.Vector3();
-
-/** Distance from `pt` to the segment a→b. */
-function _distToSeg(pt, a, b) {
-    _occTmpA.subVectors(b, a);
-    const lenSq = _occTmpA.lengthSq();
-    if (lenSq < 1e-6) return pt.distanceTo(a);
-    let t = _occTmpB.subVectors(pt, a).dot(_occTmpA) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    _occTmpC.copy(a).addScaledVector(_occTmpA, t);
-    return pt.distanceTo(_occTmpC);
-}
 
 function _fadeOccluders(dt) {
     if (!_cityEnvGroup || !camera) return;
@@ -3591,13 +3619,22 @@ function _fadeOccluders(dt) {
         let want = 1;
         if (token) {
             // Only things actually BETWEEN the two — a building behind the
-            // token is part of the backdrop and must not flicker.
-            const dCam = m.position.distanceTo(camera.position);
-            const dTok = m.position.distanceTo(token);
-            const span = camera.position.distanceTo(token);
-            if (dCam < span && dTok < span &&
-                _distToSeg(m.position, camera.position, token) < OCCLUDE_R + (m.userData.occR || 0)) {
-                want = OCCLUDE_MIN;
+            // token is part of the backdrop and must not flicker. Measured on
+            // the ground plan, against the sight line's height there: a tower
+            // is a column, and measuring from its foot let a 34 m tower the
+            // camera stood inside stay solid because its foot was far below.
+            const c = camera.position, r = m.userData.occR || 0;
+            const ax = token.x - c.x, az = token.z - c.z;
+            const len = Math.sqrt(ax * ax + az * az) || 1e-6;
+            const along = ((m.position.x - c.x) * ax + (m.position.z - c.z) * az) / len;
+            if (along < len && along > -r) {
+                const t = Math.max(0, Math.min(1, along / len));
+                const dx = c.x + ax * t - m.position.x, dz = c.z + az * t - m.position.z;
+                const lineY = c.y + (token.y - c.y) * t;
+                if (dx * dx + dz * dz < (OCCLUDE_R + r) * (OCCLUDE_R + r) &&
+                    lineY < m.position.y + (m.userData.occH === undefined ? 1e9 : m.userData.occH)) {
+                    want = OCCLUDE_MIN;
+                }
             }
         }
         const cur = m.userData.occNow === undefined ? 1 : m.userData.occNow;
@@ -3639,6 +3676,11 @@ function _canOcclude(mesh, radius) {
     mesh.userData.occludes = true;
     mesh.userData.occR = radius || 0;
     mesh.userData.occNow = 1;
+    // How tall it stands, so the fade can tell a sight line passing over it
+    // from one passing through it. Once, at build; never per frame.
+    mesh.updateWorldMatrix(true, true);
+    const bb = new THREE.Box3().setFromObject(mesh);
+    mesh.userData.occH = bb.isEmpty() ? 0 : bb.max.y - mesh.getWorldPosition(_occTmpA).y;
 
     // GIVE IT ITS OWN MATERIALS. The district materials in _CM are shared by
     // every building on the street — the whole point of them — so fading "this
@@ -3803,7 +3845,7 @@ const _PLOT_BUILDER = {
 
 // A hand-made layout (the map editor's) places every building and landmark
 // itself; see src/config/layouts.
-function _placeLayout(layout) { _placeItems(layout.items, _cityEnvGroup, 0, { live: _kitLive, clear: 'graph' }); }
+function _placeLayout(layout) { _settleLog.length = 0; _placeItems(layout.items, _cityEnvGroup, 0, { live: _kitLive, clear: 'graph' }); }
 
 function _placeItems(items, parent, y, opts) {
     const segs = opts.clear ? _trackSegments(opts.clear === 'path' ? hbdPositions : null) : null;
@@ -3826,7 +3868,19 @@ function _placeItems(items, parent, y, opts) {
     });
     if (opts.island) _clearLandmarkPlots(placed, parent);
     if (opts.clear) _separateScenery(placed, parent, segs);
+    // The last word, on the pieces as they are drawn (SceneryClear.js): spans
+    // across the road clear of the tiles, everything else off the road, the
+    // tiles and the spans.
+    if (opts.clear === 'graph') _settleLog.push(...settleScenery(placed, parent, {
+        roads: ActiveMap.roads().map(r => ({ district: r.district, pts: r.nodes.map(id => getPos(id)) })),
+        tiles: Object.keys(ActiveMap.graph()).filter(id => !ActiveMap.isJunction(id) && nodePositions.has(id)).map(id => getPos(id)),
+        // The pieces a space stands beside it: a shop's stall.
+        pieces: Object.values(ActiveMap.graph()).filter(n => n.type === 'shop' && nodePositions.has(n.id)).map(n => _shopStallSpot(n.id)),
+    }));
 }
+const _settleLog = [];
+/** What SceneryClear moved, turned or took out on the board now standing (QA). */
+export function settleReport() { return _settleLog.slice(); }
 
 // ---- Track clearance ----
 //
@@ -4805,12 +4859,15 @@ function _buildDistrictSurfaces() {
     // Every region on THIS board that names a surface — it used to be City's
     // four district keys written out, which is the one line in the dressing
     // passes that a second graph board could not reach.
+    const runs = _isClover() ? [] : districtRuns();
     [...ActiveMap.regionKeys(), ActiveMap.hubKey()].filter(Boolean).forEach(key => {
         const base = _SURF[DISTRICT_BIOMES[key]?.surface];
         if (!base) return;
         const lk = _lookOf(key);
         const cfg = { ...base, col: lk?.slab ?? base.col, seam: lk?.seam ?? base.seam };
         const mat = _dressMat(cfg.col, { rough: cfg.rough, metal: cfg.metal });
+        const run = runs.find(r => (r.ids || []).some(id => ActiveMap.graph()[id]?.district === key));
+        if (run) { _districtStrip(run, key, cfg, mat); return; }
         const seamMat = _dressMat(cfg.seam, { rough: 0.6, opacity: 0.5 });
         _districtNodes(key).forEach((id, i) => {
             const pos = getPos(id).clone().setY(0);
@@ -4847,6 +4904,91 @@ function _buildDistrictSurfaces() {
                 puddle.userData.followsSpaces = true; _cityEnvGroup.add(puddle);
             }
         });
+    });
+}
+
+// ONE SURFACE PER DISTRICT, laid along its road.
+//
+// City's district ground was a 16×13 slab per tile, each turned to face the
+// centre of the city. The lobes do not run round the centre, so every slab sat
+// at its own angle to the road and to its neighbours: the district read as a
+// stack of overlapping patches with a sawtooth edge over its pavement, and the
+// joint and hazard stripes (half-transparent, one per slab) crossed each other
+// at the bends (Caleb's screenshots, Dec 18). Now the surface is one strip
+// along the same curve the tiles and the pavement follow, from just before the
+// first space to just after the last; the stripes are opaque and square to
+// the road at each space; the puddles are opaque and share one material.
+const STRIP_W = 13;           // the slabs' width across the road
+const STRIP_RUN_ON = 7;       // units of strip past the first and last space
+function _districtStrip(run, key, cfg, mat) {
+    const all = lobeSamples(run, 120);
+    const nodes = run.ids.map(id => getPos(id)).filter(Boolean);
+    if (all.length < 2 || !nodes.length) return;
+    const nearest = v => {
+        let bi = 0, bd = Infinity;
+        for (let i = 0; i < all.length; i++) {
+            const d = (all[i].x - v.x) ** 2 + (all[i].z - v.z) ** 2;
+            if (d < bd) { bd = d; bi = i; }
+        }
+        return bi;
+    };
+    const runOn = (i, dir) => {
+        let sum = 0;
+        while (i + dir >= 0 && i + dir < all.length && sum < STRIP_RUN_ON) { sum += all[i].distanceTo(all[i + dir]); i += dir; }
+        return i;
+    };
+    let i0 = nearest(nodes[0]), i1 = nearest(nodes[nodes.length - 1]);
+    if (i0 > i1) [i0, i1] = [i1, i0];
+    const strip = _ribbon(all.slice(runOn(i0, -1), runOn(i1, 1) + 1), STRIP_W, mat, CITY_GROUND.surface);
+    strip.userData.followsSpaces = true;
+    strip.userData.districtSurface = key;
+    _cityEnvGroup.add(strip);
+
+    // The stripes, drawn solid and soft: the half-transparent ones they
+    // replace came out a little lighter than the surface, not white. Joints
+    // go BETWEEN the spaces, where one slab used to meet the next; the
+    // Industrial hazard bands stay three to a space.
+    const hazard = key === 'ind' || key === 'mine';
+    const seamCol = new THREE.Color(cfg.col).lerp(new THREE.Color(cfg.seam), hazard ? 0.45 : 0.3);
+    const seamMat = _dressMat(seamCol.getHex(), { rough: cfg.rough, metal: cfg.metal });
+    const seamGeo = new THREE.PlaneGeometry(hazard ? 1.1 : 0.3, STRIP_W - 2);
+    const puddleMat = key === 'ba' ? new THREE.MeshStandardMaterial({ color: 0x161b23, roughness: 0.05, metalness: 0.5 }) : null;
+    const T = new THREE.Vector3(), N = new THREE.Vector3(), at = new THREE.Vector3();
+    const across = p => {
+        const k = nearest(p);
+        T.copy(all[Math.min(all.length - 1, k + 1)]).sub(all[Math.max(0, k - 1)]).setY(0).normalize();
+        N.set(-T.z, 0, T.x);                          // across the road
+        if (N.x * p.x + N.z * p.z < 0) N.negate();    // pointing away from the centre
+        // PlaneGeometry's long side is its local y; turned flat with
+        // rotation.z = θ it lies along (-sin θ, 0, -cos θ).
+        return Math.atan2(-N.x, -N.z);
+    };
+    const stripe = (p, theta, along) => {
+        const line = new THREE.Mesh(seamGeo, seamMat);
+        line.rotation.x = -Math.PI / 2;
+        line.rotation.z = theta;
+        line.position.set(p.x + T.x * along, CITY_GROUND.seam, p.z + T.z * along);
+        line.userData.followsSpaces = true; _cityEnvGroup.add(line);
+    };
+    if (!hazard) {
+        for (let n = 1; n < nodes.length; n++) {
+            at.copy(nodes[n - 1]).add(nodes[n]).multiplyScalar(0.5);
+            const k = nearest(at);
+            stripe(all[k], across(all[k]), 0);
+        }
+    }
+    nodes.forEach((pos, n) => {
+        const theta = across(pos);
+        if (hazard) for (let s = 0; s < 3; s++) stripe(pos, theta, (s - 1) * 3.4);
+        // Back Alley puddles: dark glossy discs that catch the key light, to
+        // the outside of the road.
+        if (puddleMat && _seeded(n * 7 + 3) > 0.45) {
+            const puddle = new THREE.Mesh(new THREE.CircleGeometry(1.1 + _seeded(n * 11) * 1.3, 14), puddleMat);
+            puddle.rotation.x = -Math.PI / 2;
+            const out = 2.4 + _seeded(n * 5) * 2.6;
+            puddle.position.set(pos.x + N.x * out, CITY_GROUND.puddle, pos.z + N.z * out);
+            puddle.userData.followsSpaces = true; _cityEnvGroup.add(puddle);
+        }
     });
 }
 
@@ -5108,8 +5250,10 @@ function _buildTraffic() {
         const curve = new THREE.CatmullRomCurve3(lobeSamples(run, 40));
         for (let k = 0; k < TRAFFIC.walkersPerDistrict; k++) {
             const seed = ri * 41 + k * 7;
+            // The middle of the pavement's inner side: the district's slabs
+            // and the token path are inside 8, the pavement ends at 11.5.
             walkers.push({ curve, len: curve.getLength(), seed,
-                           off: 9.6 + _seeded(seed) * 1.4, phase: _seeded(seed + 1) * 2,
+                           off: WALK_OFF[0] + _seeded(seed) * (WALK_OFF[1] - WALK_OFF[0]), phase: _seeded(seed + 1) * 2,
                            speed: 1.1 + _seeded(seed + 2) * 0.6 });
         }
     });
@@ -5121,15 +5265,42 @@ function _buildTraffic() {
         bodies.setColorAt(i, new THREE.Color(coats[Math.floor(_seeded(w.seed + 3) * coats.length)]));
         heads.setColorAt(i, new THREE.Color(skins[Math.floor(_seeded(w.seed + 4) * skins.length)]));
     });
-    [bodies, heads].forEach(m => { m.castShadow = false; m.frustumCulled = false; _cityEnvGroup.add(m); });
+    [bodies, heads].forEach(m => { m.castShadow = false; m.frustumCulled = false; m.userData.walkers = true; _cityEnvGroup.add(m); });
+    cars.userData.moving = true;
 
     const entry = { kind: 'traffic', cars, carState, bodies, heads, walkers, loop, straight, turn, t: 0 };
+    _walkersNow = walkers;
     _cityLive.push(entry);
     _tickTraffic(entry, 0.001, true); // place everything before the first frame, saver or not
 }
 
 const _tfM = new THREE.Matrix4(), _tfQ = new THREE.Quaternion(), _tfP = new THREE.Vector3(),
       _tfS = new THREE.Vector3(1, 1, 1), _tfUp = new THREE.Vector3(0, 1, 0), _tfT = new THREE.Vector3();
+
+// How far out from the district's centre line people walk, on its inner side.
+// They walked 9.6-11, out to the pavement's very edge where it meets the
+// street, and the u range took them into the corners where the spurs join;
+// 9.6-10.4 and 0.16-0.84 keep them on the middle of the pavement.
+const WALK_OFF = [9.6, 10.4], WALK_U = [0.16, 0.84];
+let _walkersNow = null;
+
+// Where walker `w` is at phase p (0-2: out and back); the road's tangent there
+// is left in _tfT.
+function _walkerAt(w, p, out) {
+    const u = WALK_U[0] + (WALK_U[1] - WALK_U[0]) * (p < 1 ? p : 2 - p);
+    const at = w.curve.getPointAt(u);
+    w.curve.getTangentAt(u, _tfT);
+    let nx = -_tfT.z, nz = _tfT.x;                             // a quarter turn in XZ
+    if (nx * at.x + nz * at.z > 0) { nx = -nx; nz = -nz; }     // the inner side
+    return out.set(at.x + nx * w.off, 0, at.z + nz * w.off);
+}
+
+/** QA: every walker's whole beat, `n` points each, as [x, z]. */
+export function qaWalkerPaths(n = 32) {
+    if (!_walkersNow) return [];
+    const v = new THREE.Vector3();
+    return _walkersNow.map(w => Array.from({ length: n + 1 }, (_, k) => { _walkerAt(w, k / n, v); return [v.x, v.z]; }));
+}
 
 function _tickTraffic(e, dt, force = false) {
     if (!force && (!dt || _batteryOn)) return;
@@ -5169,15 +5340,11 @@ function _tickTraffic(e, dt, force = false) {
     // People: pace the inner pavement end to end and back, with a little bob.
     e.walkers.forEach((w, i) => {
         const p = (w.phase + e.t * w.speed / w.len) % 2;
-        const u = 0.12 + 0.76 * (p < 1 ? p : 2 - p);
-        const at = w.curve.getPointAt(u);
-        w.curve.getTangentAt(u, _tfT);
-        let nx = -_tfT.z, nz = _tfT.x;                             // a quarter turn in XZ
-        if (nx * at.x + nz * at.z > 0) { nx = -nx; nz = -nz; }     // the inner side
+        _walkerAt(w, p, _tfP);
         const fwd = p < 1 ? 1 : -1;
         const bob = Math.abs(Math.sin(e.t * 7 + w.seed)) * 0.08;
         _tfQ.setFromAxisAngle(_tfUp, Math.atan2(-_tfT.z * fwd, _tfT.x * fwd));
-        _tfM.compose(_tfP.set(at.x + nx * w.off, bob, at.z + nz * w.off), _tfQ, _tfS);
+        _tfM.compose(_tfP.setY(bob), _tfQ, _tfS);
         e.bodies.setMatrixAt(i, _tfM);
         e.heads.setMatrixAt(i, _tfM);
     });

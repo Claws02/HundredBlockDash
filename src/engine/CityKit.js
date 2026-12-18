@@ -1079,15 +1079,17 @@ function _spanLaundry(i, live) {                       // Back Alley: lines and 
             g.add(cloth);
         }
     });
-    // A dead neon sign hanging over the middle of the road.
+    // A dead neon sign hanging over the middle of the road, high enough that
+    // nothing on the road (a token, a tile's icon) reaches it: its tubes used
+    // to hang to 3.6, a token's height.
     const col = [0xff2d78, 0x35e0ff, 0xa855f7][i % 3];
     const signMat = new THREE.MeshBasicMaterial({ color: col });
     const sign = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.5, 0.22), signMat);
-    sign.position.set(0, 5.6, 1.2); g.add(sign);
+    sign.position.set(0, 6.7, 1.2); g.add(sign);
     const tubeMat = new THREE.MeshBasicMaterial({ color: 0xfff3a0 });
     for (let k = 0; k < 3; k++) {
         const t = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 6, 14), tubeMat);
-        t.position.set(-1.3 + k * 1.3, 4.2, 1.2); g.add(t);
+        t.position.set(-1.3 + k * 1.3, 5.35, 1.2); g.add(t);
     }
     live({ kind: 'neon', parts: [signMat, tubeMat], seed: 30 + i * 3 });
     return g;
@@ -1180,13 +1182,14 @@ function _spanGantrySign(i, live) {                    // Ring road: motorway si
     _spanLegs(g, steel, 6.6, 0.42);
     const beam = new THREE.Mesh(new THREE.BoxGeometry(SPAN_HALF * 2 + 1.0, 0.32, 0.42), steel);
     beam.position.y = 6.6; g.add(beam);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.0, 0.22),
+    // The board's foot clears 4.6, above anything on the road.
+    const board = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.7, 0.22),
         dress(0x1b5e2a, { rough: 0.7 }));
-    board.position.set(0, 5.4, 0.35); g.add(board);
+    board.position.set(0, 5.6, 0.35); g.add(board);
     [0, 1].forEach(r => {
         const line = new THREE.Mesh(new THREE.PlaneGeometry(4.4 - r * 1.4, 0.3),
             new THREE.MeshBasicMaterial({ color: 0xf1f5f9 }));
-        line.position.set(-0.4 + r * 0.5, 5.8 - r * 0.75, 0.48); g.add(line);
+        line.position.set(-0.4 + r * 0.5, 5.95 - r * 0.65, 0.48); g.add(line);
     });
     return g;
 }
