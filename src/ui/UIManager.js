@@ -13,7 +13,7 @@ import { COUNTED_TYPES } from '../config/ContractPool.js';
 import { SCENE } from '../config/SceneTiming.js';
 import * as DualRead from './DualRead.js';
 import { toneFor, applyTone } from './CardTone.js';
-import { getPos, getTileMeshes, setMapCameraTarget, setMapOverview, mapCamera, onResize, getCamera,
+import { getPos, getTileMeshes, setMapCameraTarget, setMapOverview, setMapFrame, mapCamera, onResize, getCamera,
          clampMapTarget, worldToScreen, focusJunction, clearJunctionFocus,
          showJunctionMarkers, junctionMarkerScreens } from '../engine/Renderer.js';
 import * as ActiveMap from '../config/ActiveMap.js';
@@ -23,6 +23,8 @@ import * as Storage from '../core/Storage.js';
 import { roundInfo, cityStretchLen, stretchBannerText } from '../core/Rounds.js';
 import * as Settings from '../core/Settings.js';
 import * as HudLook from './HudLook.js';
+import * as JunctionGuide from './JunctionGuide.js';
+import * as Toasts from './Toasts.js';
 
 // World units panned per pixel of drag on the map view.
 const MAP_DRAG_GAIN = 0.055;
@@ -649,6 +651,19 @@ function _jColor(district) {
     return _J_FALLBACK[h % _J_FALLBACK.length];
 }
 const _hexCss = n => '#' + n.toString(16).padStart(6, '0');
+// One colour per road at a fork, never two the same: a region without a fixed
+// colour is hashed onto the palette, and at Star Territory's Boot Hill fork the
+// hub and the Badlands hashed onto the same yellow — two cards and two trails
+// nobody could tell apart.
+function _jColors(options) {
+    const used = new Set();
+    return options.map(o => {
+        let c = _jColor(o.district || 'ring');
+        if (used.has(c)) c = _J_FALLBACK.find(f => !used.has(f)) ?? c;
+        used.add(c);
+        return c;
+    });
+}
 
 export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
     Scenes.emit('junction', { junctionId, fromNodeId, options, stepsLeft, seat: state.activePlayer });
@@ -667,18 +682,24 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
     }).sort((p, q) => p.right - q.right).map(o => o.opt);
 
     _junction = { junctionId, fromNodeId, options: ordered, frame: null };
+    // Where each road goes and what is down it, for its card, its trail on
+    // the board and the label over that trail (JunctionGuide).
+    const colors = _jColors(ordered);
+    const infos  = ordered.map(o => JunctionGuide.roadInfo(junctionId, o.nodeId, stepsLeft));
 
     box.style.setProperty('--jn', String(Math.min(3, ordered.length)));
-    box.innerHTML = ordered.map(opt => {
+    box.innerHTML = ordered.map((opt, i) => {
         const locked = /Locked/i.test(opt.desc || '');
-        const col = _hexCss(_jColor(opt.district || 'ring'));
+        const col = _hexCss(colors[i]);
+        const note = JunctionGuide.notesText(infos[i]);
         return `<button class="j-arrow j-${opt.district || 'ring'}${locked ? ' j-locked' : ''}" data-node="${opt.nodeId}" style="--jc:${col}"
                     aria-label="${(opt.short || opt.label || '').replace(/"/g, '')}, ${opt.spaces || ''} spaces. ${(opt.desc || '').replace(/"/g, '')}">
             <span class="j-head"><i>➤</i></span>
             <span class="j-label">
-                <span class="j-name bfont">${opt.short || opt.label}</span>
+                <span class="j-name bfont"><b class="j-mark">${JunctionGuide.markFor(i)}</b> ${opt.short || opt.label}</span>
                 <span class="j-meta">${opt.spaces ? `${opt.spaces} spaces` : ''}</span>
                 <span class="j-desc">${opt.desc || ''}</span>
+                ${note ? `<span class="j-note">${note}</span>` : ''}
             </span>
         </button>`;
     }).join('');
@@ -701,7 +722,8 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
 
     state.cameraState = 'JUNCTION';
     focusJunction(junctionId, fromNodeId, ordered.map(o => _anchorNode(o.nodeId)));
-    showJunctionMarkers(junctionId, ordered.map(o => ({ nodeId: o.nodeId, anchorId: _anchorNode(o.nodeId), color: _jColor(o.district || 'ring') })));
+    showJunctionMarkers(junctionId, ordered.map((o, i) => ({ nodeId: o.nodeId, anchorId: _anchorNode(o.nodeId), color: colors[i] })));
+    JunctionGuide.show(ordered.map((opt, i) => ({ opt, color: colors[i], info: infos[i] })));
     layer.style.display = 'block';
     document.body.classList.add('junction-open');
     applyOrientation();
@@ -714,6 +736,7 @@ export function hideJunctionArrows() {
     document.body.classList.remove('junction-open');
     if (_junction && _junction.frame) cancelAnimationFrame(_junction.frame);
     _junction = null;
+    JunctionGuide.hide();
     clearJunctionFocus();
 }
 
@@ -726,6 +749,8 @@ export function junctionPending() { return !!_junction; }
 function _positionJunctionArrows() {
     if (!_junction) return;
     _junction.frame = requestAnimationFrame(_positionJunctionArrows);
+    // The road labels stay up in the map view too, where the dock is hidden.
+    JunctionGuide.position();
     const layer = document.getElementById('junction-layer');
     if (!layer || layer.style.display === 'none') return;
     const jScreen = worldToScreen(getPos(_junction.junctionId));
@@ -1541,9 +1566,9 @@ export function resetTurnAnnouncer() { _lastAnnouncedTurn = -1; }
 //      behind a black pill at the precise moment the player was trying to watch
 //      it.
 //
-// The box is now a rail on the active player's own edge, clear of the middle of
-// the screen (see the CSS), and anything that is not urgent WAITS while the
-// board is animating. Nothing is lost — the queue is flushed the moment the
+// The box is now a rail at the top, under the HUD and clear of the middle of
+// the screen (Toasts.js measures where), and anything that is not urgent WAITS
+// while the board is animating. Nothing is lost — the queue is flushed the moment the
 // token lands, which is when the player is looking for it anyway.
 
 const _toastQueue = [];
@@ -1559,30 +1584,26 @@ export function toast(msg, color, opts = {}) {
     // after — currently only the shield absorbing a hit, which explains why a
     // fine cost them nothing.
     if (!opts.urgent && _boardIsBusy()) {
-        _toastQueue.push({ msg, color });
+        _toastQueue.push({ msg, color, opts });
         while (_toastQueue.length > TOAST_MAX_QUEUE) _toastQueue.shift();
         return;
     }
-    _emitToast(msg, color);
+    _emitToast(msg, color, opts);
 }
 
-let _lastToast = { msg: '', at: 0 };
-function _emitToast(msg, color) {
-    const box = document.getElementById('toast-box');
-    if (!box) return;
-    // The same line twice inside two seconds is one event said twice.
-    const now = performance.now();
-    if (msg === _lastToast.msg && now - _lastToast.at < 2000) return;
-    _lastToast = { msg, at: now };
-    // Two at a time. Five stacked pills is not a notification, it is a wall.
-    while (box.children.length >= 2) box.removeChild(box.firstChild);
-    const el = document.createElement('div');
-    el.className = 'toast';
-    el.textContent = msg;
-    el.style.color = color || '#fff';
-    el.style.borderColor = color || 'rgba(255,255,255,0.4)';
-    box.appendChild(el);
-    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, SCENE.TOAST);
+// Drawing, placement, stacking and merging live in Toasts.js — one look for
+// every line. This only announces it for the other phones: a line about a seat
+// (coins, an item, a buddy) is the table's news and goes to everybody; a "no"
+// meant for one player (Cabbie already used, no items at the gate) goes only to
+// that player's phone.
+function _emitToast(msg, color, opts = {}) {
+    const kind = opts.kind || Toasts.kindOf(msg, color);
+    const inMatch = !!state.gameStarted;
+    if (inMatch) {
+        if (kind === 'warn') Scenes.emit('toastOwn', { msg, color, kind, seat: typeof opts.seat === 'number' ? opts.seat : state.activePlayer });
+        else Scenes.emit('toast', { msg, color, kind, seat: opts.seat });
+    }
+    Toasts.show(msg, color, { kind, seat: opts.seat });
 }
 
 // Release anything that was held back while the board was moving. Called when
@@ -1591,11 +1612,11 @@ function _emitToast(msg, color) {
 export function flushToasts() {
     if (!_toastQueue.length) return;
     const batch = _toastQueue.splice(0, _toastQueue.length);
-    batch.forEach((t, i) => setTimeout(() => _emitToast(t.msg, t.color), i * 220));
+    batch.forEach((t, i) => setTimeout(() => _emitToast(t.msg, t.color, t.opts), i * 220));
 }
 
 export function pendingToastCount() { return _toastQueue.length; }
-export function clearToastQueue() { _toastQueue.length = 0; }
+export function clearToastQueue() { _toastQueue.length = 0; Toasts.clearAll(); }
 
 // ---- Space info card ----
 
@@ -1675,6 +1696,22 @@ export function openMap() {
     if (_isHBD()) setMapCameraTarget(_mapAddress(posIdx), 34, 26);
     else setMapOverview(_mapSheetFrac());
     updateMapSlider({ keepCamera: !_isHBD() });
+}
+
+// The map flies back to the active player's token, as the slider would. At a
+// fork it frames the player, the fork and every road's trail together, so the
+// choice being made is what comes back into view.
+export function recenterMap() {
+    const slider = document.getElementById('map-slider');
+    if (!slider) return;
+    slider.value = _playerMapIndex();
+    if (_junction) {
+        const ids = [state.players[state.activePlayer].pos, _junction.junctionId, ...JunctionGuide.trailIds()];
+        setMapFrame(ids, _mapSheetFrac());
+        updateMapSlider({ keepCamera: true });
+        return;
+    }
+    updateMapSlider();
 }
 
 export function closeMap() {
@@ -1798,6 +1835,8 @@ function _wireMapEvents() {
     slider.addEventListener('input', updateMapSlider);
 
     document.getElementById('btn-close-map').addEventListener('click', () => closeMap());
+    // Dragged off somewhere and lost: straight back to your own token.
+    document.getElementById('btn-map-recenter')?.addEventListener('click', () => recenterMap());
 
     window.addEventListener('pointerdown', e => {
         if (state.gameState !== 'MAP') return;

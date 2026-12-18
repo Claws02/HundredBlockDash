@@ -274,6 +274,15 @@ window.__QA = (function () {
             }
             return tap(byId('btn-cancel-drop'), 'drop cancel') && 'DROP_CANCEL';
         }
+        // Custom Dice on the map: tap a lit space, then CONFIRM (now and then BACK).
+        if (visId('dp-layer')) {
+            const confirm = byId('dp-confirm');
+            if (confirm && vis(confirm) && !confirm.disabled) return tap(confirm, 'dice pick confirm') && 'DICE_PICK_CONFIRM';
+            const pins = [...byId('dp-pins').querySelectorAll('.dp-pin:not([disabled])')];
+            const back = byId('dp-back');
+            if (pins.length && (Math.random() < 0.9 || !vis(back))) return tap(pins[Math.floor(Math.random() * pins.length)], 'dice pick space') && 'DICE_PICK_SPACE';
+            if (back && vis(back) && !back.disabled) return tap(back, 'dice pick back') && 'DICE_PICK_BACK';
+        }
         if (visId('custom-dice-modal')) {
             const picks = [...byId('custom-dice-modal').querySelectorAll('[data-pick]')];
             return tap(picks[Math.floor(Math.random() * picks.length)], 'custom dice') && 'CUSTOM_DICE';

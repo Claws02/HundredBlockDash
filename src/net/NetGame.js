@@ -30,6 +30,7 @@ import * as Session from './NetSession.js';
 import * as Sync from './NetSync.js';
 import * as NetMinigame from './NetMinigame.js';
 import * as GC from '../core/GameController.js';
+import * as DicePicker from '../ui/DicePicker.js';
 import * as ReadyGate from './ReadyGate.js';
 import { MSG, PROTOCOL_VERSION } from './NetProtocol.js';
 import * as T from '../claw-core/net/NetTransport.js';
@@ -324,6 +325,14 @@ function _replayScene(kind, p, Modal, UI) {
         case 'junction':
             UI.showJunctionArrows(p.junctionId, p.fromNodeId, p.options, p.stepsLeft);
             return;
+        // Custom Dice on the map. The host sends the spaces it worked out, so
+        // the phone lights exactly what the host will accept.
+        case 'dicePick':
+            DicePicker.open({ seat: p.seat, options: p.options || [], interactive: true, canCancel: p.canCancel !== false });
+            return;
+        case 'dicePickEnd':
+            DicePicker.close({ silent: true });
+            return;
         case 'buddyReport':
             UI.showBuddyReport(p.rep, p.isNew, () => {});
             return;
@@ -381,6 +390,12 @@ function _replayScene(kind, p, Modal, UI) {
             // Everybody is in. Every device moves on at the same instant,
             // which is the whole point of the gate.
             if (p.id === BRIEFING_GATE) UI.closeBriefingNow();
+            return;
+        case 'toast':
+        case 'toastOwn':
+            // The host's line, drawn here as it is drawn there. Urgent: it
+            // already waited for the board on the host.
+            UI.toast(p.msg, p.color, { urgent: true, kind: p.kind, seat: p.seat });
             return;
         case 'turnBanner':
             UI.showTurnBanner(p.seat, { sub: p.sub, round: p.round, hot: p.hot });

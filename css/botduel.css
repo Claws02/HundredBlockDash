@@ -1,0 +1,90 @@
+/* ============================================================
+   BOT DUEL CARD — a duel between two bots, told in two beats
+   (src/ui/BotDuelCard.js). Sits over the board, takes no touches,
+   and stays clear of the toast column at the bottom.
+   ============================================================ */
+#bot-duel-card {
+    --bdc-rgb: 239, 68, 68;
+    position: fixed; left: 50%; top: 27%;
+    transform: translateX(-50%);
+    z-index: 156;
+    display: none; flex-direction: column; align-items: center; gap: 6px;
+    width: min(340px, 90vw);
+    padding: 30px 16px 14px;
+    border-radius: 20px;
+    pointer-events: none; text-align: center; color: #fff;
+    background:
+        radial-gradient(120% 80% at 50% -10%, rgba(var(--bdc-rgb), .28), rgba(var(--bdc-rgb), 0) 66%),
+        rgba(16, 9, 32, .95);
+    border: 2px solid rgba(var(--bdc-rgb), .6);
+    box-shadow: 0 14px 40px rgba(0,0,0,.7), 0 0 30px -10px rgba(var(--bdc-rgb), .7), inset 0 1px 0 rgba(255,255,255,.08);
+}
+#bot-duel-card.is-result { --bdc-rgb: 245, 200, 66; }
+#bot-duel-card.bdc-pop { animation: bdcPop .22s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes bdcPop { from { opacity: 0; scale: .9; } to { opacity: 1; scale: 1; } }
+
+#bot-duel-card .bdc-badge {
+    position: absolute; top: -24px; left: 50%; margin-left: -24px;
+    width: 48px; height: 48px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(24px * var(--ts, 1)); line-height: 1;
+    background: radial-gradient(circle at 50% 34%, rgba(var(--bdc-rgb), .7), rgba(var(--bdc-rgb), .28) 65%), #1b1030;
+    border: 2px solid rgba(var(--bdc-rgb), .95);
+    box-shadow: 0 0 18px rgba(var(--bdc-rgb), .55), inset 0 -4px 8px rgba(0,0,0,.35);
+}
+#bot-duel-card .bdc-title {
+    font-family: 'Bebas Neue', 'Arial Narrow', Impact, system-ui, sans-serif;
+    font-size: calc(26px * var(--ts, 1)); letter-spacing: 1.5px; line-height: 1;
+    color: rgb(var(--bdc-rgb));
+    text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 0 14px rgba(var(--bdc-rgb), .45);
+}
+#bot-duel-card .bdc-row {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+}
+#bot-duel-card .bdc-side {
+    flex: 1 1 0; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    transition: opacity .2s, filter .2s;
+}
+#bot-duel-card .bdc-port {
+    position: relative; display: grid; place-items: center; overflow: hidden;
+    width: 62px; height: 62px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--seat, #888) 55%, #fff) 0%,
+                                var(--seat, #888) 45%, color-mix(in srgb, var(--seat, #888) 55%, #000) 100%);
+    border: 3px solid color-mix(in srgb, var(--seat, #888) 45%, #fff);
+    box-shadow: 0 3px 0 rgba(0,0,0,.45), inset 0 2px 3px rgba(255,255,255,.35), inset 0 -4px 6px rgba(0,0,0,.25);
+}
+#bot-duel-card .bdc-port .hp-emo { font-size: calc(30px * var(--ts, 1)); line-height: 1; }
+#bot-duel-card .bdc-port img { position: absolute; left: -8%; top: -2%; width: 116%; height: 116%; object-fit: contain; }
+#bot-duel-card .bdc-port.has-shot .hp-emo { display: none; }
+#bot-duel-card .bdc-name {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: calc(15px * var(--ts, 1)); font-weight: 800; color: var(--seat, #fff);
+    text-shadow: 0 1px 0 rgba(0,0,0,.5);
+}
+#bot-duel-card .bdc-delta {
+    min-height: 1.2em; font-size: calc(16px * var(--ts, 1)); font-weight: 900; line-height: 1.2;
+}
+#bot-duel-card .bdc-vs {
+    font-family: 'Bebas Neue', 'Arial Narrow', Impact, system-ui, sans-serif;
+    font-size: calc(30px * var(--ts, 1)); line-height: 1; color: #ff7676;
+    text-shadow: 0 0 12px rgba(239,68,68,.6);
+}
+#bot-duel-card.is-result .bdc-vs { color: rgba(255,255,255,.35); text-shadow: none; }
+
+/* The result: the winner glows gold and wears the crown, the loser fades. */
+#bot-duel-card .bdc-side.is-winner .bdc-port {
+    border-color: #ffd54a;
+    box-shadow: 0 0 0 3px rgba(245,200,66,.35), 0 0 22px rgba(245,200,66,.7), 0 3px 0 rgba(0,0,0,.45);
+}
+#bot-duel-card .bdc-side.is-winner .bdc-delta { color: #ffd54a; }
+#bot-duel-card .bdc-side.is-loser { opacity: .55; filter: saturate(.4); }
+#bot-duel-card .bdc-side.is-loser .bdc-delta { color: #ff7676; }
+
+#bot-duel-card .bdc-line {
+    font-size: calc(15px * var(--ts, 1)); font-weight: 700; color: rgba(255,255,255,.88); line-height: 1.3;
+}
+#bot-duel-card .bdc-stake { display: block; font-size: calc(13px * var(--ts, 1)); color: rgba(255,255,255,.7); }
+
+body.reduce-motion #bot-duel-card.bdc-pop { animation: none; }
+body.reduce-motion #bot-duel-card .bdc-side { transition: none; }

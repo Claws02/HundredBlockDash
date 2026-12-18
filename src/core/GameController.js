@@ -32,6 +32,7 @@ import * as Renderer from '../engine/Renderer.js';
 import * as SetPieces from '../engine/SetPieces.js';
 import * as Settings from './Settings.js';
 import * as Fx from '../engine/Fx.js';
+import * as MapTour from '../engine/MapTour.js';
 import * as Physics from '../engine/Physics.js';
 import * as UIManager from '../ui/UIManager.js';
 import * as LoadVeil from '../ui/LoadVeil.js';
@@ -43,6 +44,8 @@ import * as PauseMenu from '../ui/PauseMenu.js';
 import * as MatchSave from './MatchSave.js';
 import * as DoubleCoins from './DoubleCoins.js';
 import * as DoubleCoinsUI from '../ui/DoubleCoinsUI.js';
+import * as DiceReach from './DiceReach.js';
+import * as DicePicker from '../ui/DicePicker.js';
 import { setMinigameRewardScale } from '../AppHost.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
@@ -53,9 +56,18 @@ window.CITY_GRAPH_REF  = ActiveMap.graph();
 
 let _passThroughResumeHop = null;
 let _branchChoiceCallback = null;
+// A Custom Dice pick walks a route chosen on the map: the junction choices it
+// needs, in order ([{ j, to }], from DiceReach). The walk takes them from here
+// instead of asking. Cleared by every ordinary roll.
+let _forcedRoute = null;
+// Where the Custom Dice sat in the bag, so BACK can put it back there.
+let _customDiceSlot = -1;
 let _allyMgCallback       = null;
 let _duelMgCallback       = null;
 let _pendingStepsAfterGate = 0;
+// One buddy steal per move. Set by _stealBuddy(), cleared when a move starts,
+// so walking past two rivals who are both holding one takes only the first.
+let _buddyStolenThisMove = false;
 // True when the gate challenge was raised at the START of a turn (the player was
 // already parked on it) rather than mid-move. It decides whether opening the
 // gate should end the turn or hand the player their roll — see closeGate().
@@ -405,6 +417,8 @@ export function startGame(resume = null) {
     Director.reset();          // no beat from a previous match may fire into this one
     _gateFromTurnStart = false;
     _pendingStepsAfterGate = 0;
+    _forcedRoute = null;
+    DicePicker.close({ silent: true });
     _buddyRemindedRound = -1;
     _finalRoundAnnounced = false;
     _stretchAnnounced = false;
@@ -479,17 +493,23 @@ export function startGame(resume = null) {
             }), { keepCamera: true });
             return;
         }
-        // A tap anywhere during the opening flyover jumps to its end. It was
-        // 9 s you could not get out of, every match (RELEASE_AUDIT UX-02).
-        const skipFly = () => Renderer.skipFlyover();
+        // The opening is a tour of THIS board (MapTour.js): start, Star or gold,
+        // shop, junction, moving space, hazard, gate, finish, each captioned. A
+        // tap moves on a stop; SKIP goes straight to the first turn. Every new
+        // match — a resume returned above. Online the host names the stops and
+        // each phone plays (and may skip) its own copy.
+        if (state.netReplica) MapTour.expectHost();
+        MapTour.placeStart();
         Renderer.warmUp(() => {
             if (!state.gameStarted) { LoadVeil.hide(); return; }
-            // The sweep starts moving as the veil starts to fade, so the board
-            // is revealed already in motion.
+            // The tour starts as the veil starts to fade, so the board is
+            // revealed already on its first shot.
             LoadVeil.hide();
-            document.addEventListener('pointerdown', skipFly);
-            Renderer.startFlyover(() => {
-                document.removeEventListener('pointerdown', skipFly);
+            const afterTour = (skipped) => {
+                // SKIP means the first turn, so it passes the story card and
+                // the briefing too — offline only: online the briefing is a
+                // vote the whole table has to cast.
+                if (skipped && state.playStyle !== 'online') _skipStory = true;
                 document.getElementById('ui-layer').style.display = 'block';
                 state.cameraState = 'FOLLOW';
                 const begin = () => {
@@ -530,8 +550,10 @@ export function startGame(resume = null) {
                     // Story intro sets the scene before the first roll.
                     UIManager.showHbdStory(begin);
                 }
-            });
-        });
+            };
+            if (state.netReplica) MapTour.awaitHost(afterTour);
+            else Fx.play('mapTour', { stops: MapTour.buildStops() }, afterTour);
+        }, { keepCamera: true });
     }, 100);
 }
 
@@ -687,6 +709,7 @@ export function startPreRoll() {
 
 export function executeRoll(flickVelocity) {
     const p = state.players[state.activePlayer];
+    _forcedRoute = null;
     state.gameState = 'ROLLING';
     UIManager.hideSwipeZone();
     UIManager.hideActionRows();
@@ -757,6 +780,7 @@ export function executeRoll(flickVelocity) {
 
 export function moveThroughGraph(player, stepsTotal) {
     state.gameState = 'MOVING';
+    _buddyStolenThisMove = false;
     let stepsLeft = stepsTotal;
 
     function advance() {
@@ -919,7 +943,7 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
         // match", which on a board scored in Stars would be the whole match.
         if (k === 'plinth') return Stars.isLiveOffice(nodeId);
         if (k === 'hq')    return b?.type === 'hq' && !!ActiveMap.regionOf(nodeId);
-        if (k === 'steal') return hasBuddies && !!mark;
+        if (k === 'steal') return hasBuddies && !!mark && !_buddyStolenThisMove;
         if (k === 'buddy') return hasBuddies && state.allyOnMap && state.allyOnMap.nodeId === nodeId;
         if (k === 'shop')  return b?.type === 'shop';
         return false;
@@ -956,17 +980,11 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
         }
 
         if (step === 'steal') {
-            // Brushing past a rival is enough to go for their buddy. It used to
-            // need an exact landing on their square — one node in sixty, on the
-            // one turn they happened to be holding something.
-            state.gameState = 'ACKNOWLEDGE';
-            if (player.isBot) {
-                if (Bot.shouldAttemptAllySteal()) _startAllySteal(player, mark, Bot.allyStealIndex(mark), next);
-                else next();
-                return;
-            }
-            UIManager.toast(`🥷 You brushed past ${mark.name} — go for a Buddy?`, '#f97316', { urgent: true });
-            _offerAllySteal(player, mark, next);
+            // Brushing past a rival who has a buddy TAKES it. No offer, no
+            // minigame (Caleb: "they should just steal the buddy"). It used to
+            // need an exact landing, then an offer and a Buddy Draw; now the
+            // walk itself is the steal, for bots and people alike.
+            _stealBuddy(player, mark, next);
             return;
         }
 
@@ -1027,23 +1045,20 @@ function _noteLap(player, nodeId) {
 }
 
 function _onLand(player) {
-    // Check for same-space ally steal BEFORE resolving the space
-    const mark = Targeting.stealableRivalOn(player, player.pos);
-    if (mark && !player.isBot) {
-        _offerAllySteal(player, mark, () => resolveSpace(player));
-        return;
-    }
-    if (mark && player.isBot) {
-        if (Bot.shouldAttemptAllySteal()) _startAllySteal(player, mark, Bot.allyStealIndex(mark), () => resolveSpace(player));
-        else resolveSpace(player);
-        return;
-    }
-    // Check for ally on this node
-    if (state.allyOnMap && state.allyOnMap.nodeId === player.pos) {
-        _offerAllyEncounter(player, () => resolveSpace(player));
-        return;
-    }
-    resolveSpace(player);
+    // Landing on a rival who holds a buddy takes it, before the space resolves —
+    // the same rule as passing them, and it counts toward the one per move.
+    const mark = ActiveMap.has('buddies') && !_buddyStolenThisMove
+        ? Targeting.stealableRivalOn(player, player.pos) : null;
+    const afterSteal = () => {
+        // Check for a buddy waiting on this node
+        if (state.allyOnMap && state.allyOnMap.nodeId === player.pos) {
+            _offerAllyEncounter(player, () => resolveSpace(player));
+            return;
+        }
+        resolveSpace(player);
+    };
+    if (mark) { _stealBuddy(player, mark, afterSteal); return; }
+    afterSteal();
 }
 
 // ============================================================
@@ -1051,6 +1066,17 @@ function _onLand(player) {
 // ============================================================
 
 function _offerBranchChoice(junctionId, onChosen, stepsLeft) {
+    // A space picked on the map already chose this road.
+    if (_forcedRoute) {
+        const step = _forcedRoute[0];
+        if (step && step.j === junctionId) {
+            _forcedRoute.shift();
+            if (!_forcedRoute.length) _forcedRoute = null;
+            onChosen(step.to);
+            return;
+        }
+        _forcedRoute = null;   // off the planned route: never steer a walk it was not planned for
+    }
     const options = ActiveMap.branches()[junctionId];
     if (!options) { onChosen(ActiveMap.graph()[junctionId].next[0]); return; }
 
@@ -1481,6 +1507,9 @@ export function resolveSpaceEffect(p, spaceType, space) {
             // player than the one it staged at four.
             const foe = Targeting.nearestRival(p) || opp;
             state.pendingDuelTarget = foe.id;
+            // Two bots: nobody needs to watch it. No face-off camera, no
+            // minigame — the bot-duel card tells it (_startDuel → _botDuel).
+            if (_botOnlyDuel(p, foe)) { _startDuel(p, Bot.duelBet(p, foe)); return null; }
             Fx.play('duelFaceoff', { a: p.id, b: foe.id }, () => {
                 Renderer.endCinematic();
                 if (state.gameState !== 'ACKNOWLEDGE') return;
@@ -2753,7 +2782,10 @@ export function executeUseItem(pid, itemIdx) {
     const p = state.players[pid];
     const itemId = p.inv[itemIdx]; p.inv.splice(itemIdx, 1);
     UIManager.toast(`Used ${ITEMS[itemId].name}!`, '#f5c842'); sfx('buy');
-    _checkContract(p, 'use_item', itemId);
+    // Custom Dice can still be put back from the map (BACK), so it counts as
+    // used when the move is confirmed, not here.
+    if (itemId === 'custom_dice') _customDiceSlot = itemIdx;
+    else _checkContract(p, 'use_item', itemId);
     _applyItemEffect(p, itemId, false);
     if (itemId === 'rocket' || itemId === 'custom_dice') return;
     UIManager.updateUI(); ModalManager.closeAllModals();
@@ -2824,12 +2856,27 @@ function _applyItemEffect(p, itemId, isBot, override) {
         else if (want > 0) UIManager.toast(`🛡️ ${richest.name} was covered. Nothing taken.`, '#22c55e');
     }
     if (itemId === 'custom_dice') {
+        const reach = DiceReach.options(p);
         if (isBot) {
-            const pick = Bot.customDice(p);
+            // The bot picks a SPACE too, by what is on it, and walks the exact
+            // route to it — choosing a number and then a road at random could
+            // land somewhere it never weighed.
+            const opt = reach.length ? Bot.customDicePick(p, reach) : null;
+            const pick = opt ? opt.steps : Bot.customDice(p);
             UIManager.toast(`${p.name} picks ${pick} with Custom Dice!`, '#f5c842'); UIManager.updateUI();
-            if (state.gameState === 'PRE_ROLL') setTimeout(() => _doMove(p, pick), 400);
+            if (state.gameState === 'PRE_ROLL') setTimeout(() => {
+                _forcedRoute = opt && opt.route.length ? opt.route.slice() : null;
+                _doMove(p, pick);
+            }, 400);
         } else {
-            ModalManager.closeAllModals(); UIManager.updateUI(); ModalManager.openCustomDiceModal();
+            ModalManager.closeAllModals(); UIManager.updateUI();
+            if (!reach.length) { ModalManager.openCustomDiceModal(); return; }   // nowhere to show: the number card
+            UIManager.hideSwipeZone();
+            UIManager.hideSpaceInfoCard();
+            // On a phone that is only watching (the host, while a client
+            // decides), the picker is shown but cannot be pressed.
+            const mine = typeof state.localSeat !== 'number' || state.localSeat === p.id;
+            DicePicker.open({ seat: p.id, options: reach, interactive: mine, canCancel: state.gameState === 'PRE_ROLL' });
         }
     }
 }
@@ -2854,8 +2901,47 @@ function _anchorSpot(pos) {
     return null;
 }
 
+// The space picked on the map. Checked against the reach again here — this is
+// where a client's pick lands on the host — so only a space the item can
+// really reach is walked to, along the route that reaches it.
+export function confirmCustomDicePick(to, steps) {
+    if (state.gameState !== 'DICE_PICK') return;
+    const p = state.players[state.activePlayer];
+    const opt = DiceReach.find(p, to, steps);
+    if (!opt) return;
+    DicePicker.close();
+    _customDiceSlot = -1;
+    _checkContract(p, 'use_item', 'custom_dice');
+    UIManager.toast(`🎯 Custom Dice: moving ${opt.steps} ${opt.steps === 1 ? 'space' : 'spaces'}!`, '#f5c842');
+    sfx('buy'); haptic([30, 50, 30]);
+    state.gameState = 'MOVING';      // nothing can be rolled in the beat before the walk
+    UIManager.updateUI();
+    setTimeout(() => {
+        _forcedRoute = opt.route.length ? opt.route.slice() : null;
+        _doMove(p, opt.steps);
+    }, 300);
+}
+
+// BACK from the map: the item goes back in the bag, unused, and the turn is
+// where it was before the bag was opened.
+export function cancelCustomDicePick() {
+    if (state.gameState !== 'DICE_PICK') return;
+    const p = state.players[state.activePlayer];
+    DicePicker.close();
+    const at = _customDiceSlot >= 0 ? Math.min(_customDiceSlot, p.inv.length) : p.inv.length;
+    p.inv.splice(at, 0, 'custom_dice');
+    _customDiceSlot = -1;
+    state.gameState = 'PRE_ROLL';
+    state.cameraState = 'FOLLOW';
+    UIManager.toast('🎯 Custom Dice kept.', '#94a3b8');
+    UIManager.updateUI();
+    UIManager.showSwipeZone();
+}
+
 export function confirmCustomDice(num) {
     ModalManager.closeAllModals();
+    _customDiceSlot = -1;
+    _checkContract(state.players[state.activePlayer], 'use_item', 'custom_dice');
     UIManager.toast(`🎯 Custom Dice: moving ${num} spaces!`, '#f5c842');
     sfx('buy'); haptic([30,50,30]);
     setTimeout(() => _doMove(state.players[state.activePlayer], num), 300);
@@ -2993,22 +3079,45 @@ function _offerAllyEncounter(player, onDone) {
     });
 }
 
-function _offerAllySteal(stealer, target, onDone) {
-    if (target.allies.length === 0) { onDone(); return; }
-    if (stealer.isBot) {
-        _startAllySteal(stealer, target, Bot.allyStealIndex(target), onDone);
-        return;
-    }
-    UIManager.showAllyStealModal(target, (allyIdx) => {
-        if (allyIdx < 0) { onDone(); return; }
-        _startAllySteal(stealer, target, allyIdx, onDone);
+// THE STEAL. Passing or landing on a rival who holds a buddy takes it, no
+// questions asked — one per move. Which one, when they hold two: the most
+// valuable by the same ranking the bots always used. The thief keeps the
+// buddy's clock and any Bodyguard charges it had left; if the thief's hands are
+// already full (MAX_ALLIES), _grantAlly lets their OLDEST buddy go, which is
+// the rule a claim has always followed.
+//
+// The rules change when the hop lands, not before: the victim's model is
+// hidden for the hop, and the host's snapshot (which carries allies) goes out
+// with the buddy already on the thief's side, so a phone that joined sees the
+// same order — buddy leaves, hops, lands, follows the thief.
+const BUDDY_VALUE = ['bodyguard', 'investor', 'banker', 'vendor', 'cabbie'];   // most → least
+function _bestBuddyIdx(p) {
+    let best = 0, rank = Infinity;
+    p.allies.forEach((a, i) => {
+        const r = BUDDY_VALUE.indexOf(a.type);
+        const k = r < 0 ? BUDDY_VALUE.length : r;
+        if (k < rank) { rank = k; best = i; }
     });
+    return best;
 }
 
-function _startAllySteal(stealer, target, allyIdx, onDone) {
-    const allyType = target.allies[allyIdx]?.type;
-    if (!allyType) { onDone(); return; }
-    _startAllyMinigame(stealer, allyType, true, { target, allyIdx }, onDone);
+function _stealBuddy(thief, victim, onDone) {
+    const buddy = victim.allies[_bestBuddyIdx(victim)];
+    if (!buddy) { onDone(); return; }
+    _buddyStolenThisMove = true;
+    state.gameState = 'ACKNOWLEDGE';
+    let committed = false;
+    Fx.play('buddySteal', { thief: thief.id, victim: victim.id, type: buddy.type }, () => {
+        if (committed) return;
+        committed = true;
+        const at = victim.allies.indexOf(buddy);
+        if (at >= 0) victim.allies.splice(at, 1);
+        if (buddy.mesh) { Renderer.detachAllyMesh(buddy.mesh); buddy.mesh = null; }
+        _grantAlly(thief, buddy.type, buddy.turnsRemaining, buddy.shieldCharges, { quiet: true });
+        _checkContract(thief, 'steal_ally');
+        UIManager.updateUI();
+        onDone();
+    });
 }
 
 function _startAllyMinigame(player, allyType, isSteal, stealCtx, onDone) {
@@ -3061,7 +3170,7 @@ function _startAllyMinigame(player, allyType, isSteal, stealCtx, onDone) {
     }, { title: '🤝 BUDDY DRAW' });
 }
 
-function _grantAlly(player, allyType, turnsRemaining, shieldCharges) {
+function _grantAlly(player, allyType, turnsRemaining, shieldCharges, { quiet = false } = {}) {
     if (player.allies.length >= MAX_ALLIES) {
         // Replace oldest ally (first in array)
         const old = player.allies.shift();
@@ -3073,7 +3182,8 @@ function _grantAlly(player, allyType, turnsRemaining, shieldCharges) {
     const mesh     = Renderer.attachAllyMesh(player, slotIdx, allyType);
     player.allies.push({ type: allyType, turnsRemaining: turnsRemaining || ALLY_TURNS, shieldCharges: charges, mesh });
     player.alliesClaimed++;
-    UIManager.toast(`${player.name} gained ${allyDef.icon} ${allyDef.name}!`, '#fbbf24');
+    // A steal announces itself (the buddySteal effect's own line, on every phone).
+    if (!quiet) UIManager.toast(`${player.name} gained ${allyDef.icon} ${allyDef.name}!`, '#fbbf24');
     UIManager.updateUI();
 }
 
@@ -3253,23 +3363,13 @@ function _startDuel(p, betAmount) {
         return;
     }
     state.pendingDuelBet = safe;
+    if (_botOnlyDuel(p, opp)) { _botDuel(p, opp, safe); return; }
     state.mgContext = 'duel';
     const duelSeats = [p.id, opp.id];
     UIManager.toast(`⚔️ DUEL! ${p.name} and ${opp.name} bet ${_coins(safe)}!`, '#ef4444');
     _contest(duelSeats, (winnerId) => {
         state.mgContext = null;
-        // A duel is between exactly these two, whoever else is in the match:
-        // the loser is the other duellist, not "whoever did not win".
-        const winner  = state.players[winnerId] === p || state.players[winnerId] === opp
-            ? state.players[winnerId] : p;
-        const loser   = winner === p ? opp : p;
-        const actual  = Math.min(state.pendingDuelBet, loser.coins);
-        loseCoins(loser, actual); earnCoins(winner, actual);
-        winner.duelsWon++;
-        UIManager.toast(`${winner.name} wins the duel! +${_coins(actual)}!`, '#fbbf24');
-        _checkContract(winner, 'duel_win');
-        state.pendingDuelBet = 0;
-        state.pendingDuelTarget = null;
+        const { winner } = _settleCoinDuel(p, opp, winnerId, true);
         state.gameState = 'ACKNOWLEDGE';
         Renderer.startPostMinigameFlyover(() => { state.cameraState = 'FOLLOW'; });
         // A duel is one of the two things that pays a Star Shard. The other is
@@ -3277,6 +3377,68 @@ function _startDuel(p, betAmount) {
         // a player with no coins and no route to an Office still has.
         _awardShard(winner, 'duel', () => Director.hold('POST_RESULT', finishTurn));
     }, { title: '⚔️ DUEL DRAW' });
+}
+
+/**
+ * Pay out a coin duel: the stake crosses from loser to winner. One body for the
+ * played duel and the bot-only one, so the two can never settle differently.
+ * A duel is between exactly these two, whoever else is in the match: the loser
+ * is the other duellist, not "whoever did not win".
+ */
+function _settleCoinDuel(p, opp, winnerId, announce) {
+    const winner  = state.players[winnerId] === p || state.players[winnerId] === opp
+        ? state.players[winnerId] : p;
+    const loser   = winner === p ? opp : p;
+    const actual  = Math.min(state.pendingDuelBet, loser.coins);
+    loseCoins(loser, actual); earnCoins(winner, actual);
+    winner.duelsWon++;
+    // The played duel says it in a toast; the bot duel's card says it instead.
+    if (announce) UIManager.toast(`${winner.name} wins the duel! +${_coins(actual)}!`, '#fbbf24');
+    _checkContract(winner, 'duel_win');
+    state.pendingDuelBet = 0;
+    state.pendingDuelTarget = null;
+    return { winner, loser, actual };
+}
+
+// BOT VS BOT: NOTHING TO WATCH.
+//
+// Caleb: "if two bots are dueling, I do not need to watch that. Show their
+// choice of who they play against, then show the victor." A duel is a bot-only
+// duel when neither seat is a person — offline that is `isBot`; online the
+// turn engine runs on the host alone, and there `isBot` is set exactly for the
+// seats no phone is playing (NetGame._beginMatch), so the same test holds.
+function _botOnlyDuel(p, opp) {
+    return !!(p && opp && p !== opp && p.isBot && opp.isBot);
+}
+
+/**
+ * The duel, told rather than played: the challenge card, then the winner card,
+ * then the turn carries on. About three seconds (SCENE.BOT_DUEL_*), on the
+ * Director so a paused match holds the card where it is.
+ *
+ * WHO WINS. Both bots play from the one difficulty profile (Bot.profile() —
+ * state.botDifficulty is match-wide), so neither has an edge over the other in
+ * any minigame and the fair result is an even draw — the same draw the board
+ * already uses when a contest has no game to play (_contest's fallback). The
+ * played version was not fairer: a bot-vs-bot minigame drives only slot 1's bot
+ * (MinigameManager: `isBot` describes one slot), leaving the other side idle.
+ *
+ * The stake and the payout are the played duel's own (Bot.duelBet,
+ * _settleCoinDuel, the Shard after), so the coins come out the same either way.
+ */
+function _botDuel(p, opp, stake) {
+    Fx.play('botDuel', { phase: 'face', a: p.id, b: opp.id, stake });
+    Director.hold('BOT_DUEL_FACE', () => {
+        const winnerId = Math.random() < 0.5 ? p.id : opp.id;
+        const { winner, actual } = _settleCoinDuel(p, opp, winnerId);
+        Fx.play('botDuel', { phase: 'result', a: p.id, b: opp.id, winner: winner.id, coins: actual });
+        _refreshWallets();
+        Director.hold('BOT_DUEL_RESULT', () => {
+            Fx.play('botDuel', { phase: 'clear' });
+            state.gameState = 'ACKNOWLEDGE';
+            _awardShard(winner, 'duel', () => Director.hold('POST_RESULT', finishTurn));
+        });
+    });
 }
 
 /**
@@ -3391,6 +3553,8 @@ Commands.define({
     dropConfirm:   confirmDrop,
     dropCancel:    cancelDrop,
     customDice:    confirmCustomDice,
+    customDicePick: confirmCustomDicePick,
+    customDiceBack: cancelCustomDicePick,
     msgContinue:   resolveMsgModal,
     passContinue:  resolvePassModal,
     gateRoll:      rollGate,

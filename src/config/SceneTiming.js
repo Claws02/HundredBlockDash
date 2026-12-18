@@ -86,6 +86,10 @@ export const SCENE = {
     GATE_RESUME:    1600,   // gate opened, before banked movement resumes
     SHOP_OPEN:       400,   // landing resolves, then the shop slides in
     DUEL_OPEN:       450,
+    // A duel between two bots is not played, it is told (ui/BotDuelCard.js):
+    // who picked whom, then who won. About three seconds for the pair.
+    BOT_DUEL_FACE:  1300,
+    BOT_DUEL_RESULT: 1700,
     WIN_SCREEN:     2800,   // final result modal before the win screen
 
     // ── UI element lifetimes ─────────────────────────────────────────────────
