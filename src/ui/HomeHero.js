@@ -38,7 +38,7 @@ const MAX_RATIO = 1.5;
 const TILE_R = 1.6, TILE_H = 0.4, TILE_TOP = TILE_H / 2;
 const HOP_EVERY = 2.2;            // seconds between one figure's hop and the next
 const HOP_LEN = 0.72;             // how long a hop takes
-const DIE_X = -4.3, DIE_Y = 4.0;     // the die hovers on the left, clear of the Star and the coins
+const DIE_X = -3.7, DIE_Y = 4.3;     // the die hovers on the left, clear of the Star and the coins
 
 // Where things stand (x, z). The four figures share the START tile, the way
 // tokens share a tile in a match (and so they can be big on a narrow phone);
@@ -62,7 +62,7 @@ const $ = id => document.getElementById(id);
 const stats = { running: false, mode: 'off', frames: 0, stills: 0, drawCalls: 0, triangles: 0,
                 avgMs: 0, maxMs: 0, builds: 0, contexts: 0, error: '' };
 let _scene = null, _cam = null, _gl = null, _canvas = null;
-let _figs = [], _spin = [], _die = null, _star = null, _charShadows = null;
+let _figs = [], _spin = [], _die = null, _star = null, _charShadows = null, _turnRing = null;
 let _raf = 0, _last = 0, _t0 = 0, _t = 0, _wired = false;
 let _msSum = 0, _msN = 0;
 const _o = new THREE.Object3D();
@@ -209,6 +209,7 @@ function _place() {
     _canvas.style.top = `${Math.round(top)}px`;
     _canvas.style.height = `${H}px`;
     _canvas.style.width = `${W}px`;
+    _canvas.classList.toggle('side', side);
     if (!_gl) return;
     _gl.setSize(W, H, false);
     _frameCamera(W, H, lift / H);
@@ -216,7 +217,7 @@ function _place() {
 
 // The points that must be on screen: the pad edges, the figures' heads at the
 // top of a hop, the die, the far end of the road and the Star.
-const _KEY = [[-3.6, 0, 2.4], [3.6, 0, 2.4], [0, 0, 4.1], [-3.3, 3.7, 0.35], [3.3, 3.7, 0.35], [-5.2, 4.9, -1.2],
+const _KEY = [[-3.6, 0, 2.4], [3.6, 0, 2.4], [0, 0, 4.1], [-3.3, 3.7, 0.35], [3.3, 3.7, 0.35], [-4.6, 5.2, -1.8],
               [0.4, 3.9, -13.6]].map(p => new THREE.Vector3(...p));
 const _v = new THREE.Vector3(), _aim = new THREE.Vector3();
 const TILT = 0.3;                          // radians above the horizon (~29°)
@@ -343,7 +344,7 @@ function _build() {
     _die = new THREE.Group();
     _die.add(new THREE.Mesh(_roundedBox(1.25, 1.25, 1.25, 0.24, 3), new THREE.MeshStandardMaterial({ color: 0xfdfdff, roughness: 0.35 })));
     _die.add(_pips(1.25));
-    _die.position.set(DIE_X, DIE_Y, -1.2);
+    _die.position.set(DIE_X, DIE_Y, -1.8);
     s.add(_die);
 
     // The cast.
@@ -358,6 +359,12 @@ function _build() {
         s.add(g);
         return g;
     });
+    // Whose turn it is: the gold ring a match puts under the player to move.
+    _turnRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.12, 32), new THREE.MeshBasicMaterial({
+        color: 0xffd23f, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+    _turnRing.rotation.x = -Math.PI / 2;
+    _turnRing.renderOrder = 2;
+    s.add(_turnRing);
     _charShadows = tileShadows(PADS.map(([x, z]) => [x, TILE_TOP + 0.01, z]), 1.9);
     s.add(_charShadows);
 
@@ -487,6 +494,9 @@ function _animate(t, dt) {
         _charShadows.setMatrixAt(i, _o.matrix);
     });
     _charShadows.instanceMatrix.needsUpdate = true;
+    _turnRing.position.set(PADS[turn][0], TILE_TOP + 0.03, PADS[turn][1]);
+    const pulse = 1 + 0.06 * Math.sin(t * 6);
+    _turnRing.scale.set(pulse, pulse, pulse);
     _o.scale.set(1, 1, 1);
 
     _spin.forEach(p => { p.m.rotation.y = t * p.sp + p.ph; p.m.position.y = p.base + 0.12 * Math.sin(t * 2 + p.ph); });

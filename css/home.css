@@ -45,6 +45,15 @@
     -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 80%, transparent 100%);
             mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 80%, transparent 100%);
 }
+/* Beside the doors (a phone on its side) it fades out on the right too. */
+.home-hero-canvas.side {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 80%, transparent 100%),
+                        linear-gradient(to right, #000 78%, transparent 100%);
+    -webkit-mask-composite: source-in;
+            mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 80%, transparent 100%),
+                        linear-gradient(to right, #000 78%, transparent 100%);
+            mask-composite: intersect;
+}
 #splash:not([data-panel="home"]) .home-hero-canvas,
 #splash.hero-off .home-hero-canvas { display: none; }
 
