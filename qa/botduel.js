@@ -127,9 +127,15 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
             const s = await page.evaluate(async () => {
                 const { state } = await import('/src/core/GameState.js');
                 const Card = await import('/src/ui/BotDuelCard.js');
-                const intro = document.getElementById('mg-intro-overlay');
-                const mgOpen = !!state.mgActive || state.mgContext === 'duel' || /^MINIGAME/.test(state.gameState)
-                    || !!(intro && getComputedStyle(intro).display !== 'none');
+                // A minigame opening: its intro card or layer on screen, the
+                // board handing over to it, or a duel context set. (Not
+                // MINIGAME_ACK or mgActive alone: a fast-resolved round can
+                // leave those behind on the way back to the board.)
+                const vis = id => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
+                const why = [vis('mg-intro-overlay') && 'intro', vis('minigame-layer') && 'layer',
+                             (state.gameState === 'MINIGAME_INTRO' || state.gameState === 'MINIGAME') && state.gameState,
+                             state.mgContext === 'duel' && 'duel-context'].filter(Boolean);
+                const mgOpen = why.length ? why.join('+') : '';
                 const fxs = window.__bd.fx.map(f => f.phase);
                 return { up: !!Card.readout(), mgOpen, gs: state.gameState, ap: state.activePlayer,
                          want: window.__bd.want, done: fxs.includes('clear') };
@@ -144,7 +150,7 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
             }
             // Only the duel's own window counts: once the card is down the turn
             // may hand on to a round that rightly opens a minigame of its own.
-            if (!s.done && s.mgOpen) mg = mg || s.gs;
+            if (!s.done && s.mgOpen) mg = mg || s.mgOpen;
             if (s.done && !cleared) cleared = { up: s.up, gs: s.gs };
             if (s.done && s.ap !== 1) { turnOn = { gs: s.gs, ap: s.ap }; break; }
             await page.waitForTimeout(90);
@@ -199,7 +205,7 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
     const b = await runBotDuel('reduce motion', true);
     ok('reduce motion: the card cuts in (no pop)', !!b.seen.face && b.seen.face.anim === 'none' && !!b.seen.result && b.seen.result.anim === 'none',
         `${b.seen.face && b.seen.face.anim} / ${b.seen.result && b.seen.result.anim}`);
-    ok('reduce motion: still no minigame and the turn moves on', !b.seen.mg && !!b.turnOn, JSON.stringify(b.turnOn));
+    ok('reduce motion: still no minigame and the turn moves on', !b.seen.mg && !!b.turnOn, `${b.seen.mg || 'no minigame'} · ${JSON.stringify(b.turnOn)}`);
     // Timed in the page from the beats themselves, on this run, which takes no
     // pictures and so never holds the match.
     const bf = k => b.out.fx.find(f => f.phase === k);
