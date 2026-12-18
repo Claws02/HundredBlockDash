@@ -166,12 +166,14 @@ const diag = page => page.evaluate(async () => {
         pages = [host, guest];
 
         // ---- lobby → join ----------------------------------------------------
+        await host.click('#btn-friends');   // ONLINE lives behind PLAY WITH FRIENDS
         await host.click('#btn-online');
         await host.click('#btn-lobby-host');
         await host.waitForFunction(() => document.getElementById('lobby').dataset.phase === 'room', null, { timeout: 15000 });
         const code = (await host.textContent('#lobby-code')).trim();
         await host.fill('#lobby-name', 'Host'); await host.dispatchEvent('#lobby-name', 'input');
 
+        await guest.click('#btn-friends');   // ONLINE lives behind PLAY WITH FRIENDS
         await guest.click('#btn-online');
         await guest.fill('#lobby-code-input', code);
         await guest.dispatchEvent('#lobby-code-input', 'input');

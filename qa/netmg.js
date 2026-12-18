@@ -85,11 +85,13 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
         const client = await newPage(ctx, 'client', errors);
         const pages = [host, client];
 
+        await host.click('#btn-friends');   // ONLINE lives behind PLAY WITH FRIENDS
         await host.click('#btn-online');
         await host.click('#btn-lobby-host');
         await host.waitForFunction(() => document.getElementById('lobby').dataset.phase === 'room', null, { timeout: 15000 });
         const code = (await host.textContent('#lobby-code')).trim();
 
+        await client.click('#btn-friends');   // ONLINE lives behind PLAY WITH FRIENDS
         await client.click('#btn-online');
         await client.fill('#lobby-code-input', code);
         await client.dispatchEvent('#lobby-code-input', 'input');

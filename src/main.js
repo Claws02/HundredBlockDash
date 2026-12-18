@@ -14,6 +14,7 @@ import * as Commands from './core/Commands.js';
 import { MG_INFO, MG_TYPES, MG_GENRES, MG_WIRE_ORDER,
          profileOf, surfacesOf, blockedReason } from './claw-core/config/MinigameRegistry.js';
 import * as Lobby from './ui/Lobby.js';
+import * as Home from './ui/Home.js';
 import * as MinigameLayout from './claw-core/config/MinigameLayout.js';
 import * as NetGame from './net/NetGame.js';
 import * as Session from './net/NetSession.js';
@@ -83,7 +84,7 @@ if (Storage.load('intent', null) === 'rematch') {
     Onboarding.maybeShowFirstRun();
 }
 
-// Splash: how-to-play / settings
+// Home: how-to-play / settings (the two round buttons in the corner)
 document.getElementById('btn-how-to-play').addEventListener('click', () => Onboarding.openHowToPlay());
 document.getElementById('btn-settings').addEventListener('click', () => Onboarding.openSettings());
 // In-game rules reference
@@ -163,6 +164,8 @@ document.getElementById('btn-next').addEventListener('click', () => GameControll
     }
     btn?.addEventListener('click', () => { btn.disabled = true; GameController.resumeMatch(); });
 }
+// Which panel of the home screen shows (PLAY / PLAY WITH FRIENDS sheets, BACK).
+Home.init();
 
 // ============================================================
 // CHARACTER SELECT
