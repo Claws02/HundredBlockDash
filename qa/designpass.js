@@ -15,7 +15,8 @@
 // Screens: PLAY set-up, PLAY WITH FRIENDS, how to play, settings, online lobby
 // (door and room), minigames arcade, character select, map select, the Dash
 // story card, pause, rules, map view, item shop, use an item, star offer,
-// turn banner, round banner, realm banner, minigame scoreboard (both pages),
+// turn banner, round banner, realm banner, minigame title card, minigame
+// scoreboard (scores, then coins),
 // loading cover, win screen, engine-missing error.
 //
 // usage: node qa/designpass.js        (pictures: qa/shot-designpass-*.png)
@@ -254,10 +255,16 @@ async function board(page, view, all) {
         await snap(page, view, 'realmbanner', '#realm-banner', { settle: 450 });
         await clear();
     }
-    // The minigame scoreboard: scores, then coins.
+    // The minigame title card, then the scoreboard: scores, then coins.
     await page.evaluate(async () => {
         const R = await import('/src/ui/SoloRound.js');
-        R.showResults('pancakes', [{ seat: 0, name: 'Player 1', score: 14 }, { seat: 1, name: 'Bot Bea', score: 9 }], 0, false, [], null);
+        R.showIntro('pancakes', [0, 1], true, null, {});
+    });
+    await snap(page, view, 'mgintro', '#solo-layer', { settle: 500 });
+    await page.evaluate(async () => {
+        const R = await import('/src/ui/SoloRound.js');
+        R.showResults('pancakes', [{ seat: 0, name: 'Player 1', score: 14 }, { seat: 1, name: 'Bot Bea', score: 9 }], 0, false, [],
+            [{ seat: 0, coins: 10 }, { seat: 1, coins: 5 }]);
     });
     await snap(page, view, 'mgscore', '#solo-layer', { settle: 500 });
     await page.waitForTimeout(4300);
