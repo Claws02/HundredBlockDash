@@ -33,6 +33,7 @@
     <link rel="stylesheet" href="css/cards.css">
     <link rel="stylesheet" href="css/hud.css">
     <link rel="stylesheet" href="css/screens.css">
+    <link rel="stylesheet" href="css/home.css">
 </head>
 <body>
     <div id="bg-gradient"></div>
@@ -46,6 +47,10 @@
          read is still here — src/ui/Home.js only decides which panel shows
          (#splash[data-panel] = home | play | friends). -->
     <div id="splash" data-panel="home">
+        <!-- The live board behind the front screen (src/ui/HomeHero.js): the
+             board's own tiles, a die, the Star and four of the cast, drawn over
+             #home-stage. Small, 30 fps at most, only while HOME shows. -->
+        <canvas id="home-hero-canvas" class="home-hero-canvas" aria-hidden="true"></canvas>
         <div class="home-corner">
             <button class="home-icon" id="btn-how-to-play" aria-label="How to play" title="How to play">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.4-1.5 1.1-1.5 2.1v.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18.6" r="1.5" fill="currentColor"/></svg>
@@ -58,8 +63,15 @@
             <div class="home-hero">
                 <div class="home-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
                 <div class="stitle bfont">HUNDRED<br>BLOCK<span> DASH</span></div>
-                <div class="home-tag">Roll · race · win the minigames</div>
+                <!-- What it is, in two seconds. -->
+                <div class="home-facts">
+                    <span class="hf"><i class="hf-dot" style="--c:#f5c842"></i>2–4 players</span>
+                    <span class="hf"><i class="hf-dot" style="--c:#60a5fa"></i><b id="home-mg-count">43</b>&nbsp;minigames</span>
+                    <span class="hf"><i class="hf-dot" style="--c:#4ade80"></i>Online or one phone</span>
+                </div>
             </div>
+            <!-- Empty on purpose: the gap the live board is drawn into. -->
+            <div class="home-stage" id="home-stage" aria-hidden="true"></div>
 
             <!-- The front: at most three big buttons (four with a match to resume). -->
             <div class="home-panel home-main" id="home-main">
@@ -73,13 +85,19 @@
                     <span class="hb-row"><svg class="hb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5Z" fill="currentColor"/></svg>PLAY</span>
                     <span class="hb-sub">You against 1–3 bots</span>
                 </button>
-                <button class="home-btn hb-friends bfont" id="btn-friends">
-                    <span class="hb-row"><svg class="hb-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8" r="3.3" fill="currentColor"/><circle cx="16.5" cy="9" r="2.7" fill="currentColor" opacity=".8"/><path d="M2.5 19.5c.4-3.6 2.9-5.6 6-5.6s5.6 2 6 5.6Z" fill="currentColor"/><path d="M15.3 13.6c2.9-.3 5.6 1.4 6.2 5.1h-5.2c-.1-2-.4-3.6-1-5.1Z" fill="currentColor" opacity=".8"/></svg>PLAY WITH FRIENDS</span>
-                    <span class="hb-sub">Same phone, tabletop or online</span>
-                </button>
-                <button class="home-btn hb-arcade bfont" id="btn-minigames">
-                    <span class="hb-row"><svg class="hb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.3l-.9 3.3a2.5 2.5 0 0 1-4.3 1L14.6 15H9.4l-2 2.6a2.5 2.5 0 0 1-4.3-1l-.9-3.3A5 5 0 0 1 7 7Z" fill="currentColor"/><path d="M7.5 9.6v3.6M5.7 11.4h3.6" stroke="#2a1046" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="10.3" r="1.1" fill="#2a1046"/><circle cx="17.9" cy="12.3" r="1.1" fill="#2a1046"/></svg>MINIGAMES</span>
-                </button>
+                <!-- The two other doors side by side, a step down from PLAY. -->
+                <div class="home-duo">
+                    <button class="home-btn hb-friends bfont" id="btn-friends">
+                        <svg class="hb-tile-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8" r="3.3" fill="currentColor"/><circle cx="16.5" cy="9" r="2.7" fill="currentColor" opacity=".8"/><path d="M2.5 19.5c.4-3.6 2.9-5.6 6-5.6s5.6 2 6 5.6Z" fill="currentColor"/><path d="M15.3 13.6c2.9-.3 5.6 1.4 6.2 5.1h-5.2c-.1-2-.4-3.6-1-5.1Z" fill="currentColor" opacity=".8"/></svg>
+                        <span class="hb-row">PLAY WITH FRIENDS</span>
+                        <span class="hb-sub">Same phone · online</span>
+                    </button>
+                    <button class="home-btn hb-arcade bfont" id="btn-minigames">
+                        <svg class="hb-tile-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.3l-.9 3.3a2.5 2.5 0 0 1-4.3 1L14.6 15H9.4l-2 2.6a2.5 2.5 0 0 1-4.3-1l-.9-3.3A5 5 0 0 1 7 7Z" fill="currentColor"/><path d="M7.5 9.6v3.6M5.7 11.4h3.6" stroke="#0b2a5c" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="10.3" r="1.1" fill="#0b2a5c"/><circle cx="17.9" cy="12.3" r="1.1" fill="#0b2a5c"/></svg>
+                        <span class="hb-row">MINIGAMES</span>
+                        <span class="hb-sub">Jump straight in</span>
+                    </button>
+                </div>
                 <div id="splash-stats" class="splash-stats" style="display:none;"></div>
             </div>
 

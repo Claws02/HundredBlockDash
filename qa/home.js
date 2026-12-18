@@ -18,6 +18,17 @@
 //      off the edge sideways, every button at least 44x44.
 //   9. Reduce motion: the panel fade is off.
 //  10. No page errors anywhere.
+//  H. The live board (src/ui/HomeHero.js), home v2:
+//     H1 it renders: frames advance, draw calls > 0, its canvas covers the
+//        stage, between the words and the buttons (phone, tablet, landscape)
+//     H2 PLAY is the most prominent thing: the biggest button by area, the
+//        gold one, in the bottom half (thumb zone)
+//     H3 every piece of text on the front is at least 14 px
+//     H4 nothing on the front is off the screen (phone and tablet)
+//     H5 it is cheap: ≤ 30 fps, draw calls and triangles under a budget
+//     H6 it stops: a sheet pauses it, leaving the splash throws its WebGL
+//        context away, coming back builds it again
+//     H7 reduce motion: one still frame, nothing loops, PLAY does not breathe
 //
 // usage: node qa/home.js        (pictures: qa/shot-home-*.png)
 // ============================================================
@@ -83,6 +94,32 @@ const tap = async (page, sel) => {   // a real tap at the element's centre, like
     await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
     await page.waitForTimeout(350);
 };
+// The live board's own counters (window.__homeHero) and where its canvas is.
+const hero = page => page.evaluate(() => {
+    const h = window.__homeHero || {};
+    const c = document.getElementById('home-hero-canvas'), st = document.getElementById('home-stage');
+    const r = c && c.getBoundingClientRect(), sr = st && st.getBoundingClientRect();
+    return { running: h.running, mode: h.mode, frames: h.frames, stills: h.stills, calls: h.drawCalls, tris: h.triangles,
+             ms: h.avgMs, maxMs: h.maxMs, contexts: h.contexts, error: h.error,
+             canvas: r ? { y: r.top, b: r.bottom, w: r.width, h: r.height, shown: getComputedStyle(c).display !== 'none' } : null,
+             stage: sr ? { y: sr.top, b: sr.bottom, h: sr.height } : null };
+});
+// The smallest text on the front panel and the title area, and anything that
+// pokes off the screen.
+const frontText = page => page.evaluate(() => {
+    const out = { small: [], off: [] }, W = innerWidth, H = innerHeight;
+    const roots = [document.querySelector('#splash .home-hero'), document.getElementById('home-main'), document.querySelector('#splash .home-corner')];
+    roots.forEach(root => root && root.querySelectorAll('*').forEach(el => {
+        if (!el.getClientRects().length) return;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none') return;
+        const own = [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+        const r = el.getBoundingClientRect();
+        if (own && parseFloat(cs.fontSize) < 14) out.small.push(`${el.className || el.tagName} ${cs.fontSize} "${el.textContent.trim().slice(0, 20)}"`);
+        if (own && (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1)) out.off.push(`${el.className || el.tagName} ${Math.round(r.left)},${Math.round(r.top)}-${Math.round(r.right)},${Math.round(r.bottom)}`);
+    }));
+    return out;
+});
 const overflowX = page => page.evaluate(() => {
     const s = document.getElementById('splash');
     return document.documentElement.scrollWidth > innerWidth + 1 || s.scrollWidth > s.clientWidth + 1;
@@ -113,6 +150,34 @@ const overflowX = page => page.evaluate(() => {
     ok('1 the title is on screen, whole', titleBox && titleBox.x >= 0 && titleBox.x + titleBox.width <= 390 && titleBox.y >= 0,
        titleBox && `${Math.round(titleBox.x)},${Math.round(titleBox.y)} ${Math.round(titleBox.width)}x${Math.round(titleBox.height)}`);
 
+    // ── H: the live board, phone ──
+    await page.waitForTimeout(1200);
+    let hv = await hero(page);
+    const f0 = hv.frames;
+    await page.waitForTimeout(2000);
+    hv = await hero(page);
+    const fps = (hv.frames - f0) / 2;
+    await page.screenshot({ path: path.join(__dirname, 'shot-home-hero.png') });
+    const playB = btns.find(b => b.id === 'btn-play');
+    ok('H1 the live board renders and moves', hv.mode === 'live' && hv.running && hv.frames > f0 && hv.calls > 10 && !hv.error,
+       `mode ${hv.mode} frames ${f0}→${hv.frames} calls ${hv.calls} ${hv.error || ''}`);
+    ok('H1 its canvas covers the stage, above the buttons', hv.canvas && hv.canvas.shown && hv.stage && hv.stage.h >= 150 &&
+       hv.canvas.w >= 389 && Math.abs(hv.canvas.b - hv.stage.b) < 2 && playB && hv.stage.b <= playB.y + 1,
+       JSON.stringify({ canvas: hv.canvas, stage: hv.stage, playTop: playB && Math.round(playB.y) }));
+    const area = b => b.w * b.h;
+    const biggest = main.slice().sort((a, b) => area(b) - area(a))[0];
+    const playBg = await page.evaluate(() => getComputedStyle(document.getElementById('btn-play')).backgroundImage);
+    ok('H2 PLAY is the most prominent thing: biggest, gold, in the bottom half',
+       biggest && biggest.id === 'btn-play' && main.every(b => b === biggest || area(b) < area(biggest) * 0.75) &&
+       /255, 216, 77|255, 240, 154/.test(playBg) && playB.y + playB.h / 2 > 844 / 2,
+       main.map(b => `${label(b)} ${Math.round(b.w)}x${Math.round(b.h)}`).join(' / ') + ` · centre y ${playB && Math.round(playB.y + playB.h / 2)}`);
+    let ft = await frontText(page);
+    ok('H3 phone: every piece of text on the front is at least 14 px', ft.small.length === 0, ft.small.slice(0, 6).join(' | ') || 'all ≥ 14 px');
+    ok('H4 phone: nothing on the front is off the screen', ft.off.length === 0, ft.off.slice(0, 6).join(' | ') || 'all inside 390x844');
+    ok('H5 cheap: ≤ 30 fps, ≤ 110 draw calls, ≤ 60k triangles', fps <= 33 && hv.calls <= 110 && hv.tris <= 60000,
+       `${fps.toFixed(1)} fps · ${hv.calls} draws · ${hv.tris} tris · ${hv.ms} ms avg render (max ${hv.maxMs}) in software GL`);
+    console.log(`  · home hero (phone): ${fps.toFixed(1)} fps, ${hv.calls} draw calls, ${hv.tris} triangles, ${hv.ms} ms avg render, ${hv.maxMs} ms max`);
+
     await tap(page, '[data-mode="1p"]');
     btns = await visibleButtons(page);
     const setup = { panel: await panel(page), players: await shown(page, '#players-select'), diff: await shown(page, '#difficulty-select'),
@@ -120,6 +185,11 @@ const overflowX = page => page.evaluate(() => {
                     defaults: await page.evaluate(() => [document.querySelector('[data-players].sel')?.dataset.players, document.querySelector('[data-diff].sel')?.dataset.diff]) };
     await page.screenshot({ path: path.join(__dirname, 'shot-home-setup.png') });
     ok('2 PLAY opens the set-up sheet: players, bot difficulty, NEXT, BACK', setup.panel === 'play' && setup.players && setup.diff && setup.next && setup.back && !setup.front, JSON.stringify(setup));
+    {
+        const a = await hero(page); await page.waitForTimeout(600); const b = await hero(page);
+        ok('H6 a sheet pauses the live board (no frames drawn behind it)', !b.running && b.mode === 'paused' && a.frames === b.frames && !b.canvas.shown,
+           `${b.mode} frames ${a.frames}→${b.frames}`);
+    }
     ok('2 set-up has sensible defaults (2 players, MEDIUM)', setup.defaults[0] === '2' && setup.defaults[1] === 'medium', setup.defaults.join(' '));
     ok('2 set-up: every button at least 44x44', small(btns).length === 0, small(btns).join(', ') || 'all ≥ 44');
     ok('2 set-up: NEXT is on the first screen', btns.some(b => b.id === 'btn-next' && b.bottom <= 844));
@@ -139,6 +209,11 @@ const overflowX = page => page.evaluate(() => {
                  splash: getComputedStyle(document.getElementById('splash')).display !== 'none',
                  style: state.playStyle, seats: state.players.length, diff: state.botDifficulty };
     });
+    {
+        const a = await hero(page); await page.waitForTimeout(600); const b = await hero(page);
+        ok('H6 leaving the splash stops it and frees its WebGL context', !b.running && b.mode === 'off' && a.frames === b.frames,
+           `${b.mode} frames ${a.frames}→${b.frames}`);
+    }
     ok('4 PLAY → NEXT (one tap, defaults) reaches character select as 1P', cs1.cs && !cs1.splash && cs1.style === '1p' && cs1.seats === 2 && cs1.diff === 'medium', JSON.stringify(cs1));
     await ctx.close();
 
@@ -180,6 +255,15 @@ const overflowX = page => page.evaluate(() => {
     await tap(page, '#btn-home-back');
     await tap(page, '#btn-minigames');
     ok('6 MINIGAMES opens the arcade', await shown(page, '#mg-select-overlay'));
+    {
+        const off = await hero(page);
+        await tap(page, '#btn-mg-select-back');
+        await page.waitForTimeout(900);
+        const back = await hero(page);
+        ok('H6 the arcade stops it; coming back to the front starts it again on a new context',
+           off.mode === 'off' && !off.running && back.mode === 'live' && back.running && back.frames > off.frames && back.contexts >= 2,
+           `in arcade ${off.mode} · back ${back.mode}, contexts ${back.contexts}, frames ${off.frames}→${back.frames}`);
+    }
     await ctx.close();
 
     // ── 7: a saved match ──
@@ -205,6 +289,19 @@ const overflowX = page => page.evaluate(() => {
         ok(`8 ${name}: nothing off the side`, !(await overflowX(page)) && btns.every(b => b.x >= 0 && b.right <= w + 1));
         ok(`8 ${name}: every button at least 44x44`, small(btns).length === 0, small(btns).join(', ') || 'all ≥ 44');
         ok(`8 ${name}: the main buttons are on the first screen`, mm.every(b => b.bottom <= h + 1), mm.map(b => `${label(b)} ${Math.round(b.bottom)}`).join(' | '));
+        {
+            await page.waitForTimeout(900);
+            const hv8 = await hero(page), ft8 = await frontText(page);
+            const top = mm.slice().sort((a, b) => a.y - b.y)[0];
+            ok(`H1 ${name}: the live board renders over its stage, above the buttons`, hv8.mode === 'live' && hv8.calls > 10 && hv8.stage && hv8.stage.h >= 140 &&
+               hv8.canvas.shown && Math.abs(hv8.canvas.b - hv8.stage.b) < 2 && (name === 'landscape' || (hv8.stage.b <= top.y + 1 && hv8.canvas.w >= w - 1)),
+               JSON.stringify({ mode: hv8.mode, calls: hv8.calls, canvas: hv8.canvas, stage: hv8.stage }));
+            ok(`H3 ${name}: every piece of text on the front is at least 14 px`, ft8.small.length === 0, ft8.small.slice(0, 6).join(' | ') || 'all ≥ 14 px');
+            ok(`H4 ${name}: nothing on the front is off the screen`, ft8.off.length === 0, ft8.off.slice(0, 6).join(' | ') || `all inside ${w}x${h}`);
+            const pb = mm.find(b => b.id === 'btn-play');
+            ok(`H2 ${name}: PLAY is the biggest button`, pb && mm.every(b => b === pb || b.w * b.h < pb.w * pb.h), mm.map(b => `${label(b)} ${Math.round(b.w)}x${Math.round(b.h)}`).join(' / '));
+            await page.screenshot({ path: path.join(__dirname, `shot-home-${name}.png`) });
+        }
         if (name === 'tablet') {
             await tap(page, '#btn-friends');
             await tap(page, '[data-mode="pass"]');
@@ -220,6 +317,15 @@ const overflowX = page => page.evaluate(() => {
 
     // ── 9: reduce motion ──
     ({ ctx, page } = await boot(browser, { reduced: true }));
+    {
+        await page.waitForTimeout(500);
+        const a = await hero(page); await page.waitForTimeout(1200); const b = await hero(page);
+        const breathe = await page.evaluate(() => getComputedStyle(document.getElementById('btn-play'), '::before').animationName);
+        ok('H7 reduce motion: the live board is one still frame and the shine on PLAY is off',
+           b.mode === 'still' && !b.running && b.stills >= 1 && a.frames === b.frames && breathe === 'none',
+           `mode ${b.mode} stills ${b.stills} frames ${a.frames}→${b.frames} shine ${breathe}`);
+        await page.screenshot({ path: path.join(__dirname, 'shot-home-still.png') });
+    }
     await tap(page, '[data-mode="1p"]');
     const anim = await page.evaluate(() => getComputedStyle(document.getElementById('home-setup')).animationName);
     ok('9 reduce motion: the panel opens without its fade', anim === 'none', anim);
