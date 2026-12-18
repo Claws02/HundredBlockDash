@@ -76,7 +76,7 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
             p.allies.forEach(a => { if (a.mesh) R.getScene().remove(a.mesh); });
             p.allies = [];
             const s = seats[i];
-            p.isBot = !!(s && s.bot);
+            p.isBot = false;   // set after the round card, so no bot rolls on its own
             p.pos = s ? s.pos : far[i * 3];
             p.prevPos = null;
             p.mesh.position.copy(R.getPos(p.pos));
@@ -93,6 +93,8 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
         // startPreRoll raises the round's buddy report; it would hide the board.
         await new Promise(r => setTimeout(r, 300));
         M.closeAllModals();
+        const card = document.getElementById('ally-arrival'); if (card) card.style.display = 'none';
+        state.players.forEach((p, i) => { p.isBot = !!(seats[i] && seats[i].bot); });
         state.cameraState = 'FOLLOW';
         R.snapCameraToActive();
         return true;
