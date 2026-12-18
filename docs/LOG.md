@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-17 · Home screen: three doors instead of nine buttons
+
+- **Did:** Caleb said the home screen had way too many buttons. Rebuilt the splash as PLAY (vs bots), PLAY WITH FRIENDS and MINIGAMES, with RESUME MATCH on top when a match is saved and HOW TO PLAY / SETTINGS as round corner icons (8 buttons on a fresh home before, 5 now). PLAY opens a set-up sheet (players and difficulty pre-picked, then NEXT); PLAY WITH FRIENDS opens SAME PHONE / TABLETOP / ONLINE. New look: thick buttons that press down, a 3D title, a still grid floor, no endless animation. Every old id and data-* attribute is kept. The lobby's ← BACK now returns to the friends sheet instead of a blank screen, and Android Back / Escape step back a sheet (`src/ui/Home.js`, `index.html`, `css/styles.css`, `src/main.js`, `src/ui/PauseMenu.js`).
+- **Verified:** new `qa/home.js` 40/40 at 390x844, 820x1180 and 844x390 (counts, 44 px targets, every path, saved match, reduce motion, no errors; run 50172305847). tabletopselect, seats and lobby pass through the friends sheet (run 50171528437); the auditplay tour gets through the menu into both maps (run 50172336723).
+- **Left:** the online probes got the same one-tap change as lobby.js; the Online workflow was dispatched on this branch. Phone check: open the game, tap PLAY then NEXT and land on character select in two taps; then PLAY WITH FRIENDS → ONLINE → ← BACK returns to the friends sheet.
+
 ## 2026-12-17 · Living Hundred Block Dash realms
 
 - **Did:** Caleb asked for living realms that stay light on phones. New `src/engine/RealmLife.js`: birds circling and deer and rabbits grazing in the woods, lava bubbles and rising embers in the Ember Wastes, fireflies and pulsing glowing mushrooms in the Fae Glade, drifting shards and an occasional comet in the Void. Seven draw calls in all (one InstancedMesh or Points per kind), moved in the vertex shader from one shared clock with nothing allocated per frame, no shadows, not raycastable. It freezes when the match is paused and under Battery saver, runs at 0.4 speed with no hops or comet under Reduce Motion, and kinds far from the camera are switched off. Built in `_buildHBDScene` (`Renderer.js`); City is untouched.
