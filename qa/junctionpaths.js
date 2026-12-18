@@ -32,6 +32,12 @@ async function boot(browser, map) {
     await page.addScriptTag({ content: AGENT });
     await page.waitForFunction(() => !!window.CITY_GRAPH_REF, null, { timeout: 30000 });
     await page.evaluate(() => window.__QA.bind());
+    // Star Territory is shelved for v1 (archived: its card is hidden from map
+    // select) but still registered; show its card for this page only.
+    await page.evaluate(async m => {
+        const { MAP_REGISTRY } = await import('/src/config/MapRegistry.js');
+        const e = MAP_REGISTRY.find(x => x.id === m); if (e) e.archived = false;
+    }, map);
     await page.evaluate(m => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: m, rounds: 6 }), map);
     let st = '';
     for (let i = 0; i < 400; i++) {
@@ -49,7 +55,8 @@ async function boot(browser, map) {
     }
     // The agent would answer the fork itself: from here on the probe plays.
     await page.evaluate(() => window.__QA.unbind && window.__QA.unbind());
-    return { page, errors, ready: st === 'READY' };
+    const sel = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.selectedMap).catch(() => '');
+    return { page, errors, ready: st === 'READY' && sel === map };
 }
 
 // Stand P1 on the space before fork `j` and roll `steps` for real: the fork
@@ -201,6 +208,7 @@ async function checkFork(page, map, j, tag, opts) {
     for (const map of ['city_circuit', 'star_territory']) {
         const { page, errors, ready } = await boot(browser, map);
         ok(`${map}: the match reaches P1's first roll`, ready);
+        if (!ready) await shot(page, `${map}-noboot`);
         if (!ready) { await page.close(); continue; }
         const forks = await page.evaluate(async () => Object.keys((await import('/src/config/ActiveMap.js')).branches()));
         // Two forks per board: the first checks the look and the motion, and is
