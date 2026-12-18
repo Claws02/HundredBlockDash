@@ -3,6 +3,54 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-18 · Every other screen in the home screen's look
+
+- **Did:** Caleb asked for the best visual design choices across the whole game. `css/panels.css` (loaded last) brings settings, how to play, rules, pause, the online lobby, the minigame arcade, character and map select, the Dash story card, the map view, the use-item list, the minigame title card and scoreboard, the banner lines, the win chart and the engine-missing cover onto the Home v2 look: purple sheets, gold and violet buttons with a lip, round back pills, a 14 px text floor and 44 px targets. On a phone on its side, the pause panel's QUIT TO MENU and the lobby's BACK are back on screen, the arcade splits into filters and games, and character select fits on one screen. The map sheet no longer blurs the live board. Inline styles on the engine-missing cover, run-length labels and item notes became classes. Per-screen audit: `hbd-review/design-audit-2026-12-18.md`.
+- **Verified:** new `qa/designpass.js` (26 screens upright, 17 on its side): 84/118 before, 130/130 after (run 50367045780); `screens` 166/166 (run 50366032186).
+- **Left:** Settings checkboxes and sliders keep the browser's look; lobby seat rows and character tiles were not pictured (they need a real room); on its side the realm banner's text runs under ROLL. Phone check: open Settings, the arcade and a match's pause menu, upright and on its side, and confirm every button is reachable.
+
+## 2026-12-18 · Toasts: one look for every pop-up line
+
+- **Did:** New `src/ui/Toasts.js` draws every `UIManager.toast()` line (about 50 call sites, unchanged) as one compact card: an icon chip per kind, 16 px white text, the acting seat's colour as the accent. It sits at the top under the measured HUD, safe-area aware and clear of the dice callout and turn banner, two on screen at most, queued, duplicates merged, slide and fade (a cut under Reduce Motion), auto-dismiss, and tap-to-dismiss that never blocks a button. Online, a seat's line shows on every phone and a "no" for one player only on theirs. The old pill CSS is removed.
+- **Verified:** `qa/toastlook.js` 87/87 (run 50368458409).
+- **Left:** On City the right-hand button column leaves room for one card at a time. Phone check: trigger a buddy and a coin line together on the race board; both cards sit under the round pill, away from ROLL, and a tap clears one.
+
+## 2026-12-18 · Custom Dice picks a space on the map
+
+- **Did:** Using a Custom Dice pulls the camera back and lights every space a 1-6 move can reach, both roads at a fork, each with a numbered pin (`src/ui/DicePicker.js`, `src/core/DiceReach.js`, `css/dicepick.css`). Tap one to mark it; CONFIRM walks that exact route with no fork question; BACK puts the item back in the bag (it used to waste it). Bots pick a space by what is on it (`Bot.customDicePick`). Online, the picker shows only on the deciding phone and the host re-checks the pick.
+- **Verified:** `qa/dicepick.js` 20/20 on City (run 50365486408): the lit set matches a separately worked-out reach (13 spaces), CONFIRM is 52 px, BACK keeps the item, the token stops on the picked space after two forks.
+- **Left:** Not run on HBD, Star Territory or two phones; neighbouring pins overlap a little. Phone check: in a City match use a Custom Dice a few spaces before a fork, tap a pin on the far road, then CONFIRM.
+
+## 2026-12-18 · Junction paths: trails, road labels, map recentre
+
+- **Did:** Each road out of a fork gets a pooled trail of flowing chevrons with its own colour and its own single, double or triple pattern (not colour alone), and a ring where the roll would stop (`src/engine/JunctionTrails.js`). Each road has an on-screen label saying what is down it, e.g. "Star in 7 · Shop in 3" (`src/ui/JunctionGuide.js`); cards show the same marks. The map has a RECENTRE button that frames the player and the fork. Trails hold still under Reduce Motion, Battery saver and pause, and later forks reuse the same meshes.
+- **Verified:** `qa/junctionpaths.js` 56/56 on City Circuit and Star Territory (run 50371057471): real rolls into forks, labels for every road, mesh reuse, drag then RECENTRE, a real card tap walking the chosen road.
+- **Left:** The map title still says "CITY MAP" on Star Territory; the pale Ring Road trail is faint on light ground. Phone check: at a City fork, open the map, drag it away, tap RECENTRE, then pick a road.
+
+## 2026-12-18 · Passing a rival steals their buddy
+
+- **Did:** Walking past or landing on a rival who holds a buddy now takes it automatically, for people and bots, one steal per move, with no offer or minigame. The buddy hops between tokens (`Fx` `buddySteal`, `SetPieces.buddySteal`, about 0.9 s, a slide under Reduce Motion) and a "stole" toast plays on every phone. A victim with two loses the more valuable one; a thief with full hands drops their oldest, as claims already do. `docs/BUDDIES.md` and `docs/TURN_FLOW.md` updated.
+- **Verified:** `qa/buddysteal.js` 20/20 (run 50367652069); `qa/buddy.js` 37/37 with its pass-by checks updated (now in the workflow).
+- **Left:** The old steal popup and its NetGame handler are unused and could be deleted. Phone check: with a joined phone, walk past a rival with a buddy; both phones show the hop and the toast.
+
+## 2026-12-18 · Map tour at the start of every match
+
+- **Did:** The opening sweep is now a captioned tour of the real board (`src/engine/MapTour.js`): start, the Star or a gold space, a shop, a junction and both its roads, a moving space, a hazard, the gate and the finish, with pooled highlight rings and one line per stop, about 18 s. SKIP (48 px, safe-area aware) goes straight to the first turn; Reduce Motion cuts instead of flying; a resumed match never replays it. Online, the host sends the stops through the `mapTour` effect and each phone plays and skips its own copy.
+- **Verified:** `qa/mapintro.js` 18/18 (run 50369959306): full City tour, SKIP to the first turn on HBD, no replay on resume, Reduce Motion cuts.
+- **Left:** The two-phone path and Star Territory's Star stop are not browser-tested. Phone check: start a City match, read a couple of captions, tap SKIP.
+
+## 2026-12-18 · Bot vs bot duels are told, not played
+
+- **Did:** A duel with no person in it no longer opens a minigame. A card of about 3 s shows who the challenger picked, then the winner (`src/ui/BotDuelCard.js`, `css/botduel.css`, `Fx` `botDuel`). The winner is the board's existing even draw for an unplayed contest; the stake pays out through the same `_settleCoinDuel` as a played duel. Reduce Motion drops the pop.
+- **Verified:** `qa/botduel.js` 23/23 (run 50367596066): no minigame, pick then winner, stake crosses exactly, a joined phone draws the card from the result beat alone, a human duel still opens the minigame.
+- **Left:** Online bot-vs-bot not run on two phones. Phone check: in a 3-bot match, watch a bot land on a duel next to another bot.
+
+## 2026-12-18 · Pause menu works after leaving the app
+
+- **Did:** Caleb left the app mid-match and came back to a paused game where no button worked. Cause: the pause menu opened over the minigame intro and result cards, where the minigame layer cancels every touch. It now stays off minigame screens, keeps its own touches, re-syncs with the match clock on coming back (pageshow, focus, app active; pagehide pauses too), and the "display was reset" notice comes down when the phone gives the graphics back (`src/ui/PauseMenu.js`, `src/engine/Renderer.js`).
+- **Verified:** new `qa/resumepause.js` with real touches 22/22 (run 50366206275): every pause button answers, Resume continues your roll and a bot's turn, context loss and restore recover, a minigame intro stays usable.
+- **Left:** A minigame round itself still doesn't truly pause while the app is away (claw-core's timers keep running); that needs a claw-core change. Phone check: leave the app for a minute on your turn and again during a minigame intro, come back, tap Resume and GOT IT.
+
 ## 2026-12-18 · Home: starfield only draws when seen; landscape board runs full height
 
 - **Did:** Caleb okayed both follow-ups from Home v2. The starfield behind the board (`_initBackground` in `src/ui/UIManager.js`) used to redraw every frame forever, even under the home screen and every opaque full-screen page. It now draws only while the page is in front, the district's sky lets stars through and no opaque screen covers it, at about 12 fps keyed to the clock (the twinkle speed is unchanged), and holds still under Battery saver or Reduce Motion. On a phone on its side the live board now fills the whole left side, top to bottom, with the logo, chips and doors stacked on the right (`css/home.css`, no lift in `src/ui/HomeHero.js`); with a saved match the chips step aside to fit three doors.
