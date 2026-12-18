@@ -151,6 +151,9 @@ export function qaAvoidPoint(p) { _qaAvoid = p || null; _place(); }
 function _pump() {
     // Cards someone deleted from outside (tests, a screen wipe) are gone.
     for (let i = _visible.length - 1; i >= 0; i--) if (!_visible[i].el.isConnected) { clearTimeout(_visible[i].timer); _visible.splice(i, 1); }
+    // A card still folding away hands over first: the next one slides in
+    // from above, and would ride over it.
+    if (_visible.some(t => t.leaving)) return;
     const room = _place();
     while (_waiting.length && _visible.filter(t => !t.leaving).length < room) _raise(_waiting.shift());
 }

@@ -182,11 +182,18 @@ function checkLayout(tag, m) {
 
     // The turn banner and the dice callout are up: a toast stays off both.
     await clear();
-    await page.evaluate(async () => { const UI = await import('/src/ui/UIManager.js'); const { state } = await import('/src/core/GameState.js'); UI.showTurnBanner(state.activePlayer); UI.showRollCallout(5); });
-    await page.waitForTimeout(350);
-    await fire(...KINDS.coinup); await fire(...KINDS.star);
-    await page.waitForTimeout(450);
-    const withHud = await page.evaluate(MEASURE);
+    // One evaluate, so the banner's own 1.7 s timer cannot take it down
+    // before the measurement.
+    const withHud = await page.evaluate(async ({ lines, MEASURE_SRC }) => {
+        const MEASURE = eval(MEASURE_SRC);
+        const UI = await import('/src/ui/UIManager.js');
+        const { state } = await import('/src/core/GameState.js');
+        UI.showTurnBanner(state.activePlayer); UI.showRollCallout(5);
+        await new Promise(r => setTimeout(r, 300));
+        lines.forEach(([m, c]) => UI.toast(m, c));
+        await new Promise(r => setTimeout(r, 450));
+        return MEASURE();
+    }, { lines: [KINDS.coinup, KINDS.star].map(([m, c]) => [NAMES(m, names), c]), MEASURE_SRC: MEASURE.toString() });
     ok('turn banner + dice callout up: both are measured', withHud.keep.some(k => /tb-card/.test(k.id)) && withHud.keep.some(k => /rc-card/.test(k.id)), withHud.keep.map(k => k.id).join(','));
     checkLayout('banner+dice', withHud);
     await shot(page, 'bannerdice');
