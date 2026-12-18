@@ -1960,6 +1960,31 @@ body.reduce-motion #junction-dock { animation: none; }
     padding: 6px 16px; font-size: calc(12px * var(--ts, 1)); letter-spacing: .8px;
 }
 #btn-junction-map:active { transform: scale(.96); }
+/* Road labels over each trail on the board (JunctionGuide.js): the road's
+   name, its pattern mark (› ›› ›››, the chevrons on its trail) and what is
+   down it. Kept on screen in the play view and the map view; a road off the
+   screen keeps its label pinned to the edge with an arrow pointing to it. */
+#junction-trail-labels { position: fixed; inset: 0; z-index: 55; pointer-events: none; display: none; }
+.jt-label {
+    position: absolute; left: 0; top: 0; max-width: 46vw;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 6px;
+    padding: 4px 10px; border-radius: 12px;
+    background: rgba(8,6,18,.86); border: 2px solid var(--jc, #94a3b8);
+    box-shadow: 0 4px 14px rgba(0,0,0,.55);
+    color: #fff; text-align: center; white-space: nowrap;
+}
+.jt-mark { color: var(--jc, #fff); font-size: calc(18px * var(--ts, 1)); line-height: 1; letter-spacing: -1px; }
+.jt-name { font-size: calc(14px * var(--ts, 1)); letter-spacing: .6px; line-height: 1.1; }
+.jt-note { flex-basis: 100%; font-family: 'Nunito', system-ui, sans-serif; font-weight: 800; font-size: calc(11px * var(--ts, 1)); color: var(--gold); }
+.jt-edge { display: none; font-style: normal; color: var(--jc, #fff); font-size: calc(14px * var(--ts, 1)); }
+.jt-label.jt-off { border-style: dashed; }
+.jt-label.jt-off .jt-edge { display: inline-block; }
+.j-mark { color: inherit; letter-spacing: -1px; }
+.j-note { font-family: 'Nunito', system-ui, sans-serif; font-size: calc(11px * var(--ts, 1)); font-weight: 800; color: var(--gold); }
+/* Back to the player and the fork after dragging the map away. */
+.map-actions { display: flex; gap: 8px; width: 100%; }
+.map-actions .btn-close-map { flex: 1 1 auto; }
+#btn-map-recenter { flex: 0 0 auto; width: auto; padding: 10px 14px; background: rgba(255,214,10,.18); border: 1px solid rgba(255,214,10,.55); }
 /* While a fork is open the choice is the whole screen: the action column, the
    bounty strip and the round counter step back. */
 body.junction-open #p1-actions, body.junction-open #p2-actions,
@@ -3044,7 +3069,7 @@ body:not(.tabletop-mode) #turn-banner.tb-show .tb-bottom.tb-mine {
 }
 /* A-04: every board-side control is at least 44 × 44 (CONTINUE, ENTER SHOP and
    LEAVE SHOP were 42 tall; ✕ was 34; ROTATE was 31 wide). */
-#modal-overlay button, .ob-x, #win-screen button, #btn-close-map, #btn-junction-map, .cb-actions button { min-height: 44px; }
+#modal-overlay button, .ob-x, #win-screen button, #btn-close-map, #btn-map-recenter, #btn-junction-map, .cb-actions button { min-height: 44px; }
 .ob-x, #btn-win-rotate { min-width: 44px; }
 #btn-resume { background: linear-gradient(135deg, #16a34a, #4ade80); color: #062012; margin-bottom: 10px; }
 #btn-resume .resume-sub { font-family: 'Nunito', system-ui, sans-serif; font-size: calc(13px * var(--ts, 1)); font-weight: 800; letter-spacing: .3px; opacity: .85; }

@@ -8,12 +8,20 @@
 // away from the fork for several spaces, in the colour of the card that names
 // it, with a ring on the space the roll would stop on.
 //
-// COST. One ribbon mesh and one ring per road (two or three roads), built once
-// when the fork opens and thrown away when it closes. The chevrons move by a
-// single shared time uniform read in the shader, so a frame is one float add —
-// no matrices, no allocation. Battery saver and Reduce Motion hold the time
-// still: the chevrons are still there, they just do not flow. The match being
-// paused holds it too, because the renderer passes dt = 0 then.
+// COST. A small pool of trail slots (one per road; a fork has two or three),
+// each with ONE mesh, ONE preallocated geometry and ONE material that live for
+// the whole session: a new fork rewrites the slot's vertex data in place and
+// sets its draw range, so no shader is compiled and nothing is allocated after
+// the first fork. The chevrons move by a single shared time uniform read in
+// the shader, so a frame is one float add. Battery saver and Reduce Motion
+// hold the time still: the chevrons are still there, they just do not flow.
+// The match being paused holds it too, because the renderer passes dt = 0.
+//
+// NOT COLOUR ALONE. Each slot has its own pattern as well as its own colour:
+// road 1 carries single chevrons, road 2 double chevrons, road 3 triple — the
+// same count of › marks that its card and its label on the board show — so a
+// player who cannot tell the colours apart still tells the roads apart, and
+// every chevron points the way the road runs.
 //
 // The ribbon's width is a uniform as well, so the map view (camera far up) can
 // fatten the trails without rebuilding anything.
@@ -23,32 +31,41 @@ import { TILE_TOP } from './TokenRest.js';
 
 const _time = { value: 0 };   // shared by every trail material
 const _wide = { value: 1 };   // 1 in play, more in the map view
-let _tex = null;              // the chevron, drawn once and kept
-let _ringGeo = null;          // the landing ring, shared
-let _trails = [];             // [{ mesh, ring, nodeId }]
+const _tex = [];              // chevron patterns (1, 2, 3 marks), drawn once each
+let _ringGeo = null;          // the landing ring, shared by every slot
+const _pool = [];             // trail slots, made on first use and kept
+let _live = 0;                // how many slots the open fork uses
 let _scene = null;
 
 const Y = TILE_TOP + 0.09;    // just above the tile tops
+const MAX_SEG = 192;          // segments a slot's geometry holds
+const SEG_LEN = 0.6;          // world units per segment, before the cap
 
-// A chevron pointing along +u: white fill, dark rim, transparent elsewhere.
-// The shader multiplies by the road's colour, so the rim reads dark on any
-// board and the fill reads as the card's colour.
-function _chevronTexture() {
-    if (_tex) return _tex;
+// `count` chevrons side by side, pointing along +u: white fill, dark rim,
+// transparent elsewhere. The shader multiplies by the road's colour, so the rim
+// reads dark on any board and the fill reads as the card's colour.
+function _chevronTexture(count) {
+    if (_tex[count]) return _tex[count];
     const c = document.createElement('canvas');
-    c.width = 64; c.height = 64;
+    c.width = 64 * count; c.height = 64;
     const g = c.getContext('2d');
-    g.clearRect(0, 0, 64, 64);
-    g.beginPath();
-    g.moveTo(14, 8); g.lineTo(44, 32); g.lineTo(14, 56); g.lineTo(26, 32); g.closePath();
+    g.clearRect(0, 0, c.width, 64);
     g.lineJoin = 'round';
-    g.lineWidth = 7; g.strokeStyle = 'rgba(10,14,24,0.95)'; g.stroke();
-    g.fillStyle = '#ffffff'; g.fill();
-    _tex = new THREE.CanvasTexture(c);
-    _tex.wrapS = THREE.RepeatWrapping;
-    _tex.wrapT = THREE.ClampToEdgeWrapping;
-    _tex.anisotropy = 4;
-    return _tex;
+    // Packed tighter than one per cell, so 2 and 3 read as a group (» ⋙).
+    const step = count === 1 ? 0 : 22;
+    const x0 = (c.width - (30 + step * (count - 1))) / 2 - 6;
+    for (let i = 0; i < count; i++) {
+        const x = x0 + i * step;
+        g.beginPath();
+        g.moveTo(x, 8); g.lineTo(x + 30, 32); g.lineTo(x, 56); g.lineTo(x + 12, 32); g.closePath();
+        g.lineWidth = 7; g.strokeStyle = 'rgba(10,14,24,0.95)'; g.stroke();
+        g.fillStyle = '#ffffff'; g.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.anisotropy = 4;
+    return (_tex[count] = t);
 }
 
 const VERT = `
@@ -84,6 +101,41 @@ void main() {
     gl_FragColor = vec4(col, a);
 }`;
 
+// Slot `i` (its pattern is i + 1 chevrons). Built once, reused at every fork.
+function _slot(i) {
+    if (_pool[i]) return _pool[i];
+    const V = (MAX_SEG + 1) * 2;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(V * 3), 3));
+    geo.setAttribute('aSide',    new THREE.BufferAttribute(new Float32Array(V * 3), 3));
+    geo.setAttribute('uv',       new THREE.BufferAttribute(new Float32Array(V * 2), 2));
+    geo.setAttribute('aU',       new THREE.BufferAttribute(new Float32Array(V), 1));
+    geo.setAttribute('aFrac',    new THREE.BufferAttribute(new Float32Array(V), 1));
+    const idx = new Uint16Array(MAX_SEG * 6);
+    for (let s = 0; s < MAX_SEG; s++) {
+        const a = s * 2;
+        idx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], s * 6);
+    }
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const uv = geo.attributes.uv.array;
+    for (let v = 0; v < V; v++) uv[v * 2 + 1] = v & 1;
+    const count = Math.min(3, i + 1);
+    const mat = new THREE.ShaderMaterial({
+        uniforms: { map: { value: _chevronTexture(count) }, uColor: { value: new THREE.Color() }, uTime: _time, uWide: _wide },
+        vertexShader: VERT, fragmentShader: FRAG,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    // The width is changed in the shader, so the bounds the culler would use
+    // are too small in the map view. Two or three meshes: just draw them.
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6;
+    if (!_ringGeo) { _ringGeo = new THREE.RingGeometry(1.25, 1.75, 40); _ringGeo.rotateX(-Math.PI / 2); }
+    const ring = new THREE.Mesh(_ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
+    ring.renderOrder = 7;
+    return (_pool[i] = { mesh, ring, count, nodeId: null, base: 1, halfW: 1 });
+}
+
 /**
  * Paint the roads.
  * @param scene  the board scene
@@ -94,42 +146,44 @@ export function show(scene, roads) {
     clear();
     if (!scene || !roads || !roads.length) return;
     _scene = scene;
-    const tex = _chevronTexture();
-    roads.forEach(r => {
+    roads.forEach((r, i) => {
         const pts = (r.points || []).filter(Boolean).map(p => new THREE.Vector3(p.x, Y, p.z));
         if (pts.length < 2) return;
-        const mesh = _ribbon(pts, r.color, tex);
-        if (!mesh) return;
-        mesh.userData = { nodeId: r.nodeId, junctionTrail: true };
-        scene.add(mesh);
-        let ring = null;
+        const S = _slot(i);
+        if (!_fill(S, pts)) return;
+        S.nodeId = r.nodeId;
+        S.mesh.material.uniforms.uColor.value.set(r.color);
+        S.mesh.userData = { nodeId: r.nodeId, junctionTrail: true };
+        scene.add(S.mesh);
+        S.hasRing = !!r.landAt;
         if (r.landAt) {
-            if (!_ringGeo) { _ringGeo = new THREE.RingGeometry(1.25, 1.75, 40); _ringGeo.rotateX(-Math.PI / 2); }
-            ring = new THREE.Mesh(_ringGeo, new THREE.MeshBasicMaterial({ color: r.color, transparent: true, opacity: 0.95, depthWrite: false }));
-            ring.position.set(r.landAt.x, Y + 0.02, r.landAt.z);
-            ring.renderOrder = 7;
-            ring.userData = { junctionTrailRing: true, nodeId: r.nodeId, base: mesh.userData.halfW / 1.1 };
-            ring.scale.setScalar(ring.userData.base);
-            scene.add(ring);
+            S.ring.material.color.set(r.color);
+            S.ring.position.set(r.landAt.x, Y + 0.02, r.landAt.z);
+            S.base = S.halfW / 1.1;
+            S.ring.scale.setScalar(S.base);
+            S.ring.userData = { junctionTrailRing: true, nodeId: r.nodeId };
+            scene.add(S.ring);
         }
-        _trails.push({ mesh, ring, nodeId: r.nodeId });
+        _live = i + 1;
     });
 }
 
-function _ribbon(pts, color, tex) {
+// Rewrite slot S's ribbon along `pts`. False when the road is too short.
+function _fill(S, pts) {
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     const len = curve.getLength();
-    if (!(len > 0.5)) return null;
-    // Width from how far apart the spaces are, so it suits both boards.
+    if (!(len > 0.5)) return false;
+    // Width from how far apart the spaces are, so it suits every board.
     let seg = 0;
     for (let i = 1; i < pts.length; i++) seg += pts[i].distanceTo(pts[i - 1]);
     seg /= (pts.length - 1);
     const halfW = Math.min(2.2, Math.max(0.9, seg * 0.2));
-    const spacing = halfW * 2.3;
-    const n = Math.max(2, Math.ceil(len / 0.6));
-    const pos = new Float32Array((n + 1) * 2 * 3), side = new Float32Array((n + 1) * 2 * 3);
-    const uv = new Float32Array((n + 1) * 2 * 2), au = new Float32Array((n + 1) * 2), fr = new Float32Array((n + 1) * 2);
-    const idx = [];
+    // One pattern cell is wider when it holds more chevrons, so each chevron
+    // keeps the same size on every road.
+    const spacing = halfW * (1.6 + 0.9 * S.count);
+    const n = Math.min(MAX_SEG, Math.max(2, Math.ceil(len / SEG_LEN)));
+    const A = S.mesh.geometry.attributes;
+    const pos = A.position.array, side = A.aSide.array, au = A.aU.array, fr = A.aFrac.array;
     const p = new THREE.Vector3(), t = new THREE.Vector3();
     for (let i = 0; i <= n; i++) {
         const f = i / n;
@@ -142,45 +196,29 @@ function _ribbon(pts, color, tex) {
             const v = i * 2 + k, s = k ? -1 : 1;
             pos[v * 3] = p.x; pos[v * 3 + 1] = Y; pos[v * 3 + 2] = p.z;
             side[v * 3] = sx * s; side[v * 3 + 1] = 0; side[v * 3 + 2] = sz * s;
-            uv[v * 2] = 0; uv[v * 2 + 1] = k ? 1 : 0;
             au[v] = (f * len) / spacing;
             fr[v] = f;
         }
-        if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('aSide', new THREE.BufferAttribute(side, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setAttribute('aU', new THREE.BufferAttribute(au, 1));
-    geo.setAttribute('aFrac', new THREE.BufferAttribute(fr, 1));
-    geo.setIndex(idx);
-    const mat = new THREE.ShaderMaterial({
-        uniforms: { map: { value: tex }, uColor: { value: new THREE.Color(color) }, uTime: _time, uWide: _wide },
-        vertexShader: VERT, fragmentShader: FRAG,
-        transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    // The width is changed in the shader, so the bounds the culler would use
-    // are too small in the map view. Two or three meshes: just draw them.
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 6;
-    mesh.userData.halfW = halfW;
-    return mesh;
+    A.position.needsUpdate = A.aSide.needsUpdate = A.aU.needsUpdate = A.aFrac.needsUpdate = true;
+    S.mesh.geometry.setDrawRange(0, n * 6);
+    S.halfW = halfW;
+    return true;
 }
 
-/** Take every trail down. Safe to call when there are none. */
+/** Take every trail down (the slots are kept for the next fork). */
 export function clear() {
-    _trails.forEach(({ mesh, ring }) => {
-        if (_scene) { _scene.remove(mesh); if (ring) _scene.remove(ring); }
-        mesh.geometry.dispose(); mesh.material.dispose();
-        if (ring) ring.material.dispose();
-    });
-    _trails = [];
+    for (let i = 0; i < _pool.length; i++) {
+        const S = _pool[i];
+        if (S.mesh.parent) S.mesh.parent.remove(S.mesh);
+        if (S.ring.parent) S.ring.parent.remove(S.ring);
+        S.nodeId = null; S.hasRing = false;
+    }
+    _live = 0;
     _time.value = 0;
 }
 
-export function active() { return _trails.length > 0; }
+export function active() { return _live > 0; }
 
 /**
  * Once a frame while trails are up. `flow` is false under Battery saver and
@@ -191,16 +229,21 @@ export function tick(dt, time, flow, mapView) {
     _wide.value = mapView ? 2.2 : 1;
     if (flow) _time.value = (_time.value + dt * 1.4) % 1000;
     const k = flow ? 1 + 0.12 * Math.sin(time * 5) : 1;
-    for (let i = 0; i < _trails.length; i++) {
-        const r = _trails[i].ring;
-        if (r) r.scale.setScalar(r.userData.base * k * (mapView ? 1.6 : 1));
+    for (let i = 0; i < _live; i++) {
+        const S = _pool[i];
+        if (S.hasRing) S.ring.scale.setScalar(S.base * k * (mapView ? 1.6 : 1));
     }
 }
 
-/** For probes: what is up, and its colours. */
+/** For probes: what is up, its colours and patterns. */
 export function describe() {
-    return _trails.map(({ mesh, ring, nodeId }) => ({
-        nodeId, color: mesh.material.uniforms.uColor.value.getHex(), visible: mesh.visible && !!mesh.parent,
-        ring: !!ring, time: _time.value, wide: _wide.value,
-    }));
+    const out = [];
+    for (let i = 0; i < _live; i++) {
+        const S = _pool[i];
+        if (!S.nodeId) continue;
+        out.push({ nodeId: S.nodeId, id: S.mesh.id, color: S.mesh.material.uniforms.uColor.value.getHex(),
+            visible: S.mesh.visible && !!S.mesh.parent, chevrons: S.count, ring: !!S.hasRing,
+            segs: S.mesh.geometry.drawRange.count / 6, time: _time.value, wide: _wide.value });
+    }
+    return out;
 }

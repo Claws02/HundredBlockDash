@@ -13,7 +13,7 @@ import { COUNTED_TYPES } from '../config/ContractPool.js';
 import { SCENE } from '../config/SceneTiming.js';
 import * as DualRead from './DualRead.js';
 import { toneFor, applyTone } from './CardTone.js';
-import { getPos, getTileMeshes, setMapCameraTarget, setMapOverview, mapCamera, onResize, getCamera,
+import { getPos, getTileMeshes, setMapCameraTarget, setMapOverview, setMapFrame, mapCamera, onResize, getCamera,
          clampMapTarget, worldToScreen, focusJunction, clearJunctionFocus,
          showJunctionMarkers, junctionMarkerScreens } from '../engine/Renderer.js';
 import * as ActiveMap from '../config/ActiveMap.js';
@@ -695,7 +695,7 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
                     aria-label="${(opt.short || opt.label || '').replace(/"/g, '')}, ${opt.spaces || ''} spaces. ${(opt.desc || '').replace(/"/g, '')}">
             <span class="j-head"><i>➤</i></span>
             <span class="j-label">
-                <span class="j-name bfont">${opt.short || opt.label}</span>
+                <span class="j-name bfont"><b class="j-mark">${JunctionGuide.markFor(i)}</b> ${opt.short || opt.label}</span>
                 <span class="j-meta">${opt.spaces ? `${opt.spaces} spaces` : ''}</span>
                 <span class="j-desc">${opt.desc || ''}</span>
                 ${note ? `<span class="j-note">${note}</span>` : ''}
@@ -1701,11 +1701,19 @@ export function openMap() {
     updateMapSlider({ keepCamera: !_isHBD() });
 }
 
-// The map flies back to the active player's token, as the slider would.
+// The map flies back to the active player's token, as the slider would. At a
+// fork it frames the player, the fork and every road's trail together, so the
+// choice being made is what comes back into view.
 export function recenterMap() {
     const slider = document.getElementById('map-slider');
     if (!slider) return;
     slider.value = _playerMapIndex();
+    if (_junction) {
+        const ids = [state.players[state.activePlayer].pos, _junction.junctionId, ...JunctionGuide.trailIds()];
+        setMapFrame(ids, _mapSheetFrac());
+        updateMapSlider({ keepCamera: true });
+        return;
+    }
     updateMapSlider();
 }
 

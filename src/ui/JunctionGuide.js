@@ -30,6 +30,7 @@ const MIN_TRAIL = 4;     // ...and at least, when the road is that long
 const MAX_WALK  = 16;    // how far to look for something worth naming
 
 let _labels = [];        // [{ el, nodeId, at: THREE.Vector3 }]
+let _trailIds = [];      // every space the trails cover
 let _box = null;
 let _limits = null;      // { top, bottom } in screen px, read when the view changes
 let _limitsFor = '';
@@ -89,6 +90,11 @@ export function roadInfo(junctionId, nodeId, stepsLeft) {
     };
 }
 
+/** The road's pattern mark: as many › as the chevrons painted on its trail
+ *  (road 1 ›, road 2 ››, road 3 ›››), on its card and its label too, so the
+ *  roads can be told apart without their colours. */
+export function markFor(i) { return '›'.repeat(Math.min(3, i + 1)); }
+
 /** "⭐ Star in 7 · 🛒 Shop in 3", or '' when the road holds nothing notable. */
 export function notesText(info) {
     return (info.notes || []).map(k => `${k.icon} ${k.name} in ${k.at}`).join(' · ');
@@ -102,6 +108,7 @@ export function notesText(info) {
  */
 export function show(roads) {
     hide();
+    _trailIds = roads.flatMap(r => r.info.trail);
     showJunctionTrails(roads.map(({ opt, color, info }) => ({
         nodeId: opt.nodeId, color, nodes: info.trail, landId: info.landId,
     })));
@@ -113,14 +120,14 @@ export function show(roads) {
         document.body.appendChild(_box);
     }
     _box.innerHTML = '';
-    _labels = roads.map(({ opt, color, info }) => {
+    _labels = roads.map(({ opt, color, info }, i) => {
         const el = document.createElement('div');
         el.className = 'jt-label';
         el.dataset.node = opt.nodeId;
         el.style.setProperty('--jc', '#' + color.toString(16).padStart(6, '0'));
         const name = (opt.label || opt.short || '').toUpperCase();
         const note = notesText(info);
-        el.innerHTML = `<i class="jt-edge">➤</i><b class="jt-name bfont">${opt.icon ? opt.icon + ' ' : ''}${_esc(name)}</b>`
+        el.innerHTML = `<i class="jt-edge">➤</i><b class="jt-mark bfont">${markFor(i)}</b><b class="jt-name bfont">${opt.icon ? opt.icon + ' ' : ''}${_esc(name)}</b>`
             + (note ? `<span class="jt-note">${_esc(note)}</span>` : '');
         _box.appendChild(el);
         return { el, nodeId: opt.nodeId, at: getPos(info.labelAt).clone(), x: -1, y: -1 };
@@ -132,10 +139,14 @@ export function show(roads) {
 
 export function hide() {
     _labels = [];
+    _trailIds = [];
     if (_box) { _box.innerHTML = ''; _box.style.display = 'none'; }
 }
 
 export function labelCount() { return _labels.length; }
+
+/** Every space the open fork's trails run through (for the map's recentre). */
+export function trailIds() { return _trailIds.slice(); }
 
 // Where on screen a label may sit: under the top HUD, above whichever panel
 // owns the bottom (the dock while choosing, the map sheet in the map view).
