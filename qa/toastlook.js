@@ -108,6 +108,14 @@ const MEASURE = () => {
     });
     return { keep, toasts, vw: innerWidth, vh: innerHeight };
 };
+// Wait until a toast has finished coming in (its fade is a CSS transition,
+// which under the CI's software GPU only advances as fast as frames do — the
+// first second after a board loads can be a frame or two per second). Then a
+// beat more, for a second card behind it.
+const settle = async page => {
+    await page.waitForFunction(() => [...document.querySelectorAll('#toast-box .tst')].some(e => +getComputedStyle(e).opacity > 0.95), null, { timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(250);
+};
 const hit = (a, b) => a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1;
 
 function checkLayout(tag, m) {
@@ -168,7 +176,7 @@ function checkLayout(tag, m) {
         await clear();
         await page.waitForTimeout(150);
         await fire(msg, color);
-        await page.waitForTimeout(450);
+        await settle(page);
         const m = await page.evaluate(MEASURE);
         ok(`${k}: shows`, m.toasts.length >= 1, JSON.stringify(m.toasts.map(t => t.text)));
         const t = m.toasts[0] || { cls: '', seat: '', t: 999 };
@@ -205,7 +213,7 @@ function checkLayout(tag, m) {
     await clear();
     await page.waitForTimeout(300);
     await fire(...KINDS.item);
-    await page.waitForTimeout(450);
+    await settle(page);
     const spot = await page.evaluate(() => {
         const el = document.querySelector('#toast-box .tst');
         if (!el) return null;
@@ -263,7 +271,7 @@ function checkLayout(tag, m) {
     // Two up at once, for the picture.
     await clear();
     await fire(...KINDS.coinup); await fire(...KINDS.buddy);
-    await page.waitForTimeout(500);
+    await settle(page);
     checkLayout('pair', await page.evaluate(MEASURE));
     await shot(page, 'pair');
 
@@ -355,7 +363,7 @@ function checkLayout(tag, m) {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForTimeout(1500);
     await fire(...KINDS.coinup); await fire(...KINDS.event);
-    await page.waitForTimeout(500);
+    await settle(page);
     const land = await page.evaluate(MEASURE);
     ok('landscape: toasts show', land.toasts.length >= 1, String(land.toasts.length));
     checkLayout('landscape', land);
@@ -375,7 +383,7 @@ function checkLayout(tag, m) {
         UI.toast(`${n} wins the duel! +6 coins!`, '#fbbf24', { urgent: true });
         UI.toast('🔓 Gate open — take your roll!', '#4ade80', { urgent: true });
     });
-    await city.page.waitForTimeout(500);
+    await settle(city.page);
     const cm = await city.page.evaluate(MEASURE);
     ok('city: toasts show', cm.toasts.length >= 1, String(cm.toasts.length));
     checkLayout('city', cm);
