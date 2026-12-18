@@ -2774,7 +2774,15 @@ function _watchContext(canvas) {
         el.querySelector('button').addEventListener('click', () => window.location.reload());
         document.body.appendChild(el);
     });
-    canvas.addEventListener('webglcontextrestored', () => { /* the reload above is the recovery */ });
+    // Often the phone hands the context back when the app comes to the front.
+    // three.js rebuilds its GPU state on its own then, so the board draws again
+    // and the match carries on from the pause menu: take the notice down. The
+    // reload stays the way out for a context that never comes back (the match
+    // is saved at the top of every turn, and the home screen offers it).
+    canvas.addEventListener('webglcontextrestored', () => {
+        const el = document.getElementById('ctx-lost');
+        if (el) el.remove();
+    });
 }
 
 // Frame time comes from requestAnimationFrame's own timestamp, the moment the

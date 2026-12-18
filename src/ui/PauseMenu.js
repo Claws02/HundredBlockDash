@@ -28,10 +28,22 @@ let _onQuit = null;
 
 function _online() { return typeof state.localSeat === 'number' || !!state.netReplica; }
 
+// A minigame is on screen: its intro card, the ready board, the round itself
+// or its result. state.mgActive alone is true only while a round is being
+// played, so the menu used to open over the intro card and the result card
+// too. That was the frozen pause after leaving the app: the minigame layer
+// cancels every touchstart on the page while gameState is MINIGAME or
+// MINIGAME_INTRO (it stops the browser scrolling and zooming mid-game), and a
+// phone makes no click from a touch whose touchstart was cancelled. The menu
+// showed, and none of its buttons could be pressed.
+function _inMinigame() {
+    return !!state.mgActive || state.gameState === 'MINIGAME' || state.gameState === 'MINIGAME_INTRO';
+}
+
 // A match is on the board: not the menus, not the win screen, not a minigame
 // (a minigame has its own clock and its own "paused by browser" notice).
 function _inMatch() {
-    return !!state.gameStarted && !state.mgActive &&
+    return !!state.gameStarted && !_inMinigame() &&
         !['INIT', 'WIN', 'GAME_OVER'].includes(state.gameState) &&
         getComputedStyle(document.getElementById('win-screen')).display === 'none';
 }
@@ -72,20 +84,44 @@ export function init({ onQuit }) {
         document.getElementById('pause-confirm').style.display = 'none';
     });
     document.getElementById('pause-quit-yes').addEventListener('click', () => { _onQuit && _onQuit(); });
+    // A touch on the menu is the menu's alone. Anything listening on the whole
+    // page that cancels touchstart (the minigame layer's gesture block is one)
+    // would otherwise stop the phone making a click from it, and every button
+    // here would go dead while still showing.
+    ov.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
 
     // The app went to the background: stop the match where it stands.
+    // pagehide as well: a page put in the back/forward cache may not get a
+    // visibilitychange first.
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) open({ quiet: true });
+        if (document.hidden) open({ quiet: true }); else _settle();
     });
+    window.addEventListener('pagehide', () => open({ quiet: true }));
+    window.addEventListener('pageshow', _settle);
+    window.addEventListener('focus', _settle);
     // Back (Android hardware Back in a wrapper, the browser's Back on the web)
     // opens the pause menu instead of leaving; Back again while it is open
     // resumes. A history entry is kept under the match for that to work.
+    // Over a minigame Back does nothing, and the entry is put back.
     window.addEventListener('popstate', () => {
-        if (!_inMatch() && !_open) return;
-        if (_open) close(); else open();
+        if (_open) close();
+        else if (_inMatch()) open();
+        else if (!(state.gameStarted && _inMinigame())) return;
         _guardHistory();
     });
     _wireNative();
+}
+
+// Back in front: the menu and the clock must agree. If the menu is up, the
+// match clock and the board stay stopped and the menu is showing; if a
+// minigame took the screen while the menu was up, the menu steps aside
+// (quietly, without the resume sound) rather than sit on top of it.
+function _settle() {
+    if (!_open) return;
+    if (!_inMatch()) { _close(true); return; }
+    Director.pause();
+    Renderer.setGamePaused(true);
+    document.getElementById('pause-overlay').style.display = 'flex';
 }
 
 // In the Capacitor build: Android's hardware Back and the OS telling us the app
@@ -97,12 +133,14 @@ function _wireNative() {
     App.addListener('backButton', () => {
         if (_open) { close(); return; }
         if (_inMatch()) { open(); return; }
+        // Mid-minigame Back must not close the app on the players.
+        if (state.gameStarted && _inMinigame()) return;
         // On the home screen's PLAY / FRIENDS sheet, Back is the sheet's ← BACK.
         if (Home.back()) return;
         // Anywhere else — the menus — Back leaves, as Android users expect.
         try { App.exitApp(); } catch (e) {}
     });
-    App.addListener('appStateChange', ({ isActive }) => { if (!isActive) open({ quiet: true }); });
+    App.addListener('appStateChange', ({ isActive }) => { if (!isActive) open({ quiet: true }); else _settle(); });
 }
 
 // Call when a match begins, so Back has something to pop.
@@ -128,11 +166,13 @@ export function open(opts = {}) {
     return true;
 }
 
-export function close() {
+export function close() { _close(false); }
+
+function _close(quiet) {
     if (!_open) return;
     _open = false;
     document.getElementById('pause-overlay').style.display = 'none';
     Renderer.setGamePaused(false);
     Director.resume();
-    sfx('go');
+    if (!quiet) sfx('go');
 }
