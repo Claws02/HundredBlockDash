@@ -1,0 +1,459 @@
+/* ============================================================
+   SCREENS — the minigame title card and the end-of-match podium
+   ============================================================
+   The look of the home screen carried onto the two screens either side of the
+   action: chunky buttons with a solid darker lip that presses down (gold for
+   the main action, violet for the second), rounded dark panels with a faint
+   inner border, 'Bebas Neue' for display and Nunito for reading.
+   Logic lives in src/ui/IntroCard.js (title card) and src/core/WinScreen.js.
+   Nothing here loops: the only motion is a button press and the one-shot
+   entrances that were already there, and reduce motion stills those. */
+
+/* ── Shared: the chunky buttons ─────────────────────────────────────────── */
+#mg-intro-overlay .btn-close.primary,
+#solo-layer #btn-solo-go,
+#win-screen #btn-rematch,
+#win-screen #btn-main-menu,
+#mg-intro-overlay .btn-close.mg-practice-btn {
+    position: relative; display: block; width: 100%; min-height: 58px;
+    margin: 14px 0 0; padding: 10px 18px; border: none !important; border-radius: 18px;
+    font-family: 'Bebas Neue', Impact, sans-serif; font-size: calc(28px * var(--ts, 1));
+    letter-spacing: 1.5px; line-height: 1; cursor: pointer; overflow: hidden;
+    transition: transform .08s ease, box-shadow .08s ease !important;
+    -webkit-tap-highlight-color: transparent;
+}
+/* Gold: the one thing to press. */
+#mg-intro-overlay .btn-close.primary,
+#solo-layer #btn-solo-go,
+#win-screen #btn-rematch {
+    color: #2a1300 !important;
+    background: linear-gradient(180deg, #ffe680 0%, #f8cf45 45%, #e9a512 100%) !important;
+    box-shadow: 0 6px 0 #a86b05, 0 12px 26px rgba(245,170,30,.30), inset 0 -3px 0 rgba(160,90,0,.22) !important;
+}
+#mg-intro-overlay .btn-close.primary:active,
+#solo-layer #btn-solo-go:active,
+#win-screen #btn-rematch:active {
+    transform: translateY(4px) !important;
+    box-shadow: 0 2px 0 #a86b05, 0 5px 12px rgba(245,170,30,.26), inset 0 -3px 0 rgba(160,90,0,.22) !important;
+}
+/* Violet: the other way out. */
+#win-screen #btn-main-menu,
+#mg-intro-overlay .btn-close.mg-practice-btn {
+    color: #fff !important; font-size: calc(24px * var(--ts, 1));
+    background: linear-gradient(180deg, #a47bff 0%, #7c3aed 55%, #6420d4 100%) !important;
+    box-shadow: 0 5px 0 #3f1592, 0 10px 22px rgba(76,29,149,.42), inset 0 -3px 0 rgba(40,10,100,.25) !important;
+}
+#win-screen #btn-main-menu:active,
+#mg-intro-overlay .btn-close.mg-practice-btn:active {
+    transform: translateY(4px) !important;
+    box-shadow: 0 1px 0 #3f1592, 0 4px 10px rgba(76,29,149,.4) !important;
+}
+/* Gloss on the upper half, as on the home buttons. */
+#mg-intro-overlay .btn-close.primary::after,
+#solo-layer #btn-solo-go::after,
+#win-screen #btn-rematch::after,
+#win-screen #btn-main-menu::after,
+#mg-intro-overlay .btn-close.mg-practice-btn::after {
+    content: ''; position: absolute; inset: 0 0 54% 0; pointer-events: none;
+    border-radius: 18px 18px 40% 40% / 18px 18px 14px 14px;
+    background: linear-gradient(to bottom, rgba(255,255,255,.24), rgba(255,255,255,0));
+}
+/* Pressed and waiting for the other side: green, sunk, still readable. */
+#mg-intro-overlay .btn-close.primary.dual-done,
+#solo-layer #btn-solo-go.is-waiting {
+    color: #04260f !important; opacity: 1;
+    background: linear-gradient(180deg, #a3f5c0 0%, #3ddc79 48%, #16a34a 100%) !important;
+    box-shadow: 0 2px 0 #0c6a30, inset 0 -3px 0 rgba(0,80,30,.22) !important;
+    transform: translateY(4px);
+}
+
+/* ── The minigame title card ────────────────────────────────────────────── */
+#mg-intro-overlay {
+    background: radial-gradient(120% 70% at 50% 0%, #2b1356 0%, #140a2c 55%, #07040f 100%);
+    overflow-y: auto; justify-content: center; justify-content: safe center;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+#mg-intro-steps { flex: 0 0 auto; margin-bottom: 14px; }
+#mg-intro-content { flex: 0 0 auto; }
+
+/* The card itself, once a game is dealt (during the reel it stays bare). */
+#mg-page-info.mgx-on,
+#mg-intro-content .dual-mirror.mgx-on,
+#mg-page-hold {
+    background: linear-gradient(180deg, rgba(36,20,70,.94), rgba(18,10,38,.96));
+    border-radius: 24px; padding: 0 16px 18px;
+    border: 1px solid rgba(255,255,255,.10);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 18px 40px rgba(0,0,0,.45);
+    overflow: hidden;
+}
+#mg-page-hold { padding-top: 18px; }
+
+/* The band: the game's colour, its icon big on a stripe pattern. A still. */
+.mgx-band { display: none; }
+.mgx-on > .mgx-band {
+    display: block; position: relative; height: 104px; margin: 0 -16px; overflow: hidden;
+    background:
+        repeating-linear-gradient(135deg, rgba(255,255,255,.08) 0 12px, rgba(255,255,255,0) 12px 26px),
+        radial-gradient(130% 150% at 50% 0%,
+            hsl(var(--mg-h, 45) 88% 64%) 0%, hsl(var(--mg-h, 45) 76% 44%) 48%,
+            hsl(calc(var(--mg-h, 45) + 28) 72% 22%) 100%);
+    border-bottom: 1px solid rgba(255,255,255,.18);
+}
+.mgx-on > .mgx-band::before,
+.mgx-on > .mgx-band::after {
+    content: attr(data-icon); position: absolute; line-height: 1; opacity: .24;
+    filter: saturate(.6);
+}
+.mgx-on > .mgx-band::before { right: -14px; top: -20px; font-size: 118px; transform: rotate(-14deg); }
+.mgx-on > .mgx-band::after  { left: -12px; bottom: -34px; font-size: 92px; transform: rotate(12deg); }
+
+/* The icon as a medallion sitting on the band's edge. */
+.mgx-on .mgx-medal {
+    position: relative; z-index: 1;
+    width: 92px; height: 92px; margin: -50px auto 8px !important;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(50px * var(--ts, 1)) !important; line-height: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, hsl(var(--mg-h, 45) 55% 32%), #160b2e 72%);
+    border: 4px solid hsl(var(--mg-h, 45) 85% 66%);
+    box-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 26px hsl(var(--mg-h, 45) 90% 55% / .45);
+}
+.mgx-on .mg-intro-title {
+    font-size: calc(48px * var(--ts, 1)); line-height: .95; margin-bottom: 10px;
+    letter-spacing: 2px; text-shadow: 0 3px 0 rgba(0,0,0,.4), 0 0 18px rgba(245,200,66,.45);
+}
+
+/* The rules as rows: how to win, the controls, how to hold it. */
+.mgx-rules { display: none; }
+.mgx-on > .mgx-rules {
+    display: flex; flex-direction: column; gap: 8px; margin: 4px 0 6px; text-align: left;
+}
+.mgx-row {
+    display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px;
+    border-radius: 14px; background: rgba(255,255,255,.05);
+    border: 1px solid rgba(255,255,255,.08);
+}
+.mgx-ic {
+    flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(18px * var(--ts, 1)); line-height: 1;
+    background: hsl(var(--mg-h, 45) 70% 50% / .22); border: 1px solid hsl(var(--mg-h, 45) 80% 65% / .4);
+}
+.mgx-row > div { min-width: 0; flex: 1 1 auto; }
+.mgx-row b {
+    display: block; font-family: 'Bebas Neue', Impact, sans-serif; font-weight: 400;
+    font-size: calc(15px * var(--ts, 1)); letter-spacing: 1.4px; line-height: 1.1;
+    color: hsl(var(--mg-h, 45) 90% 78%);
+}
+.mgx-row p {
+    margin: 2px 0 0; font-family: 'Nunito', system-ui, sans-serif; font-weight: 700;
+    font-size: calc(15px * var(--ts, 1)); line-height: 1.3; color: rgba(255,255,255,.9);
+}
+.mgx-row.mgx-win p { color: #fff; font-weight: 800; }
+.mgx-ctls { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 1px; }
+.mgx-ctl {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 2px;
+    border-radius: 999px; background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.16);
+    font-family: 'Bebas Neue', Impact, sans-serif; font-size: calc(15px * var(--ts, 1));
+    letter-spacing: 1px; color: #fff; line-height: 1.2;
+}
+.mgx-ctl i { font-style: normal; font-size: calc(14px * var(--ts, 1)); }
+
+/* The paragraph, one tap away. */
+.mgx-more { display: none; }
+.mgx-on > .mgx-more {
+    display: inline-block; min-height: 44px; margin: 0 auto 2px; padding: 8px 16px;
+    background: none; border: none; cursor: pointer;
+    font-family: 'Bebas Neue', Impact, sans-serif; font-size: calc(16px * var(--ts, 1));
+    letter-spacing: 1.2px; color: rgba(255,255,255,.6);
+}
+.mgx-on:not(.mgx-open) .mgx-desc { display: none; }
+.mgx-on .mg-intro-desc.mgx-desc {
+    font-size: calc(15px * var(--ts, 1)) !important; text-align: left; max-width: none !important;
+    margin: 0 0 10px !important; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.22);
+}
+
+/* Who is playing, in their colours. */
+.mgx-players { display: none; }
+.mgx-on > .mgx-players {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+    margin: 6px 0 2px;
+}
+.mgx-pl {
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 8px;
+    border-radius: 999px; background: rgba(255,255,255,.06);
+    border: 2px solid var(--pc, rgba(255,255,255,.3));
+    font-family: 'Nunito', system-ui, sans-serif; font-weight: 800;
+    font-size: calc(15px * var(--ts, 1)); color: #fff; max-width: 46%;
+    white-space: nowrap; overflow: hidden;
+}
+.mgx-pl i { flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%; background: var(--pc, #fff); box-shadow: 0 0 10px var(--pc, #fff); }
+.mgx-vs { font-family: 'Bebas Neue', Impact, sans-serif; font-size: calc(20px * var(--ts, 1)); color: var(--gold); letter-spacing: 1px; }
+
+/* The hold page wears the same card. */
+#mg-page-hold .orient-name { color: var(--gold); }
+
+/* Tabletop: two copies share the screen, so each keeps only what decides the
+   round — the band, the name, how to win and the button. */
+#mg-intro-content.dual-mode .mgx-on > .mgx-band { height: 40px; }
+#mg-intro-content.dual-mode .mgx-on > .mgx-band::before,
+#mg-intro-content.dual-mode .mgx-on > .mgx-band::after { display: none; }
+#mg-intro-content.dual-mode .mgx-on .mgx-medal {
+    width: 52px; height: 52px; margin: -28px auto 4px !important; border-width: 3px;
+    font-size: calc(28px * var(--ts, 1)) !important;
+}
+#mg-intro-content.dual-mode .mgx-on .mg-intro-title { font-size: calc(32px * var(--ts, 1)); margin-bottom: 6px; }
+#mg-intro-content.dual-mode .mgx-row.mgx-how,
+#mg-intro-content.dual-mode .mgx-row.mgx-hold,
+#mg-intro-content.dual-mode .mgx-on > .mgx-players,
+#mg-intro-content.dual-mode .mgx-on > .mgx-more { display: none; }
+#mg-intro-content.dual-mode .mgx-row { padding: 6px 10px; }
+#mg-intro-content.dual-mode .mgx-row p { font-size: calc(14px * var(--ts, 1)); }
+#mg-intro-content.dual-mode .btn-close.primary,
+#mg-intro-content.dual-mode .btn-close.mg-practice-btn { min-height: 46px; font-size: calc(21px * var(--ts, 1)); margin-top: 8px; }
+#mg-intro-content.dual-mode .mgx-card.mgx-on { padding: 0 12px 10px; }
+
+/* ── The across-phones card (SoloRound) ─────────────────────────────────── */
+#solo-layer {
+    background: radial-gradient(120% 70% at 50% 0%, #2b1356 0%, #140a2c 55%, #07040f 100%);
+    overflow-y: auto; align-items: center; align-items: safe center;
+}
+.solo-card.mgx-on {
+    gap: 8px; padding: 0 16px 18px; overflow: hidden; margin: auto 0;
+    background: linear-gradient(180deg, rgba(36,20,70,.94), rgba(18,10,38,.96));
+    border-radius: 24px; border: 1px solid rgba(255,255,255,.10);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 18px 40px rgba(0,0,0,.45);
+}
+.solo-card.mgx-on > .mgx-band { order: -2; align-self: stretch; }
+.solo-card.mgx-on #solo-icon { order: -1; }
+.solo-card.mgx-on .solo-title { font-size: calc(42px * var(--ts, 1)); line-height: .95; color: var(--gold); text-shadow: 0 3px 0 rgba(0,0,0,.4); }
+.solo-card.mgx-on > .mgx-rules { align-self: stretch; }
+.solo-card.mgx-on #solo-desc { text-align: left; font-size: calc(15px * var(--ts, 1)); padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.22); }
+.solo-card.mgx-on .solo-players .sp { font-size: calc(15px * var(--ts, 1)); padding: 6px 12px; border-left-width: 4px; }
+.solo-card.mgx-on .solo-note { font-size: calc(14px * var(--ts, 1)); }
+.solo-card.mgx-on .solo-wait { font-size: calc(14px * var(--ts, 1)); }
+#solo-layer #btn-solo-go { margin-top: 8px; }
+.solo-card.mgx-on #solo-icon.mgx-medal { margin-bottom: 0 !important; }
+
+/* ── The end-of-match podium ────────────────────────────────────────────── */
+#win-screen {
+    background:
+        radial-gradient(90% 50% at 50% 0%, rgba(245,200,66,.18) 0%, rgba(245,200,66,0) 70%),
+        radial-gradient(120% 80% at 50% 10%, #2b1356 0%, #140a2c 60%, #07040f 100%);
+}
+#win-screen .win-inner { gap: 12px; padding: 14px 16px 0; overflow-y: auto; overflow-x: hidden; }
+#win-screen.portrait .win-inner { height: 100vh; height: 100dvh; padding-bottom: 0; }
+#win-screen:not(.portrait) .win-inner { width: 100vh; width: 100dvh; padding: 10px 18px 0; gap: 10px; }
+
+/* ROTATE: a round icon in the corner, clear of everything. */
+#win-screen .win-rotate {
+    top: 10px; right: 10px; width: 44px; height: 44px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; font-family: 'Nunito', system-ui, sans-serif; font-size: calc(22px * var(--ts, 1));
+    color: #fff; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.22);
+    box-shadow: 0 3px 0 rgba(0,0,0,.38);
+}
+#win-screen .win-rotate:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.38); }
+
+/* The winner: their piece under the crown, name, total. */
+#win-screen .win-head {
+    flex: 0 0 auto; width: 100%; padding: 0 52px; box-sizing: border-box;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+}
+.win-hero { position: relative; width: 132px; height: 132px; flex: 0 0 auto; margin-top: 26px; }
+.win-hero::before {   /* the plinth glow behind the piece */
+    content: ''; position: absolute; inset: 10px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 55%, rgba(245,200,66,.42), rgba(245,200,66,0) 70%);
+}
+.win-portrait {
+    position: relative; width: 100%; height: 100%; object-fit: contain; display: block;
+    opacity: 0; transition: opacity .3s ease;
+    filter: drop-shadow(0 8px 10px rgba(0,0,0,.5));
+}
+.win-portrait.is-on { opacity: 1; }
+#win-screen .win-hero .win-crown {
+    position: absolute; left: 0; right: 0; top: -30px; text-align: center;
+    font-size: calc(48px * var(--ts, 1)) !important; margin: 0; line-height: 1;
+}
+/* No piece (no WebGL): the crown takes the middle instead. */
+#win-screen .win-hero:has(.win-portrait:not(.is-on)) .win-crown { top: 30px; font-size: calc(64px * var(--ts, 1)) !important; }
+.win-head-text { min-width: 0; max-width: 100%; }
+#win-screen .win-name {
+    font-size: calc(46px * var(--ts, 1)) !important; line-height: .95; letter-spacing: 2px;
+    overflow-wrap: anywhere; margin: 0;
+}
+#win-screen .win-subtitle {
+    font-family: 'Bebas Neue', Impact, sans-serif; font-size: calc(20px * var(--ts, 1));
+    letter-spacing: 2px; color: rgba(255,255,255,.8); margin: 2px 0 0;
+}
+.win-total {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 8px;
+    padding: 4px 18px 2px; border-radius: 999px;
+    font-size: calc(22px * var(--ts, 1)); letter-spacing: 1.5px; color: #2a1300;
+    background: linear-gradient(180deg, #ffe680 0%, #f8cf45 50%, #e9a512 100%);
+    box-shadow: 0 4px 0 #a86b05, 0 0 22px rgba(245,200,66,.35);
+}
+.win-total:empty { display: none; }
+.win-total b { font-weight: 400; font-size: calc(32px * var(--ts, 1)); line-height: 1; }
+.win-total i { font-style: normal; font-size: calc(22px * var(--ts, 1)); }
+
+/* The table: cards, then the chart on its own full-width row. */
+#win-screen .win-body {
+    flex: 0 0 auto; display: flex; flex-direction: column; gap: 12px; width: 100%;
+    min-height: 0; overflow: visible;
+}
+#win-screen .win-body .win-cards,
+#win-screen .win-cards.win-cards-many {
+    display: flex; flex-direction: column; flex-wrap: nowrap; gap: 10px;
+    width: 100%; max-width: none; max-height: none; overflow: visible; padding: 0; margin: 0;
+}
+#win-screen .win-card {
+    flex: 0 0 auto; min-width: 0; text-align: left; padding: 10px 12px 12px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(36,20,70,.92), rgba(18,10,38,.94)) !important;
+    border: 1px solid rgba(255,255,255,.10) !important;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 4px 0 rgba(0,0,0,.3) !important;
+    backdrop-filter: none;
+}
+#win-screen .win-card.winner-card {
+    border: 2px solid rgba(245,200,66,.75) !important;
+    background: linear-gradient(180deg, rgba(92,62,18,.55), rgba(30,16,52,.95)) !important;
+    box-shadow: 0 0 26px rgba(245,200,66,.22), 0 4px 0 rgba(0,0,0,.3) !important;
+}
+#win-screen .win-card-head {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+}
+.win-rank {
+    flex: 0 0 auto; min-width: 42px; padding: 3px 6px 1px; border-radius: 9px; text-align: center;
+    font-family: 'Bebas Neue', Impact, sans-serif; font-size: calc(18px * var(--ts, 1)); letter-spacing: 1px;
+    color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16);
+}
+.winner-card .win-rank { color: #2a1300; background: linear-gradient(180deg, #ffe680, #e9a512); border-color: #fff3c4; }
+.win-face {
+    flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.12), rgba(0,0,0,.25)) center / cover no-repeat;
+    border: 3px solid var(--pc, rgba(255,255,255,.3));
+}
+.win-face.is-on { background-size: 130%; background-position: 50% 30%; background-color: rgba(0,0,0,.25); }
+#win-screen .win-card-name {
+    flex: 1 1 auto; min-width: 0; margin: 0;
+    font-family: 'Bebas Neue', Impact, sans-serif; font-size: calc(22px * var(--ts, 1)); letter-spacing: 1px;
+    line-height: 1.05; color: #fff; overflow-wrap: anywhere;
+}
+#win-screen .win-card-score {
+    flex: 0 0 auto; margin: 0; font-size: calc(34px * var(--ts, 1)); line-height: 1; color: var(--gold);
+}
+
+/* Stat tiles: whole words, wrapping if they must, never cut. */
+/* Tiles flow and stretch to fill each row, and none is ever narrower than its
+   longest word, so a label wraps between words ("Finish / bonus") but never
+   inside one ("Miniga / mes"). */
+#win-screen .ws-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+#win-screen .ws-tile { flex: 1 1 84px; min-width: min-content; box-sizing: border-box; padding: 6px 7px 5px; border-radius: 11px; gap: 1px; }
+.ws-vrow { display: inline-flex; align-items: center; gap: 5px; }
+#win-screen .ws-ic { position: static; opacity: .9; font-size: calc(15px * var(--ts, 1)); }
+#win-screen .ws-v { font-size: calc(24px * var(--ts, 1)); line-height: 1; }
+#win-screen .ws-l {
+    font-size: calc(14px * var(--ts, 1)); font-weight: 700; line-height: 1.15; color: rgba(255,255,255,.66);
+    white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; word-break: normal; hyphens: none;
+}
+#win-screen .ws-dlabel { font-size: calc(14px * var(--ts, 1)); }
+#win-screen .ws-chip { font-size: calc(14px * var(--ts, 1)); padding: 2px 7px; }
+#win-screen .ws-chip i { font-size: calc(13px * var(--ts, 1)); }
+/* Below the winner a ranked list is denser: more tiles to a row. */
+#win-screen .win-cards-many .win-card:not(.winner-card) .ws-tile { flex-basis: 76px; }
+
+#win-screen .win-chart-wrap {
+    flex: 0 0 auto; width: 100%; box-sizing: border-box; padding: 12px 10px 10px;
+    border-radius: 18px; background: linear-gradient(180deg, rgba(36,20,70,.92), rgba(18,10,38,.94));
+    border: 1px solid rgba(255,255,255,.10);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 4px 0 rgba(0,0,0,.3);
+}
+#win-screen .win-chart-title { font-size: calc(18px * var(--ts, 1)); color: #fff; margin-bottom: 6px; }
+#win-screen #win-chart { flex: 0 0 auto; height: 220px; min-height: 0; }
+#win-screen #win-chart svg { width: 100%; height: 100%; }
+.win-chart-empty {
+    display: flex; height: 100%; align-items: center; justify-content: center;
+    color: rgba(255,255,255,.5); font-family: 'Nunito', system-ui, sans-serif; font-size: 15px;
+}
+#win-screen .win-chart-legend {
+    font-size: calc(14px * var(--ts, 1)); gap: 6px 14px; margin-top: 8px; color: rgba(255,255,255,.72);
+}
+#win-screen .wc-swatch { width: 14px; height: 4px; }
+#win-screen .win-stats { font-size: calc(15px * var(--ts, 1)); margin: 0; min-height: 0; text-align: center; }
+#win-screen .win-stats:empty { display: none; }
+
+/* The buttons: pinned to the bottom of the screen whatever the cards do,
+   side by side, never animated in late. */
+#win-screen .win-btn-row {
+    position: sticky; bottom: 0; z-index: 3; flex: 0 0 auto; align-self: stretch;
+    display: flex; flex-direction: row; gap: 10px; width: auto; max-width: none;
+    margin: auto -16px 0; padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    background: linear-gradient(to bottom, rgba(12,6,28,0), rgba(12,6,28,.92) 32%, rgba(10,5,22,.98));
+}
+#win-screen .win-btn-row #btn-rematch,
+#win-screen .win-btn-row #btn-main-menu { font-size: calc(26px * var(--ts, 1)); }
+#win-screen .win-btn-row > button {
+    flex: 1 1 0; min-width: 0; max-width: none; margin: 0 !important; animation: none !important;
+    white-space: nowrap;
+    font-size: calc(24px * var(--ts, 1)); line-height: 1; padding: 10px 10px;
+}
+
+/* Rotated for the table: the long edge is the width. The podium sits in a row
+   (piece, then name), the cards side by side, the chart full width below. */
+#win-screen:not(.portrait) .win-head { flex-direction: row; justify-content: center; gap: 14px; padding: 0 56px; text-align: left; }
+#win-screen:not(.portrait) .win-hero { width: 84px; height: 84px; margin-top: 18px; }
+#win-screen:not(.portrait) .win-hero .win-crown { top: -22px; font-size: calc(34px * var(--ts, 1)) !important; }
+#win-screen:not(.portrait) .win-name { font-size: calc(40px * var(--ts, 1)) !important; letter-spacing: 1.6px; }
+#win-screen:not(.portrait) .win-subtitle { font-size: calc(18px * var(--ts, 1)); }
+#win-screen:not(.portrait) .win-total { margin-top: 4px; }
+#win-screen:not(.portrait) .win-body .win-cards,
+#win-screen:not(.portrait) .win-cards.win-cards-many { flex-direction: row; flex-wrap: wrap; }
+#win-screen:not(.portrait) .win-card { flex: 1 1 0; min-width: 260px; padding: 10px 12px 12px; }
+#win-screen:not(.portrait) .win-card-name { font-size: calc(22px * var(--ts, 1)); }
+#win-screen:not(.portrait) .win-card-score { font-size: calc(32px * var(--ts, 1)); }
+#win-screen:not(.portrait) .ws-tile { padding: 6px 6px 5px; }
+#win-screen:not(.portrait) .ws-v { font-size: calc(22px * var(--ts, 1)); }
+#win-screen:not(.portrait) .ws-l,
+#win-screen:not(.portrait) .ws-ic,
+#win-screen:not(.portrait) .ws-chip,
+#win-screen:not(.portrait) .ws-dlabel { font-size: calc(14px * var(--ts, 1)); }
+#win-screen:not(.portrait) .win-chart-title { font-size: calc(17px * var(--ts, 1)); }
+#win-screen:not(.portrait) .win-chart-legend { font-size: calc(14px * var(--ts, 1)); }
+#win-screen:not(.portrait) #win-chart { height: 200px; }
+#win-screen:not(.portrait) .win-stats { font-size: calc(15px * var(--ts, 1)); }
+#win-screen:not(.portrait) .win-btn-row { width: auto; margin: auto -18px 0; max-width: none; padding: 10px 18px 12px; }
+#win-screen:not(.portrait) .win-btn-row > button { font-size: calc(24px * var(--ts, 1)); padding: 10px; }
+
+/* A phone held upright: two buttons share ~370px, so the labels come down a
+   size to stay on one line ("MAIN MENU", not "MAIN / MENU"). */
+@media (max-width: 480px) {
+    #win-screen.portrait .win-btn-row #btn-rematch,
+    #win-screen.portrait .win-btn-row #btn-main-menu { font-size: calc(22px * var(--ts, 1)); letter-spacing: 1px; padding: 10px 8px; }
+}
+
+/* A wide screen (tablet, desktop) keeps the column readable. */
+@media (min-width: 700px) {
+    #win-screen.portrait .win-inner { padding-left: max(16px, calc(50vw - 370px)); padding-right: max(16px, calc(50vw - 370px)); }
+    #win-screen.portrait .win-btn-row {
+        margin-left: calc(-1 * max(16px, calc(50vw - 370px))); margin-right: calc(-1 * max(16px, calc(50vw - 370px)));
+        padding-left: max(16px, calc(50vw - 370px)); padding-right: max(16px, calc(50vw - 370px));
+    }
+    #win-screen.portrait .win-body .win-cards,
+    #win-screen.portrait .win-cards.win-cards-many { flex-direction: row; flex-wrap: wrap; }
+    #win-screen.portrait .win-card { flex: 1 1 46%; }
+    #win-screen.portrait .win-card.winner-card { flex-basis: 100%; }
+    #win-screen.portrait #win-chart { height: 260px; }
+    .win-hero { width: 160px; height: 160px; }
+}
+
+/* Reduce motion: no confetti, no entrances, no press travel. */
+@media (prefers-reduced-motion: reduce) {
+    .confetti-piece { display: none !important; }
+    #win-screen .win-crown, #win-screen .win-name, #win-screen .win-subtitle, #win-screen .win-cards { animation: none !important; }
+    .win-portrait { transition: none; }
+}
+body.reduce-motion #win-screen .win-crown,
+body.reduce-motion #win-screen .win-name,
+body.reduce-motion #win-screen .win-subtitle,
+body.reduce-motion #win-screen .win-cards { animation: none !important; }

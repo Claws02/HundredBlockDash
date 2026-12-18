@@ -39,6 +39,12 @@ const _mirrors    = new WeakMap();   // original card → its mirrored copy
 const _decorators = new WeakMap();   // original card → fn(mirrorEl) run after each snapshot
 let   _pressedSide = 0;              // 0 = the real card (P1 edge), 1 = the mirror (P2 edge)
 let   _hintTimer   = null;
+const _beforePresent = new Map();    // card id → fn(cardEl), run at the top of present()
+
+// Run `fn(cardEl)` each time the card with this id is presented, before it is
+// mirrored. For a card this app does not fill itself (the minigame rules card
+// belongs to claw-core) and wants to add to.
+export function beforePresent(id, fn) { if (fn) _beforePresent.set(id, fn); else _beforePresent.delete(id); }
 
 // Two humans actually sharing one screen. Pass-and-play hands the device over,
 // so mirroring there is clutter, not help.
@@ -61,6 +67,10 @@ export function pressedSide() { return _pressedSide; }
 // ---------------------------------------------------------------------------
 export function present(cardEl, opts = {}) {
     if (!cardEl) return false;
+    // A screen that dresses this card up (ui/IntroCard.js) does it now, so the
+    // mirrored copy below is taken from the finished card.
+    const pre = cardEl.id && _beforePresent.get(cardEl.id);
+    if (pre) { try { pre(cardEl); } catch (e) { console.warn('[DualRead] beforePresent failed:', e); } }
     const tier = opts.tier || 'owner';
     cardEl.classList.remove('flipped');
     if (opts.decorate) _decorators.set(cardEl, opts.decorate);

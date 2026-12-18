@@ -30,6 +30,9 @@
             local('DejaVu Sans Bold'), local('Arial Bold'); }
     </style>
     <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/cards.css">
+    <link rel="stylesheet" href="css/hud.css">
+    <link rel="stylesheet" href="css/screens.css">
 </head>
 <body>
     <div id="bg-gradient"></div>
@@ -294,6 +297,7 @@
     </div>
     <div id="map-tooltip"></div>
     <div id="space-info-card">
+        <div class="sic-ic" id="sic-ic" aria-hidden="true"></div>
         <div class="sic-type bfont" id="sic-type"></div>
         <div class="sic-desc" id="sic-desc"></div>
     </div>
@@ -383,8 +387,8 @@
         <div id="round-counter" class="bfont">ROUND 0/20</div>
 
         <!-- Rules reference (always available during play) -->
-        <button id="btn-rules" class="bfont" title="Rules & reference" aria-label="Rules and reference">❓</button>
-        <button id="btn-pause" class="bfont" title="Pause" aria-label="Pause the match">⏸</button>
+        <button id="btn-rules" class="bfont hud-icon" title="Rules & reference" aria-label="Rules and reference"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.4-1.5 1.1-1.5 2.1v.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18.6" r="1.5" fill="currentColor"/></svg></button>
+        <button id="btn-pause" class="bfont hud-icon" title="Pause" aria-label="Pause the match"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.6" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.6" fill="currentColor"/></svg></button>
 
         <!-- Contracts strip (below round counter) -->
         <div id="contracts-strip" style="display:none;"></div>
@@ -402,33 +406,33 @@
         <div id="hud-rivals"></div>
 
         <div class="hud-bar" id="hud-p2">
+            <div class="hud-port" id="hud-port-p2"><span class="hp-emo">🎩</span></div>
             <div class="hud-info">
                 <div class="hud-name bfont p2c" id="hud-name-p2">🎩 PLAYER 2</div>
-                <div class="hud-inv" id="p2-inv"></div>
+                <div class="hud-prog"><div class="hud-pos-badge bfont" id="p2-pos-badge">City Ring Road</div><span class="hp-track"><i class="hp-fill" id="p2-prog-fill"></i></span></div>
+                <div class="hud-slots"><div class="hud-inv" id="p2-inv"></div><div class="hud-ally-slots" id="p2-ally-slots"></div></div>
             </div>
-            <div class="hud-badges">
+            <div class="hud-side">
                 <div class="hud-turn-badge bfont">YOUR TURN</div>
-                <div class="hud-pos-badge bfont" id="p2-pos-badge">City Ring Road</div>
-            </div>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-                <div class="hud-coins bfont">💰 <span id="p2-coins">0</span></div>
-                <div class="hud-stars bfont" id="p2-stars" style="display:none;"></div>
-                <div class="hud-ally-slots" id="p2-ally-slots"></div>
+                <div class="hud-score">
+                    <div class="hud-stars bfont" id="p2-stars" style="display:none;"></div>
+                    <div class="hud-coins bfont">💰 <span id="p2-coins">0</span></div>
+                </div>
             </div>
         </div>
         <div class="hud-bar" id="hud-p1">
+            <div class="hud-port" id="hud-port-p1"><span class="hp-emo">🚗</span></div>
             <div class="hud-info">
                 <div class="hud-name bfont p1c" id="hud-name-p1">🚗 PLAYER 1</div>
-                <div class="hud-inv" id="p1-inv"></div>
+                <div class="hud-prog"><div class="hud-pos-badge bfont" id="p1-pos-badge">City Ring Road</div><span class="hp-track"><i class="hp-fill" id="p1-prog-fill"></i></span></div>
+                <div class="hud-slots"><div class="hud-inv" id="p1-inv"></div><div class="hud-ally-slots" id="p1-ally-slots"></div></div>
             </div>
-            <div class="hud-badges">
+            <div class="hud-side">
                 <div class="hud-turn-badge bfont">YOUR TURN</div>
-                <div class="hud-pos-badge bfont" id="p1-pos-badge">City Ring Road</div>
-            </div>
-            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
-                <div class="hud-coins bfont">💰 <span id="p1-coins">0</span></div>
-                <div class="hud-stars bfont" id="p1-stars" style="display:none;"></div>
-                <div class="hud-ally-slots" id="p1-ally-slots"></div>
+                <div class="hud-score">
+                    <div class="hud-stars bfont" id="p1-stars" style="display:none;"></div>
+                    <div class="hud-coins bfont">💰 <span id="p1-coins">0</span></div>
+                </div>
             </div>
         </div>
 
@@ -555,12 +559,18 @@
         <!-- Rotated 90° by default so the phone can be turned sideways and both
              players read the result from the long edge. Toggleable. -->
         <div class="win-inner" id="win-inner">
-            <button class="win-rotate bfont" id="btn-win-rotate" aria-label="Rotate the results" title="Rotate">⟳ ROTATE</button>
+            <button class="win-rotate bfont" id="btn-win-rotate" aria-label="Rotate the results" title="Rotate"><span aria-hidden="true">⟳</span></button>
+            <!-- The podium: the winner's own 3D piece under the crown, their
+                 name and their total. The others are ranked in the cards below. -->
             <div class="win-head">
-                <div class="win-crown">👑</div>
-                <div>
+                <div class="win-hero">
+                    <img class="win-portrait" id="win-portrait" alt="">
+                    <div class="win-crown">👑</div>
+                </div>
+                <div class="win-head-text">
                     <div class="win-name bfont" id="win-name">PLAYER 1</div>
                     <div class="win-subtitle" id="win-subtitle">WINS THE CITY!</div>
+                    <div class="win-total bfont" id="win-total"></div>
                 </div>
             </div>
             <div class="win-body">
@@ -582,7 +592,7 @@
     <!-- Modals -->
     <div id="modal-overlay">
         <!-- Shop Modal (items generated dynamically) -->
-        <div class="modal-box" id="shop-modal" style="display:none;max-height:88vh;overflow-y:auto;">
+        <div class="modal-box tone-shop" id="shop-modal" style="display:none;max-height:88vh;overflow-y:auto;">
             <div class="m-title bfont" style="color:#a855f7;" id="shop-modal-title">🏪 ITEM SHOP</div>
             <div class="m-desc" id="shop-player-label">Spend coins wisely.</div>
             <div id="shop-discount-banner" class="shop-discount-banner" style="display:none;"></div>
@@ -592,16 +602,17 @@
         </div>
 
         <!-- Message Modal -->
-        <div class="modal-box" id="msg-modal" style="display:none;">
-            <div style="font-size:48px;margin-bottom:8px;" id="msg-icon"></div>
+        <div class="modal-box tone-neutral" id="msg-modal" style="display:none;">
+            <div class="m-medal" id="msg-icon"></div>
             <div class="m-title bfont" id="msg-title"></div>
+            <div class="m-amount bfont" id="msg-amount" style="display:none;"></div>
             <div class="m-desc" id="msg-desc" style="font-family:'Nunito';"></div>
             <button class="btn-close primary" id="btn-msg-continue">CONTINUE</button>
         </div>
 
         <!-- Shop Offer (pass-through) -->
-        <div class="modal-box" id="shop-offer-modal" style="display:none;">
-            <div style="font-size:48px;margin-bottom:8px;">🏪</div>
+        <div class="modal-box tone-shop" id="shop-offer-modal" style="display:none;">
+            <div class="m-medal">🏪</div>
             <div class="m-title bfont" style="color:#a855f7;">SHOP NEARBY!</div>
             <div class="m-desc" style="font-family:'Nunito';">You passed a shop. Want to stop in?</div>
             <button class="btn-close primary" id="btn-shop-offer-enter" style="margin-bottom:8px;">ENTER SHOP</button>
@@ -612,18 +623,18 @@
              Buying is a CHOICE, not automatic: saving for a bigger play, or for
              the outfitter you just walked past, is a legitimate decision and the
              card has to let you make it. -->
-        <div class="modal-box" id="star-offer-modal" style="display:none;">
-            <div style="font-size:48px;margin-bottom:8px;">⭐</div>
+        <div class="modal-box tone-good" id="star-offer-modal" style="display:none;">
+            <div class="m-medal">⭐</div>
             <div class="m-title bfont" style="color:#fbbf24;" id="star-offer-title">THE SHERIFF'S STAR</div>
             <div class="m-desc" style="font-family:'Nunito';" id="star-offer-desc"></div>
-            <div class="m-desc" style="font-family:'Nunito';font-size:13px;opacity:.75;" id="star-offer-note"></div>
+            <div class="m-desc" style="font-family:'Nunito';font-size:15px;opacity:.75;" id="star-offer-note"></div>
             <button class="btn-close primary" id="btn-star-buy" style="margin-bottom:8px;">POST THE BOND</button>
             <button class="btn-close" id="btn-star-skip">RIDE ON</button>
         </div>
 
         <!-- Custom Dice Modal -->
-        <div class="modal-box" id="custom-dice-modal" style="display:none;">
-            <div style="font-size:48px;margin-bottom:8px;">🎯</div>
+        <div class="modal-box tone-good" id="custom-dice-modal" style="display:none;">
+            <div class="m-medal">🎯</div>
             <div class="m-title bfont" style="color:#f5c842;">CUSTOM DICE</div>
             <div class="m-desc" style="font-family:'Nunito';margin-bottom:16px;">Pick any number to move that many spaces.</div>
             <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:16px;">
@@ -638,14 +649,14 @@
         </div>
 
         <!-- Pass Modal -->
-        <div class="modal-box" id="pass-modal" style="display:none;">
+        <div class="modal-box tone-neutral" id="pass-modal" style="display:none;">
             <div class="m-title bfont" style="color:#4ade80;">TURN OVER</div>
             <div class="m-desc" id="pass-desc" style="font-family:'Nunito';"></div>
             <button class="btn-close primary" id="btn-resolve-pass">I'M READY</button>
         </div>
 
         <!-- Drop Modal -->
-        <div class="modal-box" id="drop-modal" style="display:none;">
+        <div class="modal-box tone-neutral" id="drop-modal" style="display:none;">
             <div class="m-title bfont" style="color:#f97316;">🎒 BAG FULL</div>
             <div class="m-desc" id="drop-desc" style="font-family:'Nunito';">Pick one to throw away:</div>
             <div class="drop-grid" id="drop-inv-row"></div>
@@ -654,7 +665,7 @@
         </div>
 
         <!-- Use Item Modal -->
-        <div class="modal-box" id="use-modal" style="display:none;">
+        <div class="modal-box tone-neutral" id="use-modal" style="display:none;">
             <div class="m-title bfont">🎒 USE AN ITEM</div>
             <div class="m-desc" id="use-player-label" style="font-family:'Nunito';">Choose an item:</div>
             <div class="drop-inv-row" id="use-inv-row"></div>
@@ -667,35 +678,35 @@
              nearest rival), which at three and four players took the only
              interesting decision on the square away from the person standing
              on it. Skipped at two seats, where there is nobody to choose. -->
-        <div class="modal-box" id="duel-pick-modal" style="display:none;">
-            <div class="m-icon">⚔️</div>
+        <div class="modal-box tone-bad" id="duel-pick-modal" style="display:none;">
+            <div class="m-icon m-medal">⚔️</div>
             <div class="m-title bfont">CHOOSE YOUR RIVAL</div>
             <div class="m-desc" id="duel-pick-info" style="font-family:'Nunito';margin-bottom:14px;"></div>
             <div id="duel-pick-list" class="duel-pick-list"></div>
         </div>
 
-        <div class="modal-box" id="duel-modal" style="display:none;">
-            <div style="font-size:52px;margin-bottom:4px;">⚔️</div>
+        <div class="modal-box tone-bad" id="duel-modal" style="display:none;">
+            <div class="m-medal">⚔️</div>
             <div class="m-title bfont" style="color:#ff6b35;">DUEL!</div>
             <div class="m-desc" id="duel-info" style="font-family:'Nunito';margin-bottom:6px;"></div>
-            <div class="m-desc" id="duel-note" style="font-family:'Nunito';font-size:13px;color:rgba(255,255,255,.6);margin-bottom:16px;">Winner takes the pot — set your bet!</div>
+            <div class="m-desc" id="duel-note" style="font-family:'Nunito';font-size:15px;color:rgba(255,255,255,.6);margin-bottom:16px;">Winner takes the pot — set your bet!</div>
             <div id="duel-bet-options" class="duel-bet-options"></div>
             <button class="btn-close primary" id="btn-duel-skip" style="display:none;">CONTINUE</button>
         </div>
 
         <!-- Ally Encounter Modal -->
-        <div class="modal-box" id="ally-encounter-modal" style="display:none;">
-            <div style="font-size:56px;margin-bottom:4px;" id="ally-enc-icon">?</div>
+        <div class="modal-box tone-good" id="ally-encounter-modal" style="display:none;">
+            <div class="m-medal" id="ally-enc-icon">?</div>
             <div class="m-title bfont" style="color:#4ade80;" id="ally-enc-name">BUDDY SPOTTED!</div>
             <div class="m-desc" id="ally-enc-desc" style="font-family:'Nunito';"></div>
-            <div class="m-desc" id="ally-enc-slots" style="font-family:'Nunito';font-size:13px;color:rgba(255,255,255,.6);margin-bottom:16px;"></div>
+            <div class="m-desc" id="ally-enc-slots" style="font-family:'Nunito';font-size:15px;color:rgba(255,255,255,.6);margin-bottom:16px;"></div>
             <button class="btn-close primary" id="btn-ally-claim" style="margin-bottom:8px;">⚔️ COMPETE FOR BUDDY</button>
             <button class="btn-close" id="btn-ally-pass">PASS</button>
         </div>
 
         <!-- Ally Steal Modal -->
-        <div class="modal-box" id="ally-steal-modal" style="display:none;">
-            <div style="font-size:48px;margin-bottom:4px;">🤜</div>
+        <div class="modal-box tone-bad" id="ally-steal-modal" style="display:none;">
+            <div class="m-medal">🤜</div>
             <div class="m-title bfont" style="color:#f97316;">STEAL A BUDDY!</div>
             <div class="m-desc" id="ally-steal-pname" style="font-family:'Nunito';margin-bottom:12px;"></div>
             <div id="ally-steal-list" class="ally-steal-list"></div>

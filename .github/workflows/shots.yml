@@ -53,6 +53,14 @@ jobs:
           if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
           if want districts; then node qa/districts.js           || echo "districts failed"; fi
           if want crowd;     then node qa/crowd.js             || echo "crowd failed"; fi
+          if want boardlook; then node qa/boardlook.js         || echo "boardlook failed"; fi
+          if want cards;     then node qa/cards.js             || echo "cards failed"; fi
+          if want hud;       then node qa/hud.js               || echo "hud failed"; fi
+          if want screens;   then node qa/screens.js           || echo "screens failed"; fi
+          if want polish;    then node qa/polish.js            || echo "polish failed"; fi
+          if want release;   then node qa/release.js           || echo "release failed"; fi
+          if want winscreen; then node qa/winscreen.js         || echo "winscreen failed"
+                                  node qa/winscreen.js city_circuit || echo "winscreen city failed"; fi
           if want cityclash; then node qa/cityclash.js || echo "cityclash failed"; fi
           if want home;      then node qa/home.js              || echo "home failed"; fi
           if want frontdoor; then node qa/tabletopselect.js || echo "tabletopselect failed"

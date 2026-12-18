@@ -1,0 +1,307 @@
+/* ==========================================================================
+   CARDS — one look for every card and message raised on the board.
+   (Visual upgrade, Dec 2026. Matches the home screen: rounded dark panels with
+   a soft inner border, chunky buttons with a solid lip that press down, gold
+   primary, the Bebas display face and Nunito body.)
+
+   TONE. Every card carries exactly one tone class, set from data the game
+   already has (src/ui/CardTone.js): .tone-good, .tone-bad, .tone-shop,
+   .tone-minigame, .tone-neutral. A tone is two numbers — the glow colour as an
+   RGB triple and the title colour — and everything else reads them.
+
+   ROTATION. .modal-box is turned with `transform` (the tabletop turn-flip and
+   the ⟳ flip compose through --card-rot in styles.css). Nothing here sets
+   `transform` on a card: the entrance animates `scale` and `opacity`, which
+   are separate properties and compose with the rotation instead of fighting it.
+
+   COST. Static gradients and shadows only. One-shot entrance (≤ 0.25 s), off
+   under reduce motion. Nothing loops.
+   ========================================================================== */
+
+/* ---- tones ---- */
+.tone-neutral  { --tc-rgb: 148, 163, 184; --t-title: #ffffff; }
+.tone-good     { --tc-rgb: 245, 200, 66;  --t-title: #ffd54a; }
+.tone-bad      { --tc-rgb: 239, 68, 68;   --t-title: #ff7676; }
+.tone-shop     { --tc-rgb: 168, 85, 247;  --t-title: #c99bff; }
+.tone-minigame { --tc-rgb: 59, 130, 246;  --t-title: #8cc2ff; }
+
+/* ---- the panel ---- */
+#modal-overlay .modal-box {
+    --tc-rgb: 148, 163, 184; --t-title: #ffffff;
+    border-radius: 24px;
+    padding: 22px 22px 20px;
+    background:
+        radial-gradient(120% 62% at 50% -6%, rgba(var(--tc-rgb), .26), rgba(var(--tc-rgb), 0) 64%),
+        linear-gradient(180deg, #1d1236 0%, #130b26 100%) !important;
+    border: 2px solid rgba(var(--tc-rgb), .5) !important;
+    box-shadow:
+        0 24px 60px rgba(0,0,0,.72),
+        0 0 44px -12px rgba(var(--tc-rgb), .6),
+        inset 0 1px 0 rgba(255,255,255,.09),
+        inset 0 0 0 1px rgba(255,255,255,.035) !important;
+    animation: cardPop .22s cubic-bezier(.2,.9,.3,1.2) both;
+}
+/* Re-declared after the base so the tone wins over the panel default. */
+#modal-overlay .modal-box.tone-good     { --tc-rgb: 245, 200, 66;  --t-title: #ffd54a; }
+#modal-overlay .modal-box.tone-bad      { --tc-rgb: 239, 68, 68;   --t-title: #ff7676; }
+#modal-overlay .modal-box.tone-shop     { --tc-rgb: 168, 85, 247;  --t-title: #c99bff; }
+#modal-overlay .modal-box.tone-minigame { --tc-rgb: 59, 130, 246;  --t-title: #8cc2ff; }
+
+@keyframes cardPop  { from { opacity: 0; scale: .9; }  to { opacity: 1; scale: 1; } }
+@keyframes medalPop { from { scale: .55; }              to { scale: 1; } }
+
+/* ---- the medallion: the card's icon, big, on a glowing disc ---- */
+#modal-overlay .m-medal {
+    width: 88px; height: 88px; margin: 2px auto 12px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(46px * var(--ts, 1)); line-height: 1;
+    background: radial-gradient(circle at 50% 34%,
+        rgba(var(--tc-rgb), .58) 0%, rgba(var(--tc-rgb), .2) 60%, rgba(var(--tc-rgb), .08) 100%);
+    border: 3px solid rgba(var(--tc-rgb), .9);
+    box-shadow:
+        0 0 0 6px rgba(var(--tc-rgb), .12),
+        0 0 32px rgba(var(--tc-rgb), .55),
+        inset 0 -7px 12px rgba(0,0,0,.35),
+        inset 0 5px 10px rgba(255,255,255,.2);
+    animation: medalPop .25s cubic-bezier(.2,.9,.3,1.4) both;
+}
+
+/* ---- title, amount, body ---- */
+#modal-overlay .m-title {
+    color: var(--t-title);
+    font-size: calc(34px * var(--ts, 1)); line-height: 1.05; letter-spacing: 1.6px;
+    margin-bottom: 8px;
+    text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 20px rgba(var(--tc-rgb), .45);
+}
+.m-amount {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin: 0 auto 12px; padding: 2px 18px 0;
+    border-radius: 14px;
+    font-size: calc(44px * var(--ts, 1)); line-height: 1.15; letter-spacing: 1px;
+}
+.m-amount .m-coin { font-size: .64em; line-height: 1; margin-top: -4px; }
+.m-amount.up {
+    color: #ffd54a; background: rgba(245,200,66,.12); border: 2px solid rgba(245,200,66,.5);
+    text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 0 18px rgba(245,200,66,.6);
+}
+.m-amount.down {
+    color: #ff6b6b; background: rgba(239,68,68,.12); border: 2px solid rgba(239,68,68,.5);
+    text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 0 18px rgba(239,68,68,.55);
+}
+#modal-overlay .m-desc {
+    font-family: 'Nunito', system-ui, sans-serif;
+    font-size: calc(17px * var(--ts, 1)); line-height: 1.45; font-weight: 600;
+    color: rgba(255,255,255,.9);
+    margin-bottom: 16px;
+}
+#modal-overlay .m-desc b { color: var(--t-title); }
+
+/* ---- buttons: home-screen chunky, solid lip, press down ---- */
+#modal-overlay .btn-close {
+    position: relative;
+    min-height: 54px; margin-top: 12px; padding: 12px 20px;
+    border-radius: 16px;
+    font-family: 'Bebas Neue', 'Arial Narrow', Impact, system-ui, sans-serif;
+    font-size: calc(23px * var(--ts, 1)); letter-spacing: 1.5px; line-height: 1;
+    color: #fff;
+    background: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.05));
+    border: 2px solid rgba(255,255,255,.16);
+    box-shadow: 0 4px 0 rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1);
+    transition: transform .1s ease, box-shadow .1s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+#modal-overlay .btn-close:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1);
+}
+#modal-overlay .btn-close.primary {
+    color: #2a1300; border: none;
+    background: linear-gradient(180deg, #ffe680 0%, #f8cf45 45%, #e9a512 100%);
+    box-shadow: 0 5px 0 #a86b05, 0 10px 22px rgba(245,170,30,.3), inset 0 -3px 0 rgba(160,90,0,.22);
+}
+#modal-overlay .btn-close.primary:active:not(:disabled) {
+    box-shadow: 0 2px 0 #a86b05, 0 4px 10px rgba(245,170,30,.25), inset 0 -3px 0 rgba(160,90,0,.22);
+}
+#modal-overlay .tone-shop .btn-close.primary,
+#modal-overlay .btn-close.primary.tone-shop {
+    color: #fff;
+    background: linear-gradient(180deg, #a47bff 0%, #7c3aed 55%, #6420d4 100%);
+    box-shadow: 0 5px 0 #3f1592, 0 10px 22px rgba(76,29,149,.45), inset 0 -3px 0 rgba(40,10,100,.25);
+}
+#modal-overlay .tone-shop .btn-close.primary:active:not(:disabled) { box-shadow: 0 2px 0 #3f1592, 0 4px 10px rgba(76,29,149,.4); }
+#modal-overlay .tone-minigame .btn-close.primary {
+    color: #fff;
+    background: linear-gradient(180deg, #8ec5ff 0%, #3b82f6 52%, #1d5fd6 100%);
+    box-shadow: 0 5px 0 #173f94, 0 10px 22px rgba(37,99,235,.4), inset 0 -3px 0 rgba(10,40,120,.25);
+}
+#modal-overlay .tone-minigame .btn-close.primary:active:not(:disabled) { box-shadow: 0 2px 0 #173f94, 0 4px 10px rgba(37,99,235,.35); }
+#modal-overlay .btn-close:disabled { opacity: .5; filter: grayscale(.6); cursor: not-allowed; }
+
+/* Shop rows and buy buttons, in the same language. */
+#shop-modal .m-row {
+    background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.035));
+    border: 1px solid rgba(255,255,255,.1); border-radius: 14px;
+}
+#shop-modal .m-row-info b { font-size: calc(16px * var(--ts, 1)); }
+#shop-modal .m-row-info small { font-size: calc(14px * var(--ts, 1)); color: rgba(255,255,255,.62); }
+#shop-modal .btn-buy {
+    min-width: 64px; min-height: 44px; border-radius: 12px; font-size: calc(16px * var(--ts, 1)); font-weight: 900;
+    background: linear-gradient(180deg, #7ef0a7 0%, #22c55e 55%, #15994a 100%); color: #03250f;
+    box-shadow: 0 4px 0 #0c6a30; transition: transform .1s ease, box-shadow .1s ease;
+}
+#shop-modal .btn-buy:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #0c6a30; }
+#modal-overlay .inv-full-note { font-size: calc(14px * var(--ts, 1)); }
+
+/* Small print inside cards, raised to the 14 px floor. */
+#modal-overlay .drop-card .dc-name { font-size: calc(15px * var(--ts, 1)); }
+#modal-overlay .drop-card .dc-desc { font-size: calc(14px * var(--ts, 1)); color: rgba(255,255,255,.7); }
+#modal-overlay .drop-card .dc-tag,
+#modal-overlay .drop-card .dc-toss,
+#modal-overlay .duel-pick .dp-tag,
+#modal-overlay .ally-steal-info small,
+#modal-overlay .shop-discount-banner { font-size: calc(14px * var(--ts, 1)); }
+
+/* Pick-a-number and bet tiles get a lip too. */
+#modal-overlay .dice-pick-btn {
+    border: 2px solid rgba(255,255,255,.2);
+    background: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.05));
+    box-shadow: 0 4px 0 rgba(0,0,0,.5);
+}
+#modal-overlay .dice-pick-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.5); color: #2a1300; }
+#modal-overlay .duel-bet-btn { box-shadow: 0 4px 0 rgba(0,0,0,.5); }
+#modal-overlay .duel-bet-btn:not(:disabled):active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.5); }
+
+/* ---- the ⟳ flip button and its note: still there, much quieter ---- */
+#modal-overlay .card-flip-btn {
+    top: 6px; right: 6px; width: 44px; height: 44px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.12);
+    color: rgba(255,255,255,.5);
+    font-size: calc(20px * var(--ts, 1));
+}
+#modal-overlay .card-flip-btn:active { background: rgba(255,255,255,.14); color: #fff; }
+#modal-overlay .flip-hint {
+    justify-content: center; gap: 6px;
+    max-width: none; margin: 14px 0 0; padding: 10px 4px 0;
+    background: none; border: none; border-top: 1px solid rgba(255,255,255,.08); border-radius: 0;
+    color: rgba(255,255,255,.55);
+    font-size: calc(14px * var(--ts, 1)); text-align: center;
+}
+#modal-overlay .flip-hint .fh-arrow { display: none; }
+#modal-overlay .flip-hint b { color: rgb(var(--tc-rgb)); }
+
+/* ---- two copies share the screen in tabletop: everything a size down ---- */
+#modal-overlay.dual-mode .modal-box > div.m-medal {
+    width: 58px !important; height: 58px !important;
+    font-size: calc(30px * var(--ts, 1)) !important; margin: 0 auto 6px !important;
+    box-shadow: 0 0 0 4px rgba(var(--tc-rgb), .12), 0 0 20px rgba(var(--tc-rgb), .5), inset 0 -5px 9px rgba(0,0,0,.35);
+}
+#modal-overlay.dual-mode .m-title { font-size: calc(26px * var(--ts, 1)); margin-bottom: 5px; }
+#modal-overlay.dual-mode .m-amount { font-size: calc(30px * var(--ts, 1)); margin-bottom: 6px; }
+#modal-overlay.dual-mode .m-desc { font-size: calc(15px * var(--ts, 1)); margin-bottom: 8px; }
+#modal-overlay.dual-mode .btn-close { min-height: 48px; padding: 9px 18px; font-size: calc(20px * var(--ts, 1)); margin-top: 8px; }
+
+/* ---- the space tooltip while moving ("TRAP · A trap! Lose 5 coins.") ---- */
+#space-info-card {
+    --tc-rgb: 148, 163, 184; --t-title: #ffffff;
+    min-width: 200px; max-width: 86vw;
+    padding: 30px 22px 12px; border-radius: 18px; gap: 3px;
+    background:
+        radial-gradient(120% 80% at 50% -10%, rgba(var(--tc-rgb), .25), rgba(var(--tc-rgb), 0) 66%),
+        rgba(16, 9, 32, .95) !important;
+    border: 2px solid rgba(var(--tc-rgb), .55) !important;
+    box-shadow: 0 14px 40px rgba(0,0,0,.7), 0 0 30px -10px rgba(var(--tc-rgb), .6), inset 0 1px 0 rgba(255,255,255,.08) !important;
+    animation: cardPop .2s cubic-bezier(.2,.9,.3,1.2) both;
+}
+#space-info-card.tone-good     { --tc-rgb: 245, 200, 66;  --t-title: #ffd54a; }
+#space-info-card.tone-bad      { --tc-rgb: 239, 68, 68;   --t-title: #ff7676; }
+#space-info-card.tone-shop     { --tc-rgb: 168, 85, 247;  --t-title: #c99bff; }
+#space-info-card.tone-minigame { --tc-rgb: 59, 130, 246;  --t-title: #8cc2ff; }
+#space-info-card .sic-ic {
+    position: absolute; top: -24px; left: 50%; margin-left: -24px;
+    width: 48px; height: 48px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(25px * var(--ts, 1)); line-height: 1;
+    background: radial-gradient(circle at 50% 34%, rgba(var(--tc-rgb), .7), rgba(var(--tc-rgb), .28) 65%), #1b1030;
+    border: 2px solid rgba(var(--tc-rgb), .95);
+    box-shadow: 0 0 18px rgba(var(--tc-rgb), .55), inset 0 -4px 8px rgba(0,0,0,.35);
+}
+#space-info-card .sic-type {
+    color: var(--t-title); font-size: calc(26px * var(--ts, 1)); letter-spacing: 1.5px; line-height: 1;
+    text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 0 14px rgba(var(--tc-rgb), .45);
+}
+#space-info-card .sic-desc { font-size: calc(15px * var(--ts, 1)); font-weight: 700; color: rgba(255,255,255,.85); }
+
+/* ---- the opponent's headline strip takes the card's tone ---- */
+.opp-ticker.tone-good     { border-color: rgba(245,200,66,.6); }
+.opp-ticker.tone-bad      { border-color: rgba(239,68,68,.6); }
+.opp-ticker.tone-shop     { border-color: rgba(168,85,247,.6); }
+.opp-ticker.tone-minigame { border-color: rgba(59,130,246,.6); }
+.opp-ticker .ot-tx { font-size: calc(14px * var(--ts, 1)); }
+
+/* ---- the gate card and the buddy report: same parts, same feel ---- */
+.gate-card {
+    border-width: 2px; border-radius: 24px;
+    background:
+        radial-gradient(120% 60% at 50% -6%, rgba(245,158,11,.24), rgba(245,158,11,0) 64%),
+        linear-gradient(180deg, rgba(29,18,54,.96), rgba(19,11,38,.96));
+    box-shadow: 0 18px 50px rgba(0,0,0,.7), 0 0 36px -10px rgba(245,158,11,.6), inset 0 1px 0 rgba(255,255,255,.09);
+}
+.gate-icon {
+    width: 62px; height: 62px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(32px * var(--ts, 1));
+    background: radial-gradient(circle at 50% 34%, rgba(245,158,11,.6), rgba(245,158,11,.18) 62%, rgba(245,158,11,.07));
+    border: 3px solid rgba(245,158,11,.9);
+    box-shadow: 0 0 0 5px rgba(245,158,11,.12), 0 0 26px rgba(245,158,11,.5), inset 0 -6px 10px rgba(0,0,0,.35);
+}
+.gate-sub { font-size: calc(15px * var(--ts, 1)); }
+.gate-noitems { font-size: calc(14px * var(--ts, 1)); }
+.gate-roll-btn {
+    min-height: 56px; border-radius: 16px; color: #2a1300;
+    background: linear-gradient(180deg, #ffd58a 0%, #f59e0b 50%, #c86f06 100%);
+    box-shadow: 0 5px 0 #7c4105, 0 10px 22px rgba(245,158,11,.35), inset 0 -3px 0 rgba(120,60,0,.25);
+    transition: transform .1s ease, box-shadow .1s ease;
+}
+.gate-roll-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #7c4105, 0 4px 10px rgba(245,158,11,.3); }
+#gate-overlay .btn-close, #ally-arrival .btn-close {
+    min-height: 52px; border-radius: 16px; font-size: calc(22px * var(--ts, 1)); letter-spacing: 1.5px;
+    color: #2a1300; border: none;
+    background: linear-gradient(180deg, #ffe680 0%, #f8cf45 45%, #e9a512 100%);
+    box-shadow: 0 5px 0 #a86b05, 0 10px 22px rgba(245,170,30,.3), inset 0 -3px 0 rgba(160,90,0,.22);
+    transition: transform .1s ease, box-shadow .1s ease;
+}
+#gate-overlay .btn-close:active, #ally-arrival .btn-close:active { transform: translateY(3px); box-shadow: 0 2px 0 #a86b05; }
+.aa-card {
+    border-width: 2px; border-radius: 24px;
+    background:
+        radial-gradient(120% 60% at 50% -6%, rgba(245,200,66,.22), rgba(245,200,66,0) 64%),
+        linear-gradient(180deg, #1d1236 0%, #130b26 100%);
+    box-shadow: 0 18px 50px rgba(0,0,0,.72), 0 0 36px -10px rgba(245,200,66,.6), inset 0 1px 0 rgba(255,255,255,.09);
+    animation: cardPop .22s cubic-bezier(.2,.9,.3,1.2) both;
+}
+.aa-icon {
+    width: 64px; height: 64px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(34px * var(--ts, 1));
+    background: radial-gradient(circle at 50% 34%, rgba(245,200,66,.58), rgba(245,200,66,.18) 62%, rgba(245,200,66,.07));
+    border: 3px solid rgba(245,200,66,.9);
+    box-shadow: 0 0 0 5px rgba(245,200,66,.12), 0 0 26px rgba(245,200,66,.5), inset 0 -6px 10px rgba(0,0,0,.35);
+}
+#ally-arrival:not(.dual-mode) .aa-power,
+#ally-arrival:not(.dual-mode) .aa-where,
+#ally-arrival:not(.dual-mode) .aa-race,
+#ally-arrival:not(.dual-mode) .aa-clock,
+#ally-arrival:not(.dual-mode) .aa-tag { font-size: calc(14px * var(--ts, 1)); }
+#ally-arrival.dual-mode .aa-icon { width: 42px; height: 42px; }
+
+/* ---- reduce motion: no entrances ---- */
+body.reduce-motion #modal-overlay .modal-box,
+body.reduce-motion #modal-overlay .m-medal,
+body.reduce-motion #space-info-card,
+body.reduce-motion .aa-card { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    #modal-overlay .modal-box, #modal-overlay .m-medal, #space-info-card, .aa-card { animation: none; }
+}

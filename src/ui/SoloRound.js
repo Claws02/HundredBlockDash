@@ -27,6 +27,7 @@ import { PLAYER_SLOTS } from '../config/GameConfig.js';
 import { MG_INFO, MG_NET_INFO, MG_COURSE } from '../claw-core/config/MinigameRegistry.js';
 import { createCourseMap } from '../claw-core/minigames/CourseMap.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
+import { decorateSolo } from './IntroCard.js';
 
 const _el = id => document.getElementById(id);
 
@@ -108,6 +109,8 @@ export function showIntro(type, seats, playing, onGo, opts = {}) {
         };
     }
     if (_el('solo-wait')) _el('solo-wait').textContent = '';
+    // The title card: the game's colour band, short rules, the paragraph a tap away.
+    decorateSolo(card, type, seats);
 }
 
 /**

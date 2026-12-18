@@ -12,6 +12,7 @@ import { ITEMS, ALLIES, SPACE_META, SPACE_DESCS, DISTRICT_BIOMES, HQ_META, CHAR_
 import { COUNTED_TYPES } from '../config/ContractPool.js';
 import { SCENE } from '../config/SceneTiming.js';
 import * as DualRead from './DualRead.js';
+import { toneFor, applyTone } from './CardTone.js';
 import { getPos, getTileMeshes, setMapCameraTarget, setMapOverview, mapCamera, onResize, getCamera,
          clampMapTarget, worldToScreen, focusJunction, clearJunctionFocus,
          showJunctionMarkers, junctionMarkerScreens } from '../engine/Renderer.js';
@@ -20,6 +21,7 @@ import * as Stars from '../core/Stars.js';
 import { MAP_REGISTRY } from '../config/MapRegistry.js';
 import * as Storage from '../core/Storage.js';
 import { roundInfo, cityStretchLen, stretchBannerText } from '../core/Rounds.js';
+import * as HudLook from './HudLook.js';
 
 // World units panned per pixel of drag on the map view.
 const MAP_DRAG_GAIN = 0.055;
@@ -135,11 +137,13 @@ function _paintBar(dom, seat) {
     if (!p) return;
     const isActive = seat === state.activePlayer;
 
-    document.getElementById(`p${dom}-inv`).innerHTML = p.inv
-        .map(it => `<div class="inv-slot" title="${ITEMS[it]?.name || it}">${ITEMS[it]?.icon || '?'}</div>`)
-        .join('');
+    // The bag is drawn as its slots, empty ones included, so "room for two
+    // more" reads at a glance (HudLook).
+    document.getElementById(`p${dom}-inv`).innerHTML = HudLook.invSlotsHTML(p.inv);
     const bar = document.getElementById(`hud-p${dom}`);
     bar.classList.toggle('active-turn', isActive);
+    bar.classList.toggle('hud-bot', !!p.isBot);
+    HudLook.paintPortrait(document.getElementById(`hud-port-p${dom}`), seat, p);
     // The badge said YOUR TURN on every bar, including the bot's while it was
     // playing (RELEASE_AUDIT UX-05). It speaks to whoever holds this device.
     const badge = bar.querySelector('.hud-turn-badge');
@@ -172,6 +176,7 @@ function _paintBar(dom, seat) {
     }
 
     document.getElementById(`p${dom}-pos-badge`).textContent = _posLabel(p);
+    HudLook.paintProgress(bar, dom, p);
     _paintStars(dom, p);
     _updateAllySlots(dom - 1, p);
 
@@ -259,8 +264,8 @@ function _posLabel(p) {
         // reaches space 99, so a hardcoded 99 never showed "FINISHED!".
         const finish = state.hbd ? state.hbd.finish : 99;
         return typeof p.pos === 'number'
-            ? (p.pos >= finish ? 'FINISHED!' : `Space ${p.pos} / ${finish}`)
-            : 'Space 0';
+            ? (p.pos >= finish ? 'FINISHED!' : `Block ${p.pos} / ${finish}`)
+            : 'Block 0';
     }
     const node = ActiveMap.graph()[p.pos];
     const key  = node?.district || 'ring';
@@ -333,10 +338,13 @@ function _paintRivalStrip(focus) {
         // this device plays is marked when it somehow appears (it does not
         // today; the guard is here so it cannot start lying if it ever does).
         const me = isMySeat(p.id) ? '<span class="you-badge">YOU</span>' : '';
+        // Two lines beside the portrait — who, then coins / bag / where — so
+        // three rivals share one phone-width row instead of scrolling.
         return `<div class="rival-chip${up}" style="--rc:${slot.hex}">` +
-               `<span class="rc-name">${slot.icon} ${p.name}${me}${bot}</span>` +
-               `<span class="rc-coins">💰<span id="rival-coins-${p.id}">${p.coins}</span></span>` +
-               `${bag}${bud}<span class="rc-pos">${_posLabel(p)}</span></div>`;
+               HudLook.portraitHTML(p.id, p) + bot +
+               `<span class="rc-txt"><span class="rc-name"><span class="hn-ic">${slot.icon} </span>${p.name}${me}</span>` +
+               `<span class="rc-meta"><span class="rc-coins">💰<span id="rival-coins-${p.id}">${p.coins}</span></span>` +
+               `${bag}${bud}<span class="rc-pos">${_posLabel(p)}</span></span></span></div>`;
     }).join('');
 }
 
@@ -397,7 +405,7 @@ export function updateRoundReadout() {
         // same thing everywhere it is on screen.
         if (el) {
             const ri = roundInfo();
-            el.textContent = `ROUND ${ri.round}  ·  🏁 Crown +${HBD_FINISH_BONUS}`;
+            el.innerHTML = HudLook.roundPillHTML(`ROUND ${ri.round}`, `  ·  🏁 Crown +${HBD_FINISH_BONUS}`);
             el.classList.toggle('rc-stretch', ri.stretch);
             el.classList.remove('rc-final');
         }
@@ -491,7 +499,9 @@ export function setPlayerNames() {
     const label = seat => {
         const p = state.players[seat];
         if (!p) return '';
-        return `${PLAYER_SLOTS[seat].icon} ${p.name.toUpperCase()}` +
+        // The seat icon stays in the text (screen readers, probes) but the
+        // portrait disc beside the name carries it visually.
+        return `<span class="hn-ic">${PLAYER_SLOTS[seat].icon} </span>${p.name.toUpperCase()}` +
                (isMySeat(seat) ? '<span class="you-badge">YOU</span>' : '') +
                (p.isBot ? ' <span class="bot-badge">BOT</span>' : '');
     };
@@ -530,9 +540,11 @@ export function updateRoundCounter(current, total) {
     const left = Math.max(1, max - (current || 0));
     const final   = left === 1;
     const stretch = left <= cityStretchLen(max);
-    el.textContent = final   ? `FINAL ROUND ${max}/${max}`
-                   : stretch ? `ROUND ${displayRound(current, max)}/${max} · ${left} LEFT`
-                   : `ROUND ${displayRound(current, max)}/${max}`;
+    // Same words as ever (the turn banner and the probes read them); the
+    // markup only lets the numbers be drawn bigger than the label.
+    el.innerHTML = final   ? HudLook.roundPillHTML(`FINAL ROUND ${max}/${max}`, '')
+                 : stretch ? HudLook.roundPillHTML(`ROUND ${displayRound(current, max)}/${max}`, ` · ${left} LEFT`)
+                 : HudLook.roundPillHTML(`ROUND ${displayRound(current, max)}/${max}`, '');
     el.classList.toggle('rc-stretch', stretch);
     el.classList.toggle('rc-final', final);
 }
@@ -547,21 +559,11 @@ export function updateContracts() {
         return;
     }
     strip.style.display = 'flex';
-    // Counted bounties track progress per player; the strip shows the active
-    // player's — the full both-player read lives in the 🎯 BOUNTIES panel.
-    const pid = state.activePlayer;
-    strip.innerHTML = state.activeContracts.map(c => {
-        const counted  = COUNTED_TYPES.has(c.type);
-        const needed   = counted ? Math.max(1, c.param || 1) : 1;
-        const progress = counted ? ((c._prog && c._prog[pid]) || 0) : 0;
-        const progStr  = needed > 1 ? ` (${Math.min(progress, needed)}/${needed})` : '';
-        const close    = counted && progress >= needed - 1 && needed > 1;
-        return `<div class="contract-pill${close ? ' contract-close' : ''}" title="${c.desc}${c.hint ? ' — ' + c.hint : ''}">
-            <span class="contract-icon">${c.icon}</span>
-            <span class="contract-text">${c.desc}${progStr}</span>
-            <span class="contract-reward">+${c.reward}💰</span>
-        </div>`;
-    }).join('');
+    // One chip, not a pill per bounty: three pills stacked over the board and
+    // were each cut off mid-sentence. The chip says how many and what they are
+    // worth; tapping it opens the full both-player read in the bounty panel.
+    // It is marked when the active player is one step from finishing one.
+    strip.innerHTML = HudLook.bountyChipHTML(state.activeContracts, state.activePlayer);
     if (state.gameState === 'BOUNTIES') _renderBountyList();
 }
 
@@ -1013,9 +1015,25 @@ export function closeBuddyReportNow() {
 // is a race, so knowing your rival is one coin space from claiming it is half
 // the information.
 
+// A look at the panel from the chip when it is not your roll (a bot is up, a
+// token is moving, it is another phone's turn): same panel, but the match is
+// left exactly where it was — no BOUNTIES state, nothing to hand back.
+let _bountyPeek = false;
+
+function _openBountiesFromChip() {
+    if (_controller && _controller.isMyTurn && _controller.isMyTurn(state.activePlayer)) { openBounties(); return; }
+    const panel = document.getElementById('bounty-panel');
+    if (!panel) return;
+    _bountyPeek = true;
+    _renderBountyList();
+    panel.style.display = 'flex';
+    applyOrientation();
+}
+
 export function openBounties() {
     const panel = document.getElementById('bounty-panel');
     if (!panel) return;
+    _bountyPeek = false;
     _renderBountyList();
     panel.style.display = 'flex';
     state.gameState = 'BOUNTIES';
@@ -1025,6 +1043,7 @@ export function openBounties() {
 export function closeBounties() {
     const panel = document.getElementById('bounty-panel');
     if (panel) panel.style.display = 'none';
+    if (_bountyPeek) { _bountyPeek = false; return; }
     state.gameState = 'PRE_ROLL';
     updateUI();
 }
@@ -1229,6 +1248,9 @@ export function closeBriefingNow() { _briefingVoted = false; if (_briefingOpen) 
 function _wirePanelEvents() {
     document.getElementById('btn-ally-arrival')?.addEventListener('click', () => Commands.run('buddyReportAck'));
     document.getElementById('btn-close-bounties')?.addEventListener('click', () => closeBounties());
+    document.getElementById('contracts-strip')?.addEventListener('click', e => {
+        if (e.target.closest && e.target.closest('.bounty-chip')) _openBountiesFromChip();
+    });
     document.getElementById('btn-cb-start')?.addEventListener('click', () => _pressBriefingReady());
     document.getElementById('btn-cb-tour')?.addEventListener('click', () => {
         document.getElementById('city-briefing').style.display = 'none';
@@ -1576,10 +1598,14 @@ export function clearToastQueue() { _toastQueue.length = 0; }
 
 // ---- Space info card ----
 
-export function showSpaceInfoCard(typeName, desc) {
+export function showSpaceInfoCard(typeName, desc, kind, icon) {
     const card = document.getElementById('space-info-card');
     document.getElementById('sic-type').textContent = typeName;
     document.getElementById('sic-desc').textContent  = desc;
+    // Same colour language as the result card that follows it (CardTone).
+    const ic = document.getElementById('sic-ic');
+    if (ic) { ic.textContent = icon || ''; ic.style.display = icon ? '' : 'none'; }
+    applyTone(card, toneFor(kind, 0));
     card.style.display = 'flex';
     clearTimeout(card._hideTimer);
     card._hideTimer = setTimeout(() => { card.style.display = 'none'; }, SCENE.SPACE_CARD);

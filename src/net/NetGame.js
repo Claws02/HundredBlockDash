@@ -262,7 +262,7 @@ export function teardown() {
 function _replayScene(kind, p, Modal, UI) {
     switch (kind) {
         case 'message':
-            Modal.showMessage(p.title, p.desc, p.icon, { tier: p.tier, ticker: p.ticker });
+            Modal.showMessage(p.title, p.desc, p.icon, { tier: p.tier, ticker: p.ticker, kind: p.kind, coins: p.coins });
             return;
         case 'closeAll':
             Modal.closeAllModals();
