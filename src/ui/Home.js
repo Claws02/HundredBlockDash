@@ -14,6 +14,9 @@
 //   #splash[data-mode]  = the friends' mode picked   (NEXT shows once there is one)
 // ============================================================
 
+import * as HomeHero from './HomeHero.js';
+import { MG_TYPES } from '../claw-core/config/MinigameRegistry.js';
+
 const $ = id => document.getElementById(id);
 const TITLES = { play: 'PLAY vs BOTS', friends: 'PLAY WITH FRIENDS' };
 const NOTES = { '1p': 'you + bots', pass: 'on this phone' };
@@ -47,6 +50,12 @@ export function init() {
     });
 
     syncResume();
+    // The fact chip says how many games the arcade really has.
+    const mg = $('home-mg-count');
+    if (mg && MG_TYPES.length) mg.textContent = String(MG_TYPES.length);
+    // The live board behind the front screen. It watches #splash itself, so
+    // every way of leaving (a match, the arcade, the lobby) stops it.
+    HomeHero.init();
 }
 
 /** RESUME, when there is a match to resume, is the primary button. */
