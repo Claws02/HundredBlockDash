@@ -56,6 +56,8 @@ jobs:
           if want resumepause; then node qa/resumepause.js || echo "resumepause failed"; fi
           if want botduel;   then node qa/botduel.js           || echo "botduel failed"; fi
           if want mapintro;  then node qa/mapintro.js          || echo "mapintro failed"; fi
+          if want buddysteal; then node qa/buddysteal.js        || echo "buddysteal failed"; fi
+          if want buddy;     then node qa/buddy.js             || echo "buddy failed"; fi
           if want boardlook; then node qa/boardlook.js         || echo "boardlook failed"; fi
           if want cards;     then node qa/cards.js             || echo "cards failed"; fi
           if want hud;       then node qa/hud.js               || echo "hud failed"; fi

@@ -57,6 +57,9 @@ let _branchChoiceCallback = null;
 let _allyMgCallback       = null;
 let _duelMgCallback       = null;
 let _pendingStepsAfterGate = 0;
+// One buddy steal per move. Set by _stealBuddy(), cleared when a move starts,
+// so walking past two rivals who are both holding one takes only the first.
+let _buddyStolenThisMove = false;
 // True when the gate challenge was raised at the START of a turn (the player was
 // already parked on it) rather than mid-move. It decides whether opening the
 // gate should end the turn or hand the player their roll — see closeGate().
@@ -766,6 +769,7 @@ export function executeRoll(flickVelocity) {
 
 export function moveThroughGraph(player, stepsTotal) {
     state.gameState = 'MOVING';
+    _buddyStolenThisMove = false;
     let stepsLeft = stepsTotal;
 
     function advance() {
@@ -928,7 +932,7 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
         // match", which on a board scored in Stars would be the whole match.
         if (k === 'plinth') return Stars.isLiveOffice(nodeId);
         if (k === 'hq')    return b?.type === 'hq' && !!ActiveMap.regionOf(nodeId);
-        if (k === 'steal') return hasBuddies && !!mark;
+        if (k === 'steal') return hasBuddies && !!mark && !_buddyStolenThisMove;
         if (k === 'buddy') return hasBuddies && state.allyOnMap && state.allyOnMap.nodeId === nodeId;
         if (k === 'shop')  return b?.type === 'shop';
         return false;
@@ -965,17 +969,11 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
         }
 
         if (step === 'steal') {
-            // Brushing past a rival is enough to go for their buddy. It used to
-            // need an exact landing on their square — one node in sixty, on the
-            // one turn they happened to be holding something.
-            state.gameState = 'ACKNOWLEDGE';
-            if (player.isBot) {
-                if (Bot.shouldAttemptAllySteal()) _startAllySteal(player, mark, Bot.allyStealIndex(mark), next);
-                else next();
-                return;
-            }
-            UIManager.toast(`🥷 You brushed past ${mark.name} — go for a Buddy?`, '#f97316', { urgent: true });
-            _offerAllySteal(player, mark, next);
+            // Brushing past a rival who has a buddy TAKES it. No offer, no
+            // minigame (Caleb: "they should just steal the buddy"). It used to
+            // need an exact landing, then an offer and a Buddy Draw; now the
+            // walk itself is the steal, for bots and people alike.
+            _stealBuddy(player, mark, next);
             return;
         }
 
@@ -1036,23 +1034,20 @@ function _noteLap(player, nodeId) {
 }
 
 function _onLand(player) {
-    // Check for same-space ally steal BEFORE resolving the space
-    const mark = Targeting.stealableRivalOn(player, player.pos);
-    if (mark && !player.isBot) {
-        _offerAllySteal(player, mark, () => resolveSpace(player));
-        return;
-    }
-    if (mark && player.isBot) {
-        if (Bot.shouldAttemptAllySteal()) _startAllySteal(player, mark, Bot.allyStealIndex(mark), () => resolveSpace(player));
-        else resolveSpace(player);
-        return;
-    }
-    // Check for ally on this node
-    if (state.allyOnMap && state.allyOnMap.nodeId === player.pos) {
-        _offerAllyEncounter(player, () => resolveSpace(player));
-        return;
-    }
-    resolveSpace(player);
+    // Landing on a rival who holds a buddy takes it, before the space resolves —
+    // the same rule as passing them, and it counts toward the one per move.
+    const mark = ActiveMap.has('buddies') && !_buddyStolenThisMove
+        ? Targeting.stealableRivalOn(player, player.pos) : null;
+    const afterSteal = () => {
+        // Check for a buddy waiting on this node
+        if (state.allyOnMap && state.allyOnMap.nodeId === player.pos) {
+            _offerAllyEncounter(player, () => resolveSpace(player));
+            return;
+        }
+        resolveSpace(player);
+    };
+    if (mark) { _stealBuddy(player, mark, afterSteal); return; }
+    afterSteal();
 }
 
 // ============================================================
@@ -3005,22 +3000,45 @@ function _offerAllyEncounter(player, onDone) {
     });
 }
 
-function _offerAllySteal(stealer, target, onDone) {
-    if (target.allies.length === 0) { onDone(); return; }
-    if (stealer.isBot) {
-        _startAllySteal(stealer, target, Bot.allyStealIndex(target), onDone);
-        return;
-    }
-    UIManager.showAllyStealModal(target, (allyIdx) => {
-        if (allyIdx < 0) { onDone(); return; }
-        _startAllySteal(stealer, target, allyIdx, onDone);
+// THE STEAL. Passing or landing on a rival who holds a buddy takes it, no
+// questions asked — one per move. Which one, when they hold two: the most
+// valuable by the same ranking the bots always used. The thief keeps the
+// buddy's clock and any Bodyguard charges it had left; if the thief's hands are
+// already full (MAX_ALLIES), _grantAlly lets their OLDEST buddy go, which is
+// the rule a claim has always followed.
+//
+// The rules change when the hop lands, not before: the victim's model is
+// hidden for the hop, and the host's snapshot (which carries allies) goes out
+// with the buddy already on the thief's side, so a phone that joined sees the
+// same order — buddy leaves, hops, lands, follows the thief.
+const BUDDY_VALUE = ['bodyguard', 'investor', 'banker', 'vendor', 'cabbie'];   // most → least
+function _bestBuddyIdx(p) {
+    let best = 0, rank = Infinity;
+    p.allies.forEach((a, i) => {
+        const r = BUDDY_VALUE.indexOf(a.type);
+        const k = r < 0 ? BUDDY_VALUE.length : r;
+        if (k < rank) { rank = k; best = i; }
     });
+    return best;
 }
 
-function _startAllySteal(stealer, target, allyIdx, onDone) {
-    const allyType = target.allies[allyIdx]?.type;
-    if (!allyType) { onDone(); return; }
-    _startAllyMinigame(stealer, allyType, true, { target, allyIdx }, onDone);
+function _stealBuddy(thief, victim, onDone) {
+    const buddy = victim.allies[_bestBuddyIdx(victim)];
+    if (!buddy) { onDone(); return; }
+    _buddyStolenThisMove = true;
+    state.gameState = 'ACKNOWLEDGE';
+    let committed = false;
+    Fx.play('buddySteal', { thief: thief.id, victim: victim.id, type: buddy.type }, () => {
+        if (committed) return;
+        committed = true;
+        const at = victim.allies.indexOf(buddy);
+        if (at >= 0) victim.allies.splice(at, 1);
+        if (buddy.mesh) { Renderer.detachAllyMesh(buddy.mesh); buddy.mesh = null; }
+        _grantAlly(thief, buddy.type, buddy.turnsRemaining, buddy.shieldCharges, { quiet: true });
+        _checkContract(thief, 'steal_ally');
+        UIManager.updateUI();
+        onDone();
+    });
 }
 
 function _startAllyMinigame(player, allyType, isSteal, stealCtx, onDone) {
@@ -3073,7 +3091,7 @@ function _startAllyMinigame(player, allyType, isSteal, stealCtx, onDone) {
     }, { title: '🤝 BUDDY DRAW' });
 }
 
-function _grantAlly(player, allyType, turnsRemaining, shieldCharges) {
+function _grantAlly(player, allyType, turnsRemaining, shieldCharges, { quiet = false } = {}) {
     if (player.allies.length >= MAX_ALLIES) {
         // Replace oldest ally (first in array)
         const old = player.allies.shift();
@@ -3085,7 +3103,8 @@ function _grantAlly(player, allyType, turnsRemaining, shieldCharges) {
     const mesh     = Renderer.attachAllyMesh(player, slotIdx, allyType);
     player.allies.push({ type: allyType, turnsRemaining: turnsRemaining || ALLY_TURNS, shieldCharges: charges, mesh });
     player.alliesClaimed++;
-    UIManager.toast(`${player.name} gained ${allyDef.icon} ${allyDef.name}!`, '#fbbf24');
+    // A steal announces itself (the buddySteal effect's own line, on every phone).
+    if (!quiet) UIManager.toast(`${player.name} gained ${allyDef.icon} ${allyDef.name}!`, '#fbbf24');
     UIManager.updateUI();
 }
 

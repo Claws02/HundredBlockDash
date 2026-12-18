@@ -30,6 +30,8 @@ import * as Scenes from '../ui/Scenes.js';
 import * as BotDuelCard from '../ui/BotDuelCard.js';
 import * as MapTour from './MapTour.js';
 import { state } from '../core/GameState.js';
+import { ALLIES } from '../config/GameConfig.js';
+import * as UIManager from '../ui/UIManager.js';
 
 const _seat = id => state.players[id];
 // The token the effect is about reacts too, when the effect names a seat.
@@ -70,6 +72,15 @@ const FX = {
     gateBreach:   (a, done) => SetPieces.gateBreach(_pos(a), done || (() => {})),
     allyArrival:  (a, done) => SetPieces.allyArrival(_pos(a), done || (() => {})),
     magnetPull:   (a, done) => { Renderer.tokenReact(_seat(a.thief), 'cheer', 0.2); Renderer.tokenReact(_seat(a.victim), 'slump', 0.2); SetPieces.magnetPull(_seat(a.thief), _seat(a.victim), a.coins, done || (() => {})); },
+    // A buddy changes hands by walking past its holder. The line rides in the
+    // effect so every phone reads it as it happens — a toast is not mirrored on
+    // its own, and this one is the only notice the steal gets.
+    buddySteal:   (a, done) => {
+        const thief = _seat(a.thief), victim = _seat(a.victim);
+        Renderer.tokenReact(thief, 'cheer', 0.2); Renderer.tokenReact(victim, 'slump', 0.2);
+        if (thief && victim) UIManager.toast(`${ALLIES[a.type]?.icon || '🤝'} ${thief.name} stole ${victim.name}'s buddy!`, '#f97316', { urgent: true });
+        SetPieces.buddySteal(thief, victim, a.type, done || (() => {}));
+    },
     hqPayout:     (a, done) => { _crowd(a.seat, 'slump'); SetPieces.hqPayout(_seat(a.seat), a.amount, done || (() => {})); },
     duelFaceoff:  (a, done) => SetPieces.duelFaceoff(_seat(a.a), _seat(a.b), done || (() => {})),
     swap:         (a, done) => Renderer.playSwapCinematic(_seat(a.a), _seat(a.b), done || (() => {})),

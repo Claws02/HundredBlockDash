@@ -67,7 +67,7 @@ Everything else checked out, including two that only *look* unimplemented:
         │
         ▼
    claim (land on it, win the minigame)  ── turnsRemaining = ALLY_TURNS
-   or steal (pass or land on the holder, win the minigame) ── inherits their clock
+   or steal (pass or land on the holder: it is simply taken) ── inherits their clock
         │
         ▼
    _tickAllyTurns(activePlayer) once per that player's turn → expireAlly() at 0
@@ -169,13 +169,13 @@ the two occupied one square and the buddy read as scenery.
 
 ## 4. Claiming and stealing
 
-Three ways in, all ending in a minigame:
+Three ways in. The two claims end in a minigame; the steal does not:
 
 | Trigger | Where | Notes |
 |---|---|---|
 | **Landing** on the buddy space | `_onLand()` | The original route. |
 | **Passing** the buddy space | `_checkPassThroughShop()` | Fires while steps remain; declining resumes the move. |
-| **Passing or landing on** a rival who holds one | `_checkPassThroughShop()` / `_onLand()` | The steal. |
+| **Passing or landing on** a rival who holds one | `_checkPassThroughShop()` / `_onLand()` → `_stealBuddy()` | The steal. Automatic, bots and people alike, one per move. |
 
 Both landing-only versions needed an exact stop on one node in sixty, in the
 handful of rounds a buddy is out there. The report told you where the buddy was
@@ -188,6 +188,18 @@ the shop offer, and chain ahead of the shop: HQ pays, then the steal, then the
 buddy claim, then the shop. A minigame suspends the move and `onDone` resumes it
 with the steps still owed.
 
+**The steal (Dec 18).** "When a player passes someone else that has a buddy,
+they should just steal the buddy." No offer, no Buddy Draw: `_stealBuddy()` plays
+the `buddySteal` effect (`Fx` → `SetPieces.buddySteal`: the buddy hops from the
+victim's token to the thief's, ~0.9 s, a short slide under Reduce motion), and
+the effect itself raises the toast "<thief> stole <victim>'s buddy!" so a phone
+that joined reads it too. The rules change when the hop lands. Which buddy, if
+the victim holds two: the most valuable (bodyguard > investor > banker > vendor >
+cabbie). If the thief's hands are already full (`MAX_ALLIES`), the thief keeps the
+stolen one and lets their OLDEST go, the same rule a claim follows. The stolen
+buddy keeps its clock and any Bodyguard charges. One steal per move: passing two
+holders takes only from the first.
+
 ---
 
 ## 5. What the probe covers
@@ -199,7 +211,8 @@ with the steps still owed.
 - the report names the buddy, the place, the countdown and the held list, and
   changes wording on the last round
 - an unclaimed buddy's countdown ticks and it actually leaves
-- passing a rival offers the steal, and declining resumes the move
+- passing a rival takes their buddy with no offer, and the move resumes
+  (`qa/buddysteal.js` covers the hop, the toast, bots, full hands, one per move)
 - passing the buddy space itself offers the claim
 - the report opens the round rather than closing the last one, nothing can be
   rolled behind it, pressing through hands the turn back, and it fires once

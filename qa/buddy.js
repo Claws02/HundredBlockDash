@@ -12,7 +12,7 @@
 //   2. "When a player passes someone that has a buddy, they can steal the buddy
 //      instead of needing to land on the same space." The steal needed an exact
 //      landing: one node in sixty, on a turn the rival happened to be holding
-//      something.
+//      something. (Since Dec 18 passing simply takes it: qa/buddysteal.js.)
 //   3. The power audit. Every `desc` is a promise. The Bodyguard's said it
 //      absorbs negative space effects and only ever ran inside loseCoins(), so
 //      an Anchor dragged you back five spaces through a full shield.
@@ -362,8 +362,10 @@ const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
         JSON.stringify(walk));
 
     // ---------------------------------------------------------------
-    // 4. Passing a rival is enough to go for their buddy.
+    // 4. Passing a rival TAKES their buddy — no offer, no minigame.
     // ---------------------------------------------------------------
+    // Reported later: "they should just steal the buddy." qa/buddysteal.js
+    // covers the hop, the toast, bots and full hands; this keeps the walk honest.
     await reset();
     const passBy = await page.evaluate(async () => {
         const { state } = await import('/src/core/GameState.js');
@@ -381,40 +383,28 @@ const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
         // square is passed straight through, never landed on.
         p.pos = 'r1'; p.mesh.position.copy(R.getPos('r1'));
         opp.pos = 'r3'; opp.mesh.position.copy(R.getPos('r3'));
+        p.allies = [];
         opp.allies = [{ type: 'banker', turnsRemaining: ALLY_TURNS, shieldCharges: 0, mesh: null }];
         GC.moveThroughGraph(p, 4);
-        for (let i = 0; i < 60; i++) {
-            await new Promise(r => setTimeout(r, 200));
+        let tookAt = null, modal = false;
+        for (let i = 0; i < 80; i++) {
+            await new Promise(r => setTimeout(r, 150));
             const m = document.getElementById('ally-steal-modal');
-            if (m && getComputedStyle(m).display !== 'none') {
-                return { offered: true, atOffer: p.pos, rivalPos: opp.pos,
-                         options: document.querySelectorAll('#ally-steal-list [data-ally-idx]').length };
-            }
+            if (m && getComputedStyle(m).display !== 'none') modal = true;
+            if (!tookAt && p.allies.some(a => a.type === 'banker')) tookAt = p.pos;
+            if (p.pos === 'r5' && tookAt) break;
         }
-        return { offered: false, atOffer: p.pos, rivalPos: opp.pos };
+        return { tookAt, rivalPos: opp.pos, modal, pos: p.pos,
+                 mine: p.allies.map(a => a.type), theirs: opp.allies.map(a => a.type) };
     });
-    ok('pass-by: brushing past a rival offers the steal',
-        passBy.offered, JSON.stringify(passBy));
+    ok('pass-by: brushing past a rival takes their buddy, with no offer to answer',
+        passBy.mine.includes('banker') && passBy.theirs.length === 0 && !passBy.modal, JSON.stringify(passBy));
     ok('pass-by: it fires on the rival\'s own square, mid-move',
-        passBy.offered && passBy.atOffer === passBy.rivalPos,
-        `mover ${passBy.atOffer} vs rival ${passBy.rivalPos}`);
-    ok('pass-by: the picker lists the buddies they are actually holding',
-        passBy.options === 1, `${passBy.options} option(s)`);
-
-    // Declining must hand the remaining steps back, not strand the turn.
-    // Ending on r5 is also what proves this was a PASS: two steps were still
-    // owed when the offer came up, and the mover spends them afterwards.
-    const resumed = await page.evaluate(async () => {
-        const { state } = await import('/src/core/GameState.js');
-        document.getElementById('btn-ally-steal-cancel').click();
-        for (let i = 0; i < 60; i++) {
-            await new Promise(r => setTimeout(r, 200));
-            if (state.players[0].pos === 'r5') break;
-        }
-        return { pos: state.players[0].pos, gs: state.gameState };
-    });
-    ok('pass-by: declining resumes the move — the rival\'s square was passed, not landed on',
-        resumed.pos === 'r5', JSON.stringify(resumed));
+        passBy.tookAt === passBy.rivalPos, `took at ${passBy.tookAt} vs rival ${passBy.rivalPos}`);
+    // Ending on r5 proves this was a PASS: two steps were still owed when the
+    // steal happened, and the mover spends them afterwards.
+    ok('pass-by: the move resumes — the rival\'s square was passed, not landed on',
+        passBy.pos === 'r5', JSON.stringify(passBy));
 
     // ---------------------------------------------------------------
     // 4b. One square, several things owed — in order, none dropped.

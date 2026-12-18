@@ -26,7 +26,8 @@
 // ============================================================
 
 import { state } from '../core/GameState.js';
-import { getScene, getCamera, getActiveAnims, getPos, _mkSheriffStar, tokenRestPos } from './Renderer.js';
+import { getScene, getCamera, getActiveAnims, getPos, _mkSheriffStar, tokenRestPos, attachAllyMesh } from './Renderer.js';
+import { MAX_ALLIES } from '../config/GameConfig.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
 import * as Settings from '../core/Settings.js';
 import { TILE_TOP } from './TokenRest.js';
@@ -233,6 +234,66 @@ export function magnetPull(thief, victim, coins, onDone) {
         field.material.opacity = 0.9 * (1 - pr * 0.4);
     }, () => _drop(field));
     _coinArc(from, to, Math.min(8, Math.max(3, coins)), 1.6, done);
+}
+
+// ---------------------------------------------------------------------------
+// 🥷 BUDDY STEAL — the buddy hops off the rival and onto the thief  ~0.9 s
+// ---------------------------------------------------------------------------
+// Reported: "When a player passes someone else that has a buddy, they should
+// just steal the buddy." No prompt, no minigame — so the only way anybody
+// learns it happened is by watching it, which is what this is for.
+//
+// Named by seats and a buddy type, so a phone that joined plays the same hop.
+// The jumper is a stand-in built for the hop and thrown away at the end: the
+// real follower models belong to whoever owns the rules on each device (the
+// host commits the steal when this finishes; a client's snapshot catches up a
+// beat later), so moving one of THEM would race that sync. The victim's real
+// model is hidden for the hop, so the buddy is never in two places at once.
+//
+// No camera: it fires mid-walk, the follow camera is already on the thief, and
+// the thief is standing on the victim's square. Reduce motion: a short, low
+// slide instead of the arc.
+export function buddySteal(thief, victim, type, onDone) {
+    const done = () => { if (onDone) onDone(); };
+    if (!thief?.mesh || !victim?.mesh || !getScene()) { done(); return; }
+    const own = (victim.allies || []).find(a => a.type === type && a.mesh);
+    const from = own ? own.mesh.position.clone() : victim.mesh.position.clone();
+    if (own) own.mesh.visible = false;
+
+    // Where the thief's own follower will appear: attachAllyMesh puts slot 0 on
+    // the left and slot 1 on the right, and a full pair drops its oldest.
+    const slot = Math.min((thief.allies || []).length, MAX_ALLIES - 1);
+    const to = thief.mesh.position.clone();
+    to.x += slot === 0 ? -1.8 : 1.8;
+
+    const jumper = attachAllyMesh(victim, 0, type);
+    if (!jumper) { done(); return; }
+    _props.add(jumper);
+    jumper.position.copy(from);
+    const base = jumper.scale.x;
+
+    // A flat ring at the thief's feet that snaps out as the buddy lands.
+    const ring = _add(new THREE.Mesh(
+        new THREE.RingGeometry(0.7, 1.05, 24),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0,
+                                      side: THREE.DoubleSide, depthWrite: false })));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(to).setY(to.y + 0.08);
+
+    const calm = _calm();
+    const lift = calm ? 0.6 : 3.4;
+    sfx('swap');
+    _beat(calm ? 0.35 : 0.9, (pr) => {
+        jumper.position.lerpVectors(from, to, pr);
+        jumper.position.y += Math.sin(pr * Math.PI) * lift;
+        if (!calm) {
+            jumper.rotation.y = pr * Math.PI * 2;
+            jumper.scale.setScalar(base * (1 + Math.sin(pr * Math.PI) * 0.3));
+        }
+        const land = Math.max(0, (pr - 0.7) / 0.3);
+        ring.scale.setScalar(1 + land * 1.4);
+        ring.material.opacity = land > 0 ? 0.85 * (1 - land * 0.7) : 0;
+    }, () => { _drop(jumper); _drop(ring); done(); });
 }
 
 // ---------------------------------------------------------------------------
