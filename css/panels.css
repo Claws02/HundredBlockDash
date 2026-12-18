@@ -1,0 +1,11 @@
+/* ============================================================
+   PANELS — every other screen in the home screen's look (Dec 2026)
+   ============================================================
+   Loaded last. Brings the menus, sheets and overlays that the home, cards,
+   HUD and win-screen passes did not reach into the same language:
+   dark purple panels with a soft inner border, chunky buttons with a solid
+   lip that press down, gold for the one main action, Bebas for names and
+   buttons, Nunito for reading, 14 px floor, 44 px targets. Static gradients
+   and shadows only; no blur, nothing loops. qa/designpass.js switches this
+   sheet off for its "before" pictures.
+   ============================================================ */
