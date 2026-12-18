@@ -244,9 +244,15 @@ function _reconcile(s) {
     NetDice.syncFromSnapshot(s.gs);
 
     // 1. THE CAMERA. Cheap, and the one that actually broke.
-    if (s.cam === 'FOLLOW' && state.cameraState === 'CINEMATIC') {
+    //    A phone touring the map at the start (MapTour.js) keeps its camera
+    //    until its own tour ends or is skipped — the host skipping must not cut
+    //    anybody else's short — and 'TOUR' is never copied onto a phone that
+    //    has finished, since nothing would drive its camera there.
+    if (state.cameraState === 'TOUR') {
+        // left alone
+    } else if (s.cam === 'FOLLOW' && state.cameraState === 'CINEMATIC') {
         Renderer.endCinematic();
-    } else if (s.cam && s.cam !== state.cameraState && s.cam !== 'CINEMATIC') {
+    } else if (s.cam && s.cam !== state.cameraState && s.cam !== 'CINEMATIC' && s.cam !== 'TOUR') {
         // Never copy CINEMATIC across: that mode belongs to a set piece that
         // is playing HERE, and stealing it mid-animation would stutter. Every
         // other mode is just "where should this be pointing".

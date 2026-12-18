@@ -28,6 +28,7 @@ import * as SetPieces from './SetPieces.js';
 import * as Renderer from './Renderer.js';
 import * as Scenes from '../ui/Scenes.js';
 import * as BotDuelCard from '../ui/BotDuelCard.js';
+import * as MapTour from './MapTour.js';
 import { state } from '../core/GameState.js';
 
 const _seat = id => state.players[id];
@@ -85,6 +86,9 @@ const FX = {
     shardFuse:    (a, done) => { _crowd(a.seat, 'slump'); SetPieces.shardFuse(_seat(a.seat), done || (() => {})); },
     // The minigame's result on the board: the winner cheers, everyone who
     // played and lost slumps, and a tie has every player cheering.
+    // The opening map tour. The host names the stops (node ids and space
+    // types); each phone flies its own camera and can skip it on its own.
+    mapTour:      (a, done) => MapTour.fromFx(a.stops, done),
     mgResult:     (a, done) => {
         (a.played || []).forEach(s => Renderer.tokenReact(_seat(s), a.tied || s === a.seat ? 'cheer' : 'slump', 0.4));
         done && done();

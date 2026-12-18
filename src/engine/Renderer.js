@@ -2202,8 +2202,14 @@ export function swapCinematicMs() {
 // moves without the lift.
 function _reduceMotion() { try { return !!Settings.get('reduceMotion'); } catch (e) { return false; } }
 
+// The opening map tour (MapTour.js) registers how to end it while it plays, so
+// everything that skips the opening — a tap, the probes — skips the tour too.
+let _introHook = null;
+export function setIntroHook(fn) { _introHook = fn || null; }
+
 /** Jump the opening flyover to its last frame. A tap during it calls this. */
 export function skipFlyover() {
+    if (_introHook) return _introHook();
     const a = activeAnims.find(x => x.isFlyover);
     if (a) a.t = a.dur;
     return !!a;
