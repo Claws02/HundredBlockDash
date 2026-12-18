@@ -63,7 +63,19 @@ const scheduled = (n, calm) => 2.2 + Math.max(0, n - 1) * (calm ? 1.6 : 1.95);
             const c = await caption();
             if (!c) break;
             if (!c.out && (!seen.length || seen[seen.length - 1].title !== c.title)) {
-                seen.push({ title: c.title, line: c.line, at: Date.now() - t0 });
+                // Is what the caption names actually in the shot? (The overview
+                // is checked against the start space.)
+                const vis = await page.evaluate(async () => {
+                    const R = await import('/src/engine/Renderer.js');
+                    const MT = await import('/src/engine/MapTour.js');
+                    const AM = await import('/src/config/ActiveMap.js');
+                    const st = MT.currentStop();
+                    if (!st) return null;
+                    const node = st[1] == null ? AM.startPos() : st[1];
+                    const v = R.getPos(node).clone().project(R.getCamera());
+                    return { kind: st[0], node, x: +v.x.toFixed(2), y: +v.y.toFixed(2), in: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 };
+                });
+                seen.push({ title: c.title, line: c.line, at: Date.now() - t0, vis });
                 const want = pics.find(p => p.match.test(c.title) && !p.done);
                 if (want) { want.done = true; await page.waitForTimeout(450); await shot(page, want.name); }
             }
@@ -93,6 +105,8 @@ const scheduled = (n, calm) => 2.2 + Math.max(0, n - 1) * (calm ? 1.6 : 1.95);
     const jn = city.seen.find(s => s.title === 'JUNCTION');
     ok('1 the junction names both of its roads', !!jn && /Pick your road: .+ or .+\./.test(jn.line), jn && jn.line);
     ok('1 every stop has a caption line', city.seen.every(s => s.line.length > 4), JSON.stringify(city.seen.map(s => s.line)));
+    const off = city.seen.filter(s => !s.vis || !s.vis.in);
+    ok('1 every stop puts its space in the shot', off.length === 0, JSON.stringify(off.map(s => s.vis)));
     const sched = scheduled(city.seen.length, false);
     ok('1 the tour runs 12-20 s by its schedule', sched >= 12 && sched <= 20, `${city.seen.length} stops = ${sched.toFixed(1)} s scheduled, ${city.wall.toFixed(1)} s wall`);
     let st = ''; { const t0 = Date.now(); while (Date.now() - t0 < 30000) { st = await gs(); if (st === 'PRE_ROLL' || st === 'ROLLING' || st === 'MOVING') break; await page.waitForTimeout(300); } }

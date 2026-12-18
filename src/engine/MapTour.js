@@ -243,7 +243,9 @@ function _showCaption(c, idx, total) {
 
 const _centre = new THREE.Vector3();
 const _tmp = new THREE.Vector3();
-const _helper = new THREE.Object3D();
+// A camera, not an Object3D: lookAt points a camera down -z, anything else
+// down +z, and the shot came out facing the sky.
+const _helper = new THREE.PerspectiveCamera();
 
 function _pose(stop, pos, look) {
     const [kind, node] = stop;
@@ -418,6 +420,9 @@ export function skipTour(byButton) {
 }
 
 export function isPlaying() { return !!_run; }
+
+/** The stop on screen now, [kind, node, type] (for the probe). */
+export function currentStop() { return _run ? _run.stops[_run.i] : null; }
 
 // ---- Online: the host names the stops, every phone plays them ---------------------
 
