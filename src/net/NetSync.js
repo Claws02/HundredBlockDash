@@ -137,6 +137,8 @@ const ONLY_IN = {
     cabbie:     new Set(['PRE_ROLL']),
     gateRoll:   new Set(['GATE']),
     pathChoice: new Set(['MOVING', 'BRANCH', 'MAP', 'PRE_ROLL']),
+    customDicePick: new Set(['DICE_PICK']),
+    customDiceBack: new Set(['DICE_PICK']),
 };
 
 export function authorised(seat, name, args) {

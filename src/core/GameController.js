@@ -43,6 +43,8 @@ import * as PauseMenu from '../ui/PauseMenu.js';
 import * as MatchSave from './MatchSave.js';
 import * as DoubleCoins from './DoubleCoins.js';
 import * as DoubleCoinsUI from '../ui/DoubleCoinsUI.js';
+import * as DiceReach from './DiceReach.js';
+import * as DicePicker from '../ui/DicePicker.js';
 import { setMinigameRewardScale } from '../AppHost.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
@@ -53,6 +55,12 @@ window.CITY_GRAPH_REF  = ActiveMap.graph();
 
 let _passThroughResumeHop = null;
 let _branchChoiceCallback = null;
+// A Custom Dice pick walks a route chosen on the map: the junction choices it
+// needs, in order ([{ j, to }], from DiceReach). The walk takes them from here
+// instead of asking. Cleared by every ordinary roll.
+let _forcedRoute = null;
+// Where the Custom Dice sat in the bag, so BACK can put it back there.
+let _customDiceSlot = -1;
 let _allyMgCallback       = null;
 let _duelMgCallback       = null;
 let _pendingStepsAfterGate = 0;
@@ -405,6 +413,8 @@ export function startGame(resume = null) {
     Director.reset();          // no beat from a previous match may fire into this one
     _gateFromTurnStart = false;
     _pendingStepsAfterGate = 0;
+    _forcedRoute = null;
+    DicePicker.close({ silent: true });
     _buddyRemindedRound = -1;
     _finalRoundAnnounced = false;
     _stretchAnnounced = false;
@@ -687,6 +697,7 @@ export function startPreRoll() {
 
 export function executeRoll(flickVelocity) {
     const p = state.players[state.activePlayer];
+    _forcedRoute = null;
     state.gameState = 'ROLLING';
     UIManager.hideSwipeZone();
     UIManager.hideActionRows();
@@ -1051,6 +1062,17 @@ function _onLand(player) {
 // ============================================================
 
 function _offerBranchChoice(junctionId, onChosen, stepsLeft) {
+    // A space picked on the map already chose this road.
+    if (_forcedRoute) {
+        const step = _forcedRoute[0];
+        if (step && step.j === junctionId) {
+            _forcedRoute.shift();
+            if (!_forcedRoute.length) _forcedRoute = null;
+            onChosen(step.to);
+            return;
+        }
+        _forcedRoute = null;   // off the planned route: never steer a walk it was not planned for
+    }
     const options = ActiveMap.branches()[junctionId];
     if (!options) { onChosen(ActiveMap.graph()[junctionId].next[0]); return; }
 
@@ -2753,7 +2775,10 @@ export function executeUseItem(pid, itemIdx) {
     const p = state.players[pid];
     const itemId = p.inv[itemIdx]; p.inv.splice(itemIdx, 1);
     UIManager.toast(`Used ${ITEMS[itemId].name}!`, '#f5c842'); sfx('buy');
-    _checkContract(p, 'use_item', itemId);
+    // Custom Dice can still be put back from the map (BACK), so it counts as
+    // used when the move is confirmed, not here.
+    if (itemId === 'custom_dice') _customDiceSlot = itemIdx;
+    else _checkContract(p, 'use_item', itemId);
     _applyItemEffect(p, itemId, false);
     if (itemId === 'rocket' || itemId === 'custom_dice') return;
     UIManager.updateUI(); ModalManager.closeAllModals();
@@ -2824,12 +2849,27 @@ function _applyItemEffect(p, itemId, isBot, override) {
         else if (want > 0) UIManager.toast(`🛡️ ${richest.name} was covered. Nothing taken.`, '#22c55e');
     }
     if (itemId === 'custom_dice') {
+        const reach = DiceReach.options(p);
         if (isBot) {
-            const pick = Bot.customDice(p);
+            // The bot picks a SPACE too, by what is on it, and walks the exact
+            // route to it — choosing a number and then a road at random could
+            // land somewhere it never weighed.
+            const opt = reach.length ? Bot.customDicePick(p, reach) : null;
+            const pick = opt ? opt.steps : Bot.customDice(p);
             UIManager.toast(`${p.name} picks ${pick} with Custom Dice!`, '#f5c842'); UIManager.updateUI();
-            if (state.gameState === 'PRE_ROLL') setTimeout(() => _doMove(p, pick), 400);
+            if (state.gameState === 'PRE_ROLL') setTimeout(() => {
+                _forcedRoute = opt && opt.route.length ? opt.route.slice() : null;
+                _doMove(p, pick);
+            }, 400);
         } else {
-            ModalManager.closeAllModals(); UIManager.updateUI(); ModalManager.openCustomDiceModal();
+            ModalManager.closeAllModals(); UIManager.updateUI();
+            if (!reach.length) { ModalManager.openCustomDiceModal(); return; }   // nowhere to show: the number card
+            UIManager.hideSwipeZone();
+            UIManager.hideSpaceInfoCard();
+            // On a phone that is only watching (the host, while a client
+            // decides), the picker is shown but cannot be pressed.
+            const mine = typeof state.localSeat !== 'number' || state.localSeat === p.id;
+            DicePicker.open({ seat: p.id, options: reach, interactive: mine, canCancel: state.gameState === 'PRE_ROLL' });
         }
     }
 }
@@ -2854,8 +2894,47 @@ function _anchorSpot(pos) {
     return null;
 }
 
+// The space picked on the map. Checked against the reach again here — this is
+// where a client's pick lands on the host — so only a space the item can
+// really reach is walked to, along the route that reaches it.
+export function confirmCustomDicePick(to, steps) {
+    if (state.gameState !== 'DICE_PICK') return;
+    const p = state.players[state.activePlayer];
+    const opt = DiceReach.find(p, to, steps);
+    if (!opt) return;
+    DicePicker.close();
+    _customDiceSlot = -1;
+    _checkContract(p, 'use_item', 'custom_dice');
+    UIManager.toast(`🎯 Custom Dice: moving ${opt.steps} ${opt.steps === 1 ? 'space' : 'spaces'}!`, '#f5c842');
+    sfx('buy'); haptic([30, 50, 30]);
+    state.gameState = 'MOVING';      // nothing can be rolled in the beat before the walk
+    UIManager.updateUI();
+    setTimeout(() => {
+        _forcedRoute = opt.route.length ? opt.route.slice() : null;
+        _doMove(p, opt.steps);
+    }, 300);
+}
+
+// BACK from the map: the item goes back in the bag, unused, and the turn is
+// where it was before the bag was opened.
+export function cancelCustomDicePick() {
+    if (state.gameState !== 'DICE_PICK') return;
+    const p = state.players[state.activePlayer];
+    DicePicker.close();
+    const at = _customDiceSlot >= 0 ? Math.min(_customDiceSlot, p.inv.length) : p.inv.length;
+    p.inv.splice(at, 0, 'custom_dice');
+    _customDiceSlot = -1;
+    state.gameState = 'PRE_ROLL';
+    state.cameraState = 'FOLLOW';
+    UIManager.toast('🎯 Custom Dice kept.', '#94a3b8');
+    UIManager.updateUI();
+    UIManager.showSwipeZone();
+}
+
 export function confirmCustomDice(num) {
     ModalManager.closeAllModals();
+    _customDiceSlot = -1;
+    _checkContract(state.players[state.activePlayer], 'use_item', 'custom_dice');
     UIManager.toast(`🎯 Custom Dice: moving ${num} spaces!`, '#f5c842');
     sfx('buy'); haptic([30,50,30]);
     setTimeout(() => _doMove(state.players[state.activePlayer], num), 300);
@@ -3391,6 +3470,8 @@ Commands.define({
     dropConfirm:   confirmDrop,
     dropCancel:    cancelDrop,
     customDice:    confirmCustomDice,
+    customDicePick: confirmCustomDicePick,
+    customDiceBack: cancelCustomDicePick,
     msgContinue:   resolveMsgModal,
     passContinue:  resolvePassModal,
     gateRoll:      rollGate,
