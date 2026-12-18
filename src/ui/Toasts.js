@@ -181,9 +181,11 @@ function _raise(t) {
     _recent.set(t.msg, performance.now());
     if (_recent.size > 40) _recent.delete(_recent.keys().next().value);
     _place();
-    // Enter on the next frame so the transition runs from the start state.
-    if (_reduce()) el.classList.add('tst-in');
-    else requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('tst-in')));
+    // Commit the start state, then enter. A forced style flush rather than
+    // waiting on frames: on a slow GPU two frames can be a third of a second
+    // of a card sitting there invisible.
+    void el.offsetWidth;
+    el.classList.add('tst-in');
     _arm(v);
 }
 
@@ -212,9 +214,10 @@ function _dismiss(v) {
     // Fade out, then fold its height so the card below slides up into place
     // rather than jumping.
     el.style.height = el.offsetHeight + 'px';
+    void el.offsetWidth;
     el.classList.remove('tst-in');
     el.classList.add('tst-out');
-    requestAnimationFrame(() => { el.style.height = '0px'; });
+    el.style.height = '0px';
     setTimeout(done, 260);
 }
 
