@@ -18,6 +18,7 @@ import { TILE_HEIGHT, TILE_TOP, PLINTH_STEP_Y, PLINTH_STEP_HEIGHT, restPoint, se
 import { iconLift, easeLift } from './IconClear.js';
 export { createCharacterMesh };
 import { layoutFor } from '../config/layouts/index.js';
+import { settleScenery } from './SceneryClear.js';
 
 let scene, camera, renderer, clock;
 let boardGrp, diceGrp;
@@ -1239,7 +1240,7 @@ function _buildHBDShopMesh(idx, pos) {
     const t = Math.max(0.001, Math.min(idx / _hbdMax, 0.999));
     const tangent = boardCurve.getTangentAt(t).normalize();
     const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
-    shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
+    shopGrp.position.copy(pos).addScaledVector(right, SHOP_STALL_OFF); shopGrp.position.y = 0;
     shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
     _addMarketStall(shopGrp, 0xa855f7, idx);
     const signMat = new THREE.MeshPhysicalMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 1.5 });
@@ -1380,13 +1381,25 @@ export function _mkSheriffStar(scale = 1) {
     return mesh;
 }
 
+// How far a shop space's stall stands to the right of its space. At 3.2 the
+// awning's road edge was 2.3 from the centre, over the hex's rim and the seats
+// round it; at 3.5 it stands clear of the tile and of a token on it.
+const SHOP_STALL_OFF = 3.5;
+// The stall's centre and reach, for the scenery to keep out of (SceneryClear).
+function _shopStallSpot(nodeId) {
+    const pos = getPos(nodeId), nextId = ActiveMap.graph()[nodeId]?.next?.[0];
+    const t = nextId ? new THREE.Vector3().subVectors(getPos(nextId), pos).setY(0).normalize() : new THREE.Vector3(1, 0, 0);
+    // right = up x tangent
+    return { x: pos.x + t.z * SHOP_STALL_OFF, z: pos.z - t.x * SHOP_STALL_OFF, r: 2.0 };
+}
+
 function _buildShopMesh(nodeId, pos, district) {
     const shopGrp = new THREE.Group();
     const nextId  = ActiveMap.graph()[nodeId]?.next?.[0];
     const nextPos = nextId ? getPos(nextId) : pos.clone().add(new THREE.Vector3(1, 0, 0));
     const tangent = new THREE.Vector3().subVectors(nextPos, pos).normalize();
     const right   = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
-    shopGrp.position.copy(pos).addScaledVector(right, 3.2); shopGrp.position.y = 0;
+    shopGrp.position.copy(pos).addScaledVector(right, SHOP_STALL_OFF); shopGrp.position.y = 0;
     shopGrp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tangent);
 
     const colors = { fin: 0x3b82f6, ba: 0xef4444, shop: 0xec4899, ind: 0xeab308, ring: 0xa855f7,
@@ -2132,9 +2145,12 @@ export function startFlyover(onComplete) {
         });
     } else {
         // City Circuit: circular flyover
+        // It ends high enough to look over the civic halls round the lawn:
+        // at 28 up and 55 out its last frame, which stays on screen through
+        // the city briefing, sat behind the hall nearest the lens.
         const flyObj = { angle: 0, height: 90, dist: 110 };
         activeAnims.push({
-            obj: flyObj, start: { angle: 0, height: 90, dist: 110 }, to: { angle: Math.PI * 1.5, height: 28, dist: 55 },
+            obj: flyObj, start: { angle: 0, height: 90, dist: 110 }, to: { angle: Math.PI * 1.5, height: 40, dist: 58 },
             dur: (_reduceMotion() ? 0.35 : SCENE.FLYOVER_CITY / 1000), isFlyover: true,
             onUpdate: () => {
                 if (!_flyoverOwns(mode)) return;
@@ -3591,19 +3607,6 @@ const OCCLUDE_MIN  = 0.20;   // how solid a faded prop stays — never invisible
 const OCCLUDE_RATE = 5.5;    // how fast it fades, per second
 
 const _occTmpA = new THREE.Vector3();
-const _occTmpB = new THREE.Vector3();
-const _occTmpC = new THREE.Vector3();
-
-/** Distance from `pt` to the segment a→b. */
-function _distToSeg(pt, a, b) {
-    _occTmpA.subVectors(b, a);
-    const lenSq = _occTmpA.lengthSq();
-    if (lenSq < 1e-6) return pt.distanceTo(a);
-    let t = _occTmpB.subVectors(pt, a).dot(_occTmpA) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    _occTmpC.copy(a).addScaledVector(_occTmpA, t);
-    return pt.distanceTo(_occTmpC);
-}
 
 function _fadeOccluders(dt) {
     if (!_cityEnvGroup || !camera) return;
@@ -3616,13 +3619,22 @@ function _fadeOccluders(dt) {
         let want = 1;
         if (token) {
             // Only things actually BETWEEN the two — a building behind the
-            // token is part of the backdrop and must not flicker.
-            const dCam = m.position.distanceTo(camera.position);
-            const dTok = m.position.distanceTo(token);
-            const span = camera.position.distanceTo(token);
-            if (dCam < span && dTok < span &&
-                _distToSeg(m.position, camera.position, token) < OCCLUDE_R + (m.userData.occR || 0)) {
-                want = OCCLUDE_MIN;
+            // token is part of the backdrop and must not flicker. Measured on
+            // the ground plan, against the sight line's height there: a tower
+            // is a column, and measuring from its foot let a 34 m tower the
+            // camera stood inside stay solid because its foot was far below.
+            const c = camera.position, r = m.userData.occR || 0;
+            const ax = token.x - c.x, az = token.z - c.z;
+            const len = Math.sqrt(ax * ax + az * az) || 1e-6;
+            const along = ((m.position.x - c.x) * ax + (m.position.z - c.z) * az) / len;
+            if (along < len && along > -r) {
+                const t = Math.max(0, Math.min(1, along / len));
+                const dx = c.x + ax * t - m.position.x, dz = c.z + az * t - m.position.z;
+                const lineY = c.y + (token.y - c.y) * t;
+                if (dx * dx + dz * dz < (OCCLUDE_R + r) * (OCCLUDE_R + r) &&
+                    lineY < m.position.y + (m.userData.occH === undefined ? 1e9 : m.userData.occH)) {
+                    want = OCCLUDE_MIN;
+                }
             }
         }
         const cur = m.userData.occNow === undefined ? 1 : m.userData.occNow;
@@ -3664,6 +3676,11 @@ function _canOcclude(mesh, radius) {
     mesh.userData.occludes = true;
     mesh.userData.occR = radius || 0;
     mesh.userData.occNow = 1;
+    // How tall it stands, so the fade can tell a sight line passing over it
+    // from one passing through it. Once, at build; never per frame.
+    mesh.updateWorldMatrix(true, true);
+    const bb = new THREE.Box3().setFromObject(mesh);
+    mesh.userData.occH = bb.isEmpty() ? 0 : bb.max.y - mesh.getWorldPosition(_occTmpA).y;
 
     // GIVE IT ITS OWN MATERIALS. The district materials in _CM are shared by
     // every building on the street — the whole point of them — so fading "this
@@ -3828,7 +3845,7 @@ const _PLOT_BUILDER = {
 
 // A hand-made layout (the map editor's) places every building and landmark
 // itself; see src/config/layouts.
-function _placeLayout(layout) { _placeItems(layout.items, _cityEnvGroup, 0, { live: _kitLive, clear: 'graph' }); }
+function _placeLayout(layout) { _settleLog.length = 0; _placeItems(layout.items, _cityEnvGroup, 0, { live: _kitLive, clear: 'graph' }); }
 
 function _placeItems(items, parent, y, opts) {
     const segs = opts.clear ? _trackSegments(opts.clear === 'path' ? hbdPositions : null) : null;
@@ -3851,7 +3868,19 @@ function _placeItems(items, parent, y, opts) {
     });
     if (opts.island) _clearLandmarkPlots(placed, parent);
     if (opts.clear) _separateScenery(placed, parent, segs);
+    // The last word, on the pieces as they are drawn (SceneryClear.js): spans
+    // across the road clear of the tiles, everything else off the road, the
+    // tiles and the spans.
+    if (opts.clear === 'graph') _settleLog.push(...settleScenery(placed, parent, {
+        roads: ActiveMap.roads().map(r => ({ district: r.district, pts: r.nodes.map(id => getPos(id)) })),
+        tiles: Object.keys(ActiveMap.graph()).filter(id => !ActiveMap.isJunction(id) && nodePositions.has(id)).map(id => getPos(id)),
+        // The pieces a space stands beside it: a shop's stall.
+        pieces: Object.values(ActiveMap.graph()).filter(n => n.type === 'shop' && nodePositions.has(n.id)).map(n => _shopStallSpot(n.id)),
+    }));
 }
+const _settleLog = [];
+/** What SceneryClear moved, turned or took out on the board now standing (QA). */
+export function settleReport() { return _settleLog.slice(); }
 
 // ---- Track clearance ----
 //
@@ -5221,8 +5250,10 @@ function _buildTraffic() {
         const curve = new THREE.CatmullRomCurve3(lobeSamples(run, 40));
         for (let k = 0; k < TRAFFIC.walkersPerDistrict; k++) {
             const seed = ri * 41 + k * 7;
+            // The middle of the pavement's inner side: the district's slabs
+            // and the token path are inside 8, the pavement ends at 11.5.
             walkers.push({ curve, len: curve.getLength(), seed,
-                           off: 9.6 + _seeded(seed) * 1.4, phase: _seeded(seed + 1) * 2,
+                           off: WALK_OFF[0] + _seeded(seed) * (WALK_OFF[1] - WALK_OFF[0]), phase: _seeded(seed + 1) * 2,
                            speed: 1.1 + _seeded(seed + 2) * 0.6 });
         }
     });
@@ -5234,15 +5265,42 @@ function _buildTraffic() {
         bodies.setColorAt(i, new THREE.Color(coats[Math.floor(_seeded(w.seed + 3) * coats.length)]));
         heads.setColorAt(i, new THREE.Color(skins[Math.floor(_seeded(w.seed + 4) * skins.length)]));
     });
-    [bodies, heads].forEach(m => { m.castShadow = false; m.frustumCulled = false; _cityEnvGroup.add(m); });
+    [bodies, heads].forEach(m => { m.castShadow = false; m.frustumCulled = false; m.userData.walkers = true; _cityEnvGroup.add(m); });
+    cars.userData.moving = true;
 
     const entry = { kind: 'traffic', cars, carState, bodies, heads, walkers, loop, straight, turn, t: 0 };
+    _walkersNow = walkers;
     _cityLive.push(entry);
     _tickTraffic(entry, 0.001, true); // place everything before the first frame, saver or not
 }
 
 const _tfM = new THREE.Matrix4(), _tfQ = new THREE.Quaternion(), _tfP = new THREE.Vector3(),
       _tfS = new THREE.Vector3(1, 1, 1), _tfUp = new THREE.Vector3(0, 1, 0), _tfT = new THREE.Vector3();
+
+// How far out from the district's centre line people walk, on its inner side.
+// They walked 9.6-11, out to the pavement's very edge where it meets the
+// street, and the u range took them into the corners where the spurs join;
+// 9.6-10.4 and 0.16-0.84 keep them on the middle of the pavement.
+const WALK_OFF = [9.6, 10.4], WALK_U = [0.16, 0.84];
+let _walkersNow = null;
+
+// Where walker `w` is at phase p (0-2: out and back); the road's tangent there
+// is left in _tfT.
+function _walkerAt(w, p, out) {
+    const u = WALK_U[0] + (WALK_U[1] - WALK_U[0]) * (p < 1 ? p : 2 - p);
+    const at = w.curve.getPointAt(u);
+    w.curve.getTangentAt(u, _tfT);
+    let nx = -_tfT.z, nz = _tfT.x;                             // a quarter turn in XZ
+    if (nx * at.x + nz * at.z > 0) { nx = -nx; nz = -nz; }     // the inner side
+    return out.set(at.x + nx * w.off, 0, at.z + nz * w.off);
+}
+
+/** QA: every walker's whole beat, `n` points each, as [x, z]. */
+export function qaWalkerPaths(n = 32) {
+    if (!_walkersNow) return [];
+    const v = new THREE.Vector3();
+    return _walkersNow.map(w => Array.from({ length: n + 1 }, (_, k) => { _walkerAt(w, k / n, v); return [v.x, v.z]; }));
+}
 
 function _tickTraffic(e, dt, force = false) {
     if (!force && (!dt || _batteryOn)) return;
@@ -5282,15 +5340,11 @@ function _tickTraffic(e, dt, force = false) {
     // People: pace the inner pavement end to end and back, with a little bob.
     e.walkers.forEach((w, i) => {
         const p = (w.phase + e.t * w.speed / w.len) % 2;
-        const u = 0.12 + 0.76 * (p < 1 ? p : 2 - p);
-        const at = w.curve.getPointAt(u);
-        w.curve.getTangentAt(u, _tfT);
-        let nx = -_tfT.z, nz = _tfT.x;                             // a quarter turn in XZ
-        if (nx * at.x + nz * at.z > 0) { nx = -nx; nz = -nz; }     // the inner side
+        _walkerAt(w, p, _tfP);
         const fwd = p < 1 ? 1 : -1;
         const bob = Math.abs(Math.sin(e.t * 7 + w.seed)) * 0.08;
         _tfQ.setFromAxisAngle(_tfUp, Math.atan2(-_tfT.z * fwd, _tfT.x * fwd));
-        _tfM.compose(_tfP.set(at.x + nx * w.off, bob, at.z + nz * w.off), _tfQ, _tfS);
+        _tfM.compose(_tfP.setY(bob), _tfQ, _tfS);
         e.bodies.setMatrixAt(i, _tfM);
         e.heads.setMatrixAt(i, _tfM);
     });
