@@ -326,11 +326,16 @@
 }
 
 /* ── The map view ───────────────────────────────────────────────────────── */
+/* The sheet look, and no backdrop blur: a blur over the live 3D board costs
+   the GPU every frame it is open. */
 .map-panel {
-    background: var(--ui-sheet); border: 1px solid var(--ui-line); border-radius: var(--ui-r);
-    box-shadow: var(--ui-shadow), var(--ui-inner);
+    background: var(--ui-sheet) !important; border: 1px solid var(--ui-line) !important; border-radius: var(--ui-r);
+    box-shadow: var(--ui-shadow), var(--ui-inner) !important;
+    backdrop-filter: none; -webkit-backdrop-filter: none;
 }
-.map-counter { border-radius: 999px; }
+.map-header { gap: 10px; }
+#map-ui .map-title { white-space: nowrap; }
+.map-counter { border-radius: 14px; text-align: center; line-height: 1.15; padding: 5px 12px; }
 #map-drag-hint { color: var(--ui-t2); }
 .map-labels { color: var(--ui-t2); }
 .btn-close-map {
@@ -378,16 +383,50 @@
 #boot-error .be-body { opacity: 1; color: var(--ui-t1); font-size: calc(16px * var(--ts, 1)); }
 #boot-error .be-btn { min-height: 56px; width: 100%; max-width: 300px; border-radius: 18px; font-size: calc(26px * var(--ts, 1)); }
 
-/* ── Phone on its side: keep the tall sheets inside 390 px ──────────────── */
-@media (orientation: landscape) and (max-height: 500px) {
+/* ── Tall sheets never clip at the top ──────────────────────────────────
+   A flex box that centres a sheet taller than the screen pushes its top
+   above the scroll origin, where no scroll can reach it (the lobby's BACK
+   and title on a phone on its side). Auto margins centre it when it fits and
+   start it at the top when it does not. */
+#lobby { align-items: flex-start; }
+.lobby-sheet { margin: auto 0; }
+
+/* ── Phone on its side (844 x 390) ──────────────────────────────────────── */
+@media (orientation: landscape) and (max-height: 560px) {
     .ob-panel { max-height: calc(100vh - 28px); }
-    .pause-panel { padding: 14px 16px; gap: 8px; }
+    /* Pause: RESUME across the top, the other four in two columns, so QUIT
+       TO MENU is on screen without scrolling (it was cut off). */
+    .pause-panel {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; max-width: 520px;
+        padding: 14px 16px 16px; overflow-y: auto;
+    }
+    .pause-panel > .ob-title, .pause-panel > .pause-sub,
+    .pause-panel #pause-resume, .pause-panel > .pause-confirm { grid-column: 1 / -1; }
     .pause-panel .ob-title { font-size: calc(28px * var(--ts, 1)); }
-    .pause-btn { min-height: 46px; }
-    .pause-panel #pause-resume { min-height: 50px; font-size: calc(22px * var(--ts, 1)); }
-    #lobby { align-items: flex-start; }
-    .mg-sel-header { padding: 8px 14px 6px; }
-    .mg-sel-play, .mg-sel-practice { min-height: 48px; }
+    .pause-sub { margin: -6px 0 2px; }
+    .pause-btn { min-height: 46px; font-size: calc(18px * var(--ts, 1)); }
+    .pause-panel #pause-resume { min-height: 52px; font-size: calc(24px * var(--ts, 1)); }
+    /* The arcade: filters and buttons on the left, the games on the right,
+       so the list is more than one half-row tall. Still the overlay's own
+       flex box (main.js shows it with display:flex): a column that wraps,
+       with the list forced onto a second column of its own. */
+    #mg-select-overlay { flex-direction: column; flex-wrap: wrap; }
+    #mg-select-overlay > :not(.mg-sel-grid) { width: 40%; min-width: 0; flex: 0 0 auto; }
+    #mg-select-overlay > .mg-sel-header { border-bottom: 0; padding: 8px 12px 2px; }
+    #mg-select-overlay > .mg-seg        { margin: 6px 12px 0; width: calc(40% - 24px); }
+    #mg-select-overlay > .mg-sel-footer { margin-top: auto; border-top: 0; background: none;
+                                          padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+    #mg-select-overlay > .mg-sel-hint   { display: none; }
+    #mg-select-overlay > .mg-sel-grid   { order: 9; flex: 0 0 100%; width: 60%; min-height: 0;
+                                          border-left: 1px solid var(--ui-line);
+                                          padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+    .mg-sel-play, .mg-sel-practice { min-height: 50px; font-size: calc(24px * var(--ts, 1)); }
+    .mg-sel-practice { font-size: calc(20px * var(--ts, 1)); }
+    /* Character select: twelve in two rows of six, CONFIRM in view. */
+    #char-select .screen-content { max-width: 780px; }
+    #char-select .char-grid-3col { grid-template-columns: repeat(6, 1fr) !important; gap: 8px; margin-top: 8px; }
+    #char-select .m-title { font-size: calc(28px * var(--ts, 1)); margin-bottom: 0; }
+    #char-select .btn-primary { margin-top: 12px; }
     #char-select .btn-primary, #map-select .btn-primary, #btn-hbd-story-begin { min-height: 52px; }
 }
 
