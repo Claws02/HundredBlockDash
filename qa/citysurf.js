@@ -39,9 +39,14 @@ const W = 390, H = 844;
 const pass = [], fail = [];
 const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
 
-// origin/main at 0fb6b50, measured by this probe (run 1). Calls and triangles
+// origin/main at 0fb6b50, measured by this probe (run 50220910213). Calls and triangles
 // are deterministic; frame time is compared with 10% + 2 ms of slack.
-const BASELINE = JSON.parse(process.env.CITYSURF_BASE || 'null') || null;
+const BASELINE = JSON.parse(process.env.CITYSURF_BASE || 'null') || {
+    play: { calls: 189, tris: 42094, ms: 605.97 }, 'map-fin': { calls: 103, tris: 23962, ms: 416.77 },
+    'map-shop': { calls: 175, tris: 24582, ms: 462.97 }, 'map-ind': { calls: 91, tris: 17798, ms: 402.5 },
+    'map-ba': { calls: 154, tris: 25326, ms: 459.63 }, 'map-ring': { calls: 94, tris: 36158, ms: 508.5 },
+    hbd: { calls: 101, tris: 24642, ms: 179.47 },
+};
 
 const DISTRICTS = [['fin', 'Financial District'], ['shop', 'Market'], ['ind', 'Construction'],
                    ['ba', 'Back Alley'], ['ring', 'Civic Center']];
@@ -180,7 +185,7 @@ function groundPieces(page) {
             const pos = o.geometry.attributes.position, idx = o.geometry.index;
             const tri = idx ? idx.count / 3 : pos.count / 3;
             if (tri > 30000) return;
-            const cells = new Map(); let area = 0, y0 = null, flat = true;
+            const cells = new Map(); let area = 0, y0 = null, flat = true, down = 0;
             for (let t = 0; t < tri; t++) {
                 const i0 = idx ? idx.getX(t * 3) : t * 3, i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
                 a.fromBufferAttribute(pos, i0).applyMatrix4(o.matrixWorld);
@@ -191,7 +196,7 @@ function groundPieces(page) {
                 const len = n.length(); if (len < 1e-7) continue;
                 // A ribbon whose inside edge crosses over itself turns a quad
                 // face-down: invisible, a hole in the surface.
-                if (n.y < 0 && m.side === THREE.FrontSide) { folded++; const k = label(o); foldedIn[k] = (foldedIn[k] || 0) + 1; continue; }
+                if (n.y < 0 && m.side === THREE.FrontSide) { down++; continue; }
                 area += len / 2;
                 if (y0 === null) y0 = a.y;
                 const minX = Math.floor(Math.min(a.x, b.x, c.x) / CELL), maxX = Math.floor(Math.max(a.x, b.x, c.x) / CELL);
@@ -204,6 +209,8 @@ function groundPieces(page) {
                     if (w1 >= 0 && w2 >= 0 && w1 + w2 <= 1) cells.set(gx * 100003 + gz, a.y);
                 }
             }
+            // Only a surface that is flat all over can fold; a box's underside is not a fold.
+            if (flat && down) { folded += down; const k = label(o); foldedIn[k] = (foldedIn[k] || 0) + down; }
             if (!cells.size || y0 === null) return;
             pieces.push({ id: o.uuid, name: label(o), look: look(m), mat: m.uuid, y: +y0.toFixed(3), area: +area.toFixed(1),
                           transparent: !!(m.transparent || m.opacity < 1), depthWrite: m.depthWrite !== false,
