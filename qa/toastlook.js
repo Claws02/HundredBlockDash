@@ -25,7 +25,9 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
 const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-toastlook-${name}.png`) });
 
 // The real lines the game says, one of each kind (GameController, Economy,
-// Contracts). Fired through UIManager.toast exactly as the game fires them.
+// Contracts). Fired through UIManager.toast as the game fires them, marked
+// urgent so a bot already mid-roll (the board-busy hold, which is not what
+// this probe tests) cannot keep them back.
 const KINDS = {
     coinup:  ['Ana claims contract: +5 coins!', '#fbbf24'],
     coindn:  ['🕵️ Lifted 4 coins from Ana.', '#f5c842'],
@@ -132,7 +134,7 @@ function checkLayout(tag, m) {
     const names = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players.map(p => p.name));
     const fire = (msg, color, opts) => page.evaluate(async ({ msg, color, opts }) => {
         const UI = await import('/src/ui/UIManager.js');
-        UI.toast(msg, color, opts || {});
+        UI.toast(msg, color, Object.assign({ urgent: true }, opts || {}));
     }, { msg: NAMES(msg, names), color, opts });
     const clear = () => page.evaluate(async () => (await import('/src/ui/UIManager.js')).clearToastQueue());
 
@@ -190,7 +192,7 @@ function checkLayout(tag, m) {
         const { state } = await import('/src/core/GameState.js');
         UI.showTurnBanner(state.activePlayer); UI.showRollCallout(5);
         await new Promise(r => setTimeout(r, 300));
-        lines.forEach(([m, c]) => UI.toast(m, c));
+        lines.forEach(([m, c]) => UI.toast(m, c, { urgent: true }));
         await new Promise(r => setTimeout(r, 450));
         return MEASURE();
     }, { lines: [KINDS.coinup, KINDS.star].map(([m, c]) => [NAMES(m, names), c]), MEASURE_SRC: MEASURE.toString() });
@@ -234,7 +236,7 @@ function checkLayout(tag, m) {
     const burst = await page.evaluate(async ({ lines, MEASURE_SRC }) => {
         const MEASURE = eval(MEASURE_SRC);
         const UI = await import('/src/ui/UIManager.js');
-        lines.forEach(([m, c]) => UI.toast(m, c));
+        lines.forEach(([m, c]) => UI.toast(m, c, { urgent: true }));
         const seen = new Set(); let most = 0; let overlap = 0; let lastAt = 0;
         const t0 = performance.now();
         while (performance.now() - t0 < 14000) {
@@ -278,7 +280,7 @@ function checkLayout(tag, m) {
         const p = state.players[state.activePlayer];
         const real = p && p.mesh ? R.worldToScreen(p.mesh.position) : null;
         out.real = real;
-        UI.toast('Ana used Rocket!', '#f5c842');
+        UI.toast('Ana used Rocket!', '#f5c842', { urgent: true });
         await new Promise(r => setTimeout(r, 450));
         const rects = [...document.getElementById('toast-box').children].map(el => el.getBoundingClientRect());
         out.realCovered = !!real && rects.some(r => real.x > r.left && real.x < r.right && real.y > r.top && real.y < r.bottom);
@@ -288,7 +290,7 @@ function checkLayout(tag, m) {
             const at = { x: innerWidth / 2, y: rects.length ? rects[0].top + rects[0].height / 2 : 150 };
             out.at = at;
             T.qaAvoidPoint(at);
-            UI.toast('Bo gained 🦺 Bodyguard!', '#fbbf24');
+            UI.toast('Bo gained 🦺 Bodyguard!', '#fbbf24', { urgent: true });
             await new Promise(r => setTimeout(r, 450));
             const rs = [...document.getElementById('toast-box').children].map(el => el.getBoundingClientRect());
             out.fakeCovered = rs.some(r => at.x > r.left && at.x < r.right && at.y > r.top && at.y < r.bottom);
@@ -337,7 +339,7 @@ function checkLayout(tag, m) {
         const Settings = await import('/src/core/Settings.js');
         Settings.set('reduceMotion', true);
         const UI = await import('/src/ui/UIManager.js');
-        UI.toast('✨ A Star Shard — 3/4', '#c084fc');
+        UI.toast('✨ A Star Shard — 3/4', '#c084fc', { urgent: true });
         await new Promise(r => setTimeout(r, 600));
         const el = document.getElementById('toast-box').lastElementChild;
         const cs = el ? getComputedStyle(el) : null;
@@ -369,11 +371,14 @@ function checkLayout(tag, m) {
         UI.clearToastQueue();
         const { state } = await import('/src/core/GameState.js');
         const n = state.players[1] ? state.players[1].name : 'Bo';
-        UI.toast(`${n} wins the duel! +6 coins!`, '#fbbf24');
-        UI.toast('🔓 Gate open — take your roll!', '#4ade80');
+        // Urgent: a bot may already be rolling, and these must show now.
+        UI.toast(`${n} wins the duel! +6 coins!`, '#fbbf24', { urgent: true });
+        UI.toast('🔓 Gate open — take your roll!', '#4ade80', { urgent: true });
     });
     await city.page.waitForTimeout(500);
-    checkLayout('city', await city.page.evaluate(MEASURE));
+    const cm = await city.page.evaluate(MEASURE);
+    ok('city: toasts show', cm.toasts.length >= 1, String(cm.toasts.length));
+    checkLayout('city', cm);
     await shot(city.page, 'city');
     ok('no page errors (city)', city.errors.length === 0, city.errors.slice(0, 3).join(' | '));
 
