@@ -294,7 +294,7 @@ const FORCE_WIN = async () => {
     // ── phone upright: everything ──
     {
         const { ctx, page } = await boot(browser, 390, 844);
-        ok('polish.css is linked', await sheet(page, true));
+        ok('panels.css is linked', await sheet(page, true));
         await menus(page, 'p', true);
         if (await startMatch(page, 'p')) {
             await board(page, 'p', true);
