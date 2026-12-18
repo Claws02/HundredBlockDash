@@ -107,7 +107,8 @@
 #splash #btn-resume { min-height: 94px; border-radius: 24px; font-size: calc(36px * var(--ts, 1)); }
 #splash.has-resume #btn-play { min-height: 74px; font-size: calc(34px * var(--ts, 1)); animation: none; }
 #splash.has-resume #btn-play::before { animation: none; display: none; }
-#splash.has-resume .home-duo .home-btn { min-height: 70px; }
+#splash.has-resume .home-duo .home-btn { min-height: 64px; }
+#splash.has-resume .home-duo .hb-tile-ic { display: none; }
 
 /* FRIENDS and MINIGAMES: two chunky tiles, icon over the name. */
 #splash .home-duo .home-btn {

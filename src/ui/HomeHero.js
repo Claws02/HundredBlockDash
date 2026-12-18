@@ -38,7 +38,7 @@ const MAX_RATIO = 1.5;
 const TILE_R = 1.6, TILE_H = 0.4, TILE_TOP = TILE_H / 2;
 const HOP_EVERY = 2.2;            // seconds between one figure's hop and the next
 const HOP_LEN = 0.72;             // how long a hop takes
-const DIE_X = 3.9, DIE_Y = 3.9;      // the die hovers to the right, clear of the Star
+const DIE_X = -4.3, DIE_Y = 4.0;     // the die hovers on the left, clear of the Star and the coins
 
 // Where things stand (x, z). The four figures share the START tile, the way
 // tokens share a tile in a match (and so they can be big on a narrow phone);
@@ -47,8 +47,8 @@ const START = [0, 0.6], START_R = 3.5;
 const PADS = [[-2.45, 0.35], [-0.82, 1.45], [0.82, 1.45], [2.45, 0.35]];
 const ROAD = [
     // x,    z,     top colour, what floats over it
-    [ 3.4, -3.4,  0x2f9e57, 'coin'],
-    [ 5.0, -6.4,  0x7c3aed, 'gem'],
+    [ 4.3, -3.0,  0x2f9e57, 'coin'],
+    [ 4.9, -6.4,  0x7c3aed, 'gem'],
     [ 2.0, -7.9,  0x2f9e57, 'coin'],
     [-1.3, -8.6,  0xdc4040, null],
     [-4.4, -9.8,  0xeab308, null],
@@ -201,7 +201,10 @@ function _place() {
     // narrower) and reaches a little above the stage so the trees and houses
     // at the back can stand behind the tag line.
     const lift = Math.min(70, r.height * 0.22);
-    const W = Math.round(splash.clientWidth), H = Math.round(r.height + lift);
+    // Portrait: the full width of the screen. A phone on its side puts the
+    // doors beside the stage, so the board keeps to the stage's column.
+    const side = r.width < splash.clientWidth * 0.7;
+    const W = Math.round(side ? r.right - sr.left + 12 : splash.clientWidth), H = Math.round(r.height + lift);
     const top = r.top - sr.top + splash.scrollTop - lift;
     _canvas.style.top = `${Math.round(top)}px`;
     _canvas.style.height = `${H}px`;
@@ -213,7 +216,7 @@ function _place() {
 
 // The points that must be on screen: the pad edges, the figures' heads at the
 // top of a hop, the die, the far end of the road and the Star.
-const _KEY = [[-3.6, 0, 2.4], [3.6, 0, 2.4], [0, 0, 4.1], [-3.3, 3.7, 0.35], [3.3, 3.7, 0.35], [4.8, 4.8, -0.9],
+const _KEY = [[-3.6, 0, 2.4], [3.6, 0, 2.4], [0, 0, 4.1], [-3.3, 3.7, 0.35], [3.3, 3.7, 0.35], [-5.2, 4.9, -1.2],
               [0.4, 3.9, -13.6]].map(p => new THREE.Vector3(...p));
 const _v = new THREE.Vector3(), _aim = new THREE.Vector3();
 const TILT = 0.3;                          // radians above the horizon (~29°)
@@ -274,7 +277,7 @@ function _build() {
 
     // START: one big tile of the board's own bevelled hex, with a seat-coloured
     // spot under each figure.
-    const start = new THREE.Mesh(bevelHex(START_R, 0.5), new THREE.MeshLambertMaterial({ color: 0xf3e6ff, vertexColors: true }));
+    const start = new THREE.Mesh(bevelHex(START_R, 0.5), new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, map: _checker() }));
     start.position.set(START[0], 0.25 - TILE_TOP, START[1]);
     s.add(start);
     const spots = new THREE.InstancedMesh(new THREE.CircleGeometry(1.0, 24), new THREE.MeshLambertMaterial({ color: 0xffffff }), PADS.length);
@@ -315,15 +318,15 @@ function _build() {
     _spin = [];
     ROAD.forEach(([x, z, , what], i) => {
         if (what === 'coin') {
-            const m = new THREE.Mesh(ringGeo, gold); m.position.set(x, 1.05, z);
-            s.add(m); _spin.push({ m, base: 1.05, ph: i * 1.3, sp: 1.6 });
+            const m = new THREE.Mesh(ringGeo, gold); m.position.set(x, 0.95, z);
+            s.add(m); _spin.push({ m, base: 0.95, ph: i * 1.3, sp: 1.6 });
         } else if (what === 'gem') {
             const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0),
                 new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x6d28d9, emissiveIntensity: 0.5, roughness: 0.25, flatShading: true }));
             m.scale.set(1, 1.35, 1); m.position.set(x, 1.25, z);
             s.add(m); _spin.push({ m, base: 1.25, ph: 2.1, sp: 1.1 });
         } else if (what === 'star') {
-            const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 1.0, 8), new THREE.MeshLambertMaterial({ color: 0xfff1c2 }));
+            const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 1.0, 8), new THREE.MeshLambertMaterial({ color: 0xc4a2ff }));
             plinth.position.set(x, 0.7, z); s.add(plinth);
             _star = new THREE.Mesh(_starGeo(1.25, 0.55, 0.42), new THREE.MeshStandardMaterial({
                 color: 0xffd43b, emissive: 0xf59e0b, emissiveIntensity: 0.9, metalness: 0.3, roughness: 0.3, fog: false }));
@@ -340,7 +343,7 @@ function _build() {
     _die = new THREE.Group();
     _die.add(new THREE.Mesh(_roundedBox(1.25, 1.25, 1.25, 0.24, 3), new THREE.MeshStandardMaterial({ color: 0xfdfdff, roughness: 0.35 })));
     _die.add(_pips(1.25));
-    _die.position.set(DIE_X, DIE_Y, -0.9);
+    _die.position.set(DIE_X, DIE_Y, -1.2);
     s.add(_die);
 
     // The cast.
@@ -375,6 +378,19 @@ function _starGeo(R, r, depth) {
     const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 2 });
     g.center();
     return g;
+}
+
+// A soft two-tone check for the START tile, like the board's start line.
+function _checker() {
+    const S = 64, N = 8, c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d');
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        x.fillStyle = (i + j) % 2 ? '#dccdf7' : '#fbf8ff';
+        x.fillRect(i * S / N, j * S / N, S / N, S / N);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    return t;
 }
 
 function _glowTex() {
