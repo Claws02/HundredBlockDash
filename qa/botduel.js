@@ -63,16 +63,21 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
         const T  = await import('/src/core/Targeting.js');
         const AM = await import('/src/config/ActiveMap.js');
         const R  = await import('/src/engine/Renderer.js');
-        const ids = Object.keys(AM.graph());
+        // Every square the board has: numbered on the linear map, named on a graph.
+        const fin = (state.hbd && state.hbd.finish) || 99;
+        const ids = AM.isLinear() ? Array.from({ length: fin }, (_, i) => i) : AM.ordered();
         const here = state.players[lander].pos;
         state.players[foe].pos = here;
-        // The square furthest (by progress) from the lander, for everybody else.
+        // A square well away from the lander, for everybody else.
         let far = here, best = -1;
         const probe = state.players[lander];
         const keep = probe.pos;
         const prog = id => { probe.pos = id; const v = T.progressOf(probe); probe.pos = keep; return v; };
         const p0 = prog(here);
-        for (const id of ids) { const d = Math.abs(prog(id) - p0); if (d > best) { best = d; far = id; } }
+        // Clearly further than the foe (who shares the square) but nowhere
+        // near the finish, so the bots' later turns cannot end the match.
+        best = Infinity;
+        for (const id of ids) { const d = Math.abs(Math.abs(prog(id) - p0) - 0.2) + (prog(id) > 0.6 ? 1 : 0); if (d < best) { best = d; far = id; } }
         state.players.forEach(q => {
             if (q.id !== lander && q.id !== foe) q.pos = far;
             if (q.mesh) q.mesh.position.copy(R.getPos(q.pos));
