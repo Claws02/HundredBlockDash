@@ -28,7 +28,7 @@ import { SPACE_META } from '../config/GameConfig.js';
 import { getPos, getScene, getCamera, getTileMeshes, mapCamera } from '../engine/Renderer.js';
 
 let _open = null;          // { seat, options, interactive, canCancel, sel, rings, prevCam, prevGs }
-let _ringGeo = null, _matIdle = null, _matSel = null;
+let _ringGeo = null, _matIdle = null, _matSel = null, _matYou = null;
 let _layer = null;
 let _frame = 0;
 const _v = new THREE.Vector3();
@@ -88,7 +88,7 @@ export function select(i) {
     if (!_open || !_open.interactive) return;
     if (i < 0 || i >= _open.options.length) return;
     _open.sel = i;
-    _open.rings.forEach((r, k) => { const R = r.userData.R * (k === i ? 1.18 : 1); r.material = k === i ? _matSel : _matIdle; r.scale.set(R, 1, R); });
+    _open.rings.forEach((r, k) => { if (r.userData.you) return; const R = r.userData.R * (k === i ? 1.18 : 1); r.material = k === i ? _matSel : _matIdle; r.scale.set(R, 1, R); });
     _render();
 }
 
@@ -100,6 +100,7 @@ function _build() {
         _ringGeo.rotateX(-Math.PI / 2);
         _matIdle = new THREE.MeshBasicMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
         _matSel  = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide });
+        _matYou  = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
     }
     if (_layer) return;
     _layer = document.createElement('div');
@@ -157,6 +158,15 @@ function _addRings() {
         scene.add(m);
         _open.rings.push(m);
     });
+    // Where the walk starts: a white ring under the token, so "from here" reads
+    // from up high. Kept after the lit rings so the indices still match pins.
+    const you = new THREE.Mesh(_ringGeo, _matYou);
+    you.position.copy(from); you.position.y += 0.7;
+    you.scale.set(R * 1.1, 1, R * 1.1);
+    you.userData.R = R * 1.1; you.userData.you = true;
+    you.renderOrder = 6;
+    scene.add(you);
+    _open.rings.push(you);
 }
 
 // Camera: back and up over the player and every lit space, aimed so the
@@ -168,12 +178,12 @@ function _frameCamera() {
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     pts.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); });
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
-    const R = Math.max(14, Math.max(maxX - minX, maxZ - minZ) / 2 + 9);
+    const R = Math.max(14, Math.max(maxX - minX, maxZ - minZ) / 2 + 6);
     const vHalf = (cam.fov * Math.PI / 180) / 2;
     const H = window.innerHeight || 800;
     const sheet = Math.min(0.4, 200 / H);          // the bar at the bottom, the banner at the top
     const tV = Math.tan(vHalf) * (1 - sheet), tH = Math.tan(vHalf) * cam.aspect;
-    const h = Math.max(40, (R / Math.min(tV, tH)) * 1.08);
+    const h = Math.max(40, (R / Math.min(tV, tH)) * 1.02);
     const lookZ = cz + Math.tan(vHalf) * h * sheet * 0.5;
     mapCamera.targetLook.set(cx, 0, lookZ);
     mapCamera.targetPos.set(cx, h, lookZ + h * 0.32);   // a little tilt keeps the towers reading as towers
@@ -244,7 +254,9 @@ function _tick(time) {
         const k = 0.5 + 0.5 * Math.sin(time * 0.006);
         _matIdle.opacity = 0.55 + 0.4 * k;
         for (let i = 0; i < _open.rings.length; i++) {
-            const r = _open.rings[i], R = r.userData.R * (i === _open.sel ? 1.18 : 1 + 0.06 * k);
+            const r = _open.rings[i];
+            if (r.userData.you) continue;
+            const R = r.userData.R * (i === _open.sel ? 1.18 : 1 + 0.06 * k);
             r.scale.set(R, 1, R);
         }
     }

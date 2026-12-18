@@ -107,7 +107,7 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
         const D = await import('/src/ui/DicePicker.js');
         const R = await import('/src/engine/Renderer.js');
         let rings = 0;
-        R.getScene().traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'RingGeometry' && o.renderOrder === 6) rings++; });
+        R.getScene().traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'RingGeometry' && o.renderOrder === 6 && !o.userData.you) rings++; });
         const vis = el => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
         const conf = document.getElementById('dp-confirm');
         const cb = conf ? conf.getBoundingClientRect() : null;
