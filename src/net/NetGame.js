@@ -382,6 +382,12 @@ function _replayScene(kind, p, Modal, UI) {
             // which is the whole point of the gate.
             if (p.id === BRIEFING_GATE) UI.closeBriefingNow();
             return;
+        case 'toast':
+        case 'toastOwn':
+            // The host's line, drawn here as it is drawn there. Urgent: it
+            // already waited for the board on the host.
+            UI.toast(p.msg, p.color, { urgent: true, kind: p.kind, seat: p.seat });
+            return;
         case 'turnBanner':
             UI.showTurnBanner(p.seat, { sub: p.sub, round: p.round, hot: p.hot });
             return;
