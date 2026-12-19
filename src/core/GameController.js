@@ -778,7 +778,14 @@ export function executeRoll(flickVelocity) {
 // GRAPH-BASED MOVEMENT
 // ============================================================
 
+// A move waits for the pop-ups on screen to go (their timer, or a tap) before
+// the token sets off (Caleb, Dec 19). MOVING is set at once, so nothing can be
+// rolled in the wait and new lines queue for the landing.
 export function moveThroughGraph(player, stepsTotal) {
+    state.gameState = 'MOVING';
+    UIManager.whenToastsClear(() => { if (state.gameStarted) _moveThroughGraphNow(player, stepsTotal); });
+}
+function _moveThroughGraphNow(player, stepsTotal) {
     state.gameState = 'MOVING';
     _buddyStolenThisMove = false;
     let stepsLeft = stepsTotal;
@@ -1115,6 +1122,10 @@ export function onBranchChosen(nodeId) {
 // ============================================================
 
 function _movePlayerHBD(p, steps, isForced = false) {
+    state.gameState = 'MOVING';
+    UIManager.whenToastsClear(() => { if (state.gameStarted) _movePlayerHBDNow(p, steps, isForced); });
+}
+function _movePlayerHBDNow(p, steps, isForced = false) {
     state.gameState = 'MOVING';
     const cfg      = state.hbd || HBD_DEFAULT_CONFIG;
     const startPos = p.pos;
@@ -1655,8 +1666,10 @@ function _forcedTravel(p, steps, style) {
     };
     if (plan.to === from) { land(); return; }
     state.gameState = 'MOVING';
-    try { Fx.play('forcedTravel', { seat: p.id, to: plan.to, path: plan.path, style: style || 'drag' }, land); }
-    catch (e) { console.error('[forcedTravel] failed:', e); SetPieces.clearSetPieces(); land(); }
+    UIManager.whenToastsClear(() => {
+        try { Fx.play('forcedTravel', { seat: p.id, to: plan.to, path: plan.path, style: style || 'drag' }, land); }
+        catch (e) { console.error('[forcedTravel] failed:', e); SetPieces.clearSetPieces(); land(); }
+    });
 }
 
 
@@ -2623,7 +2636,7 @@ export function starOfferBuy() {
     _buyStar(player, nodeId, () => {
         state.pendingReturnState = null;
         state.gameState = 'MOVING';
-        if (resume) Director.hold('PASSTHROUGH', resume);
+        if (resume) UIManager.whenToastsClear(() => Director.hold('PASSTHROUGH', resume));
     });
 }
 
@@ -2703,7 +2716,7 @@ function _afterPassThroughShop() {
     ModalManager.closeAllModals();
     state.gameState = 'MOVING';
     const resume = _passThroughResumeHop; _passThroughResumeHop = null;
-    if (resume) Director.hold('PASSTHROUGH', resume);
+    if (resume) UIManager.whenToastsClear(() => Director.hold('PASSTHROUGH', resume));
 }
 
 // `dropIdx` of -1 means the player chose to throw away the item they just got
