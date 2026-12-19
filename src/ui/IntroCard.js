@@ -7,7 +7,10 @@
 //
 //   THE BAND     a coloured header per game (the colour is the game's own, so
 //                the same game always looks the same), with its icon large on
-//                a pattern. A still, never the live game.
+//                a pattern. Where the game has a clip (MinigameClips.js), a
+//                short silent loop of it being played sits in the band, so
+//                you see the game before you read about it (Caleb, Dec 19).
+//                Reduce Motion and Battery saver show its still instead.
 //   THE RULES    two or three rows, each with an icon: how to win, what you
 //                do with your fingers (the controls as chips), how to hold the
 //                phone. The full paragraph is still there, one tap away.
@@ -20,13 +23,15 @@
 // while the reel is still spinning. The across-phones card (#solo-card) is
 // this app's own, and SoloRound calls `decorateSolo` directly.
 //
-// Nothing here animates and nothing here renders: a band is CSS on a coloured
-// box, made once per card.
+// Nothing here renders: a band is CSS on a coloured box, made once per card,
+// and the clip is a plain <video>, playing only while its card is up.
 // ============================================================
 
 import { state } from '../core/GameState.js';
 import { PLAYER_SLOTS } from '../config/GameConfig.js';
 import { MG_INFO, MG_ORIENTATIONS, orientationOf } from '../claw-core/config/MinigameRegistry.js';
+import { clipFor } from '../config/MinigameClips.js';
+import * as Settings from '../core/Settings.js';
 
 // The rules, short. `win` is how the round is decided; `how` is the one move
 // that matters; `ctl` names the gestures (chips). Written by hand because the
@@ -174,11 +179,57 @@ function _band(host, type, info) {
         host.insertBefore(band, host.firstChild);
     }
     band.dataset.icon = info.icon || '🎮';
+    _clip(host, band, type);
     host.style.setProperty('--mg-h', hueOf(type));
     // A mirrored copy (tabletop) takes the card's classes but not its style, so
     // the colour is set on the parent the two copies share as well.
     if (host.parentNode && host.parentNode.style) host.parentNode.style.setProperty('--mg-h', hueOf(type));
     return band;
+}
+
+// The game's clip in the band: muted and inline, so a phone plays it without a
+// tap; its still for Reduce Motion and Battery saver.
+function _still() {
+    try { return !!Settings.get('reduceMotion') || !!Settings.get('batterySaver'); } catch (e) { return false; }
+}
+// Plays only while the card is on screen: an IntersectionObserver starts it
+// when the card shows and pauses it the moment the card goes (GOT IT, the
+// next reel), so a clip never runs behind the game it showed.
+let _io = null;
+function _watch(v) {
+    if (_io === null) {
+        _io = typeof IntersectionObserver === 'function'
+            ? new IntersectionObserver(es => es.forEach(e => _playIf(e.target, e.isIntersecting)), { threshold: 0.1 })
+            : false;
+    }
+    if (_io) _io.observe(v); else _playIf(v, true);
+}
+function _playIf(v, onScreen) {
+    if (!onScreen || _still()) { try { v.pause(); } catch (e) {} return; }
+    const p = v.play && v.play();
+    if (p && p.catch) p.catch(() => {});   // a refused autoplay leaves the still
+}
+function _clip(host, band, type) {
+    const c = clipFor(type);
+    let v = band.querySelector('video.mgx-clip');
+    host.classList.toggle('mgx-has-clip', !!c);
+    if (!c) { if (v) { try { v.pause(); } catch (e) {} v.remove(); } return; }
+    if (!v) {
+        v = document.createElement('video');
+        v.className = 'mgx-clip';
+        v.muted = true; v.loop = true; v.playsInline = true;
+        v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('loop', '');
+        v.setAttribute('preload', 'auto');
+        v.setAttribute('disablepictureinpicture', '');
+        band.appendChild(v);
+        _watch(v);
+    }
+    if (v.dataset.type !== type) { v.dataset.type = type; v.poster = c.poster; v.src = c.video; }
+    _playIf(v, !!v.offsetParent);
+}
+function _stopClip(host) {
+    const v = host && host.querySelector(':scope > .mgx-band video.mgx-clip');
+    if (v) try { v.pause(); } catch (e) {}
 }
 
 function _ensure(host, cls, before) {
@@ -241,6 +292,7 @@ export function decorateMgIntro(page, type, seats) {
 /** The reel is spinning again: no game, no decoration. */
 export function clearMgIntro(page) {
     if (!page) return;
+    _stopClip(page);
     page.classList.remove('mgx-on', 'mgx-open');
     delete page.dataset.mgType;
 }

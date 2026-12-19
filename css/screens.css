@@ -457,3 +457,27 @@ body.reduce-motion #win-screen .win-crown,
 body.reduce-motion #win-screen .win-name,
 body.reduce-motion #win-screen .win-subtitle,
 body.reduce-motion #win-screen .win-cards { animation: none !important; }
+
+/* The game's clip in the band (Caleb, Dec 19 2026): a square loop of the game
+   being played, framed like a screen in the middle of the coloured band. The
+   band grows to hold it; the medal moves to the band's corner so it doesn't
+   cover the clip. The slim tabletop band has no room: the clip hides there. */
+.mgx-band .mgx-clip { display: none; }
+.mgx-on.mgx-has-clip > .mgx-band { height: 196px; }
+.mgx-on.mgx-has-clip > .mgx-band .mgx-clip {
+    display: block; position: absolute; z-index: 1; left: 50%; top: 14px;
+    width: 168px; height: 168px; transform: translateX(-50%);
+    object-fit: cover; border-radius: 18px; background: #0b0717;
+    border: 3px solid #fff;
+    box-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 0 6px hsl(var(--mg-h, 45) 70% 40% / .55), 0 14px 30px rgba(0,0,0,.45);
+}
+.mgx-on.mgx-has-clip .mgx-medal {
+    width: 64px !important; height: 64px !important; font-size: calc(34px * var(--ts, 1)) !important;
+    margin: -46px auto 6px 10px !important; border-width: 3px;
+}
+#mg-intro-content.dual-mode .mgx-on.mgx-has-clip > .mgx-band { height: 40px; }
+#mg-intro-content.dual-mode .mgx-on.mgx-has-clip > .mgx-band .mgx-clip { display: none; }
+#mg-intro-content.dual-mode .mgx-on.mgx-has-clip .mgx-medal {
+    width: 52px !important; height: 52px !important; margin: -28px auto 4px !important;
+    font-size: calc(28px * var(--ts, 1)) !important;
+}
