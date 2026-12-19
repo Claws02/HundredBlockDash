@@ -239,6 +239,8 @@ function _dismiss(v) {
     if (v.leaving) return;
     v.leaving = true;
     clearTimeout(v.timer);
+    // The last card going lets a waiting move set off now, while it fades.
+    _checkGates();
     const el = v.el;
     const done = () => {
         const i = _visible.indexOf(v);
