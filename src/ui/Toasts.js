@@ -8,9 +8,10 @@
 // that sat on the active player's edge right over the action buttons.
 //
 // This module draws them all the same way:
-//   - a compact card: an icon chip for the KIND (coins, item, buddy, star,
-//     event, warning, info), the line in 16 px white on a near-opaque panel,
-//     and the acting player's seat colour as a left accent bar;
+//   - a compact card in the Candy look (Caleb's pick, Dec 19): the card in
+//     the KIND's colour (coins, item, buddy, star, event, warning, info) with
+//     a white rim and a 3D lip, dark bold text, and a white icon chip ringed
+//     in the acting player's seat colour;
 //   - placed at the top, under whatever HUD is up there (measured, not
 //     guessed, so it is right in every HUD mode and orientation), safe-area
 //     aware, and never on the dice callout, the turn banner or a button;

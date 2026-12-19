@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-19 · Pop-ups in the Candy look
+
+- **Did:** Caleb said the pop-ups were still too bland and picked "Candy" from four drawn options (glow, candy, glass, headline; picture `hbd-review/toast-options-2026-12-19.jpg`, drawn by `qa/toastoptions.js` on the `claude/toast-options` branch). Every toast card is now a bright card in its kind's colour (coins gold, buddy sky, star pink, item violet, event orange, info slate) with a white rim and a 3D lip like the ROLL button, 17 px dark bold text, and a white icon chip ringed in the acting seat's colour. "No" lines are white on a deep rose. Cards pop in with a small overshoot (a cut under Reduce Motion). CSS only, in the TOASTS block of `css/styles.css`; `Toasts.js` is unchanged apart from its header comment.
+- **Verified:** see the PR.
+- **Left:** Phone check: trigger a buddy and a coin line together on the race board, then a "no" line (use a Cabbie twice in one round).
+
 ## 2026-12-18 · Every other screen in the home screen's look
 
 - **Did:** Caleb asked for the best visual design choices across the whole game. `css/panels.css` (loaded last) brings settings, how to play, rules, pause, the online lobby, the minigame arcade, character and map select, the Dash story card, the map view, the use-item list, the minigame title card and scoreboard, the banner lines, the win chart and the engine-missing cover onto the Home v2 look: purple sheets, gold and violet buttons with a lip, round back pills, a 14 px text floor and 44 px targets. On a phone on its side, the pause panel's QUIT TO MENU and the lobby's BACK are back on screen, the arcade splits into filters and games, and character select fits on one screen. The map sheet no longer blurs the live board. Inline styles on the engine-missing cover, run-length labels and item notes became classes. Per-screen audit: `hbd-review/design-audit-2026-12-18.md`.
