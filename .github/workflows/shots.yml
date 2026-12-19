@@ -90,6 +90,7 @@ jobs:
         # are printed there too, between markers, as base64.
         run: |
           for f in qa/shot-*.png; do
+            [ -f "$f" ] || continue
             python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((1500,1500)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-BEGIN $(basename "$f" .png)"
             base64 -w 3000 "/tmp/$(basename "$f" .png).jpg"
