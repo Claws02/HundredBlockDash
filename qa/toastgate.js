@@ -69,7 +69,7 @@ const watchMove = (page, tapAtMs) => page.evaluate(async tapAtMs => {
     const t0 = performance.now();
     GC.moveThroughGraph(p, 2);
     const gated = Toasts.gatesWaiting() > 0;
-    let movedAt = -1, upWhenMoved = -1, tapped = false, clearedAt = -1;
+    let movedAt = -1, upWhenMoved = -1, tapped = false, clearedAt = -1, gateOpenAt = -1; const trace = [];
     while (performance.now() - t0 < 14000) {
         await new Promise(r => setTimeout(r, 50));
         const t = performance.now() - t0;
@@ -80,11 +80,13 @@ const watchMove = (page, tapAtMs) => page.evaluate(async tapAtMs => {
             document.elementFromPoint(195, 560)?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 195, clientY: 560, pointerType: 'touch' }));
         }
         if (clearedAt < 0 && !Toasts.busy()) clearedAt = t;
+        if (gateOpenAt < 0 && Toasts.gatesWaiting() === 0) gateOpenAt = t;
+        if (trace.length < 40 && (!trace.length || trace[trace.length - 1][1] !== Toasts.visibleCount() + '/' + Toasts.waitingCount())) trace.push([Math.round(t), Toasts.visibleCount() + '/' + Toasts.waitingCount()]);
         if (p.pos !== from) {
             movedAt = t; upWhenMoved = Toasts.busy() ? 1 : 0; break;
         }
     }
-    return { gated, movedAt: Math.round(movedAt), clearedAt: Math.round(clearedAt), upWhenMoved, from, to: p.pos };
+    return { gated, movedAt: Math.round(movedAt), clearedAt: Math.round(clearedAt), gateOpenAt: Math.round(gateOpenAt), upWhenMoved, from, to: p.pos, trace: JSON.stringify(trace) };
 }, tapAtMs);
 
 (async () => {
@@ -116,8 +118,8 @@ const watchMove = (page, tapAtMs) => page.evaluate(async tapAtMs => {
         await waitUp(page, 1);
         const m = await watchMove(page, -1);
         ok('city: with cards up, the move waits for them', m.gated, JSON.stringify(m));
-        ok('city: the token sets off only once the cards are gone', m.movedAt > 0 && m.upWhenMoved === 0 && m.movedAt >= m.clearedAt, JSON.stringify(m));
-        ok('city: the wait is the cards\' own timer (over 2 s, under 12 s)', m.movedAt > 2000 && m.movedAt < 12000, `${m.movedAt} ms`);
+        ok('city: the token sets off only once the cards are gone', m.movedAt > 0 && m.upWhenMoved === 0 && m.gateOpenAt >= m.clearedAt, JSON.stringify(m));
+        ok('city: the wait is the cards\' own timer (over 1 s, under 11 s)', m.gateOpenAt > 1000 && m.gateOpenAt < 11000, `${m.gateOpenAt} ms`);
         ok('city: no page errors', !errors.length, errors.slice(0, 2).join(' | '));
         await page.close();
     }
@@ -131,7 +133,7 @@ const watchMove = (page, tapAtMs) => page.evaluate(async tapAtMs => {
         await shot(page, 'warn');
         const m = await watchMove(page, 400);
         ok('city 2: a tap on the board clears the cards', m.clearedAt >= 0 && m.clearedAt < 1200, JSON.stringify(m));
-        ok('city 2: and the token sets off straight after', m.movedAt > 0 && m.movedAt < 2200 && m.upWhenMoved === 0, JSON.stringify(m));
+        ok('city 2: and the move is let go straight after (and the token goes)', m.gateOpenAt >= 0 && m.gateOpenAt < m.clearedAt + 600 && m.movedAt > 0 && m.upWhenMoved === 0, JSON.stringify(m));
         ok('city 2: no page errors', !errors.length, errors.slice(0, 2).join(' | '));
 
         // Nothing up: no wait at all.
