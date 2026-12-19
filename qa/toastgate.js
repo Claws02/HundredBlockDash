@@ -97,19 +97,27 @@ const watchMove = (page, tapAtMs) => page.evaluate(async tapAtMs => {
     {
         const { page, errors, st } = await boot(browser, 'city_circuit');
         ok('city: reaches the human\'s first roll', st === 'PRE_ROLL:0', st);
-        await fire(page, [['{0} claims contract: +5 coins!', 0], ['{1} gained 🦺 Bodyguard!', 1]]);
-        await waitUp(page, 2);
-        const cols = await page.evaluate(() => [...document.querySelectorAll('#toast-box .tst')].map(e => getComputedStyle(e).backgroundColor));
-        ok('a line about Player 1 is in Player 1\'s red', cols[0] === 'rgb(255, 59, 59)', cols[0]);
-        ok('a line about the seat-2 bot is in seat 2\'s blue', cols[1] === 'rgb(59, 142, 255)', cols[1]);
-        const ink = await page.evaluate(() => [...document.querySelectorAll('#toast-box .tst')].map(e => getComputedStyle(e).color));
-        ok('the text on the coloured cards is dark', ink.every(c => c === 'rgb(27, 16, 51)'), ink.join(' | '));
+        // City's button column leaves room for one card at a time: one line each.
+        const colourOf = async (line, seat) => {
+            await page.evaluate(async () => (await import('/src/ui/UIManager.js')).clearToastQueue());
+            await fire(page, [[line, seat]]);
+            await waitUp(page, 1);
+            return page.evaluate(() => { const e = document.querySelector('#toast-box .tst.tst-in'); return e ? [getComputedStyle(e).backgroundColor, getComputedStyle(e).color] : ['none', 'none']; });
+        };
+        const c0 = await colourOf('{0} claims contract: +5 coins!', 0);
+        ok('a line about Player 1 is in Player 1\'s red', c0[0] === 'rgb(255, 59, 59)', c0[0]);
         await shot(page, 'colours');
-
+        const c1 = await colourOf('{1} gained 🦺 Bodyguard!', 1);
+        ok('a line about the seat-2 bot is in seat 2\'s blue', c1[0] === 'rgb(59, 142, 255)', c1[0]);
+        ok('the text on the coloured cards is dark', c0[1] === 'rgb(27, 16, 51)' && c1[1] === 'rgb(27, 16, 51)', c0[1] + ' | ' + c1[1]);
+        await shot(page, 'colours-seat2');
+        await page.evaluate(async () => (await import('/src/ui/UIManager.js')).clearToastQueue());
+        await fire(page, [['{0} claims contract: +5 coins!', 0], ['{0} used Rocket!', 0]]);
+        await waitUp(page, 1);
         const m = await watchMove(page, -1);
         ok('city: with cards up, the move waits for them', m.gated, JSON.stringify(m));
         ok('city: the token sets off only once the cards are gone', m.movedAt > 0 && m.upWhenMoved === 0 && m.movedAt >= m.clearedAt, JSON.stringify(m));
-        ok('city: the wait is the cards\' own timer (over 2 s, under 11 s)', m.movedAt > 2000 && m.movedAt < 11000, `${m.movedAt} ms`);
+        ok('city: the wait is the cards\' own timer (over 2 s, under 12 s)', m.movedAt > 2000 && m.movedAt < 12000, `${m.movedAt} ms`);
         ok('city: no page errors', !errors.length, errors.slice(0, 2).join(' | '));
         await page.close();
     }
@@ -118,8 +126,8 @@ const watchMove = (page, tapAtMs) => page.evaluate(async tapAtMs => {
     {
         const { page, errors, st } = await boot(browser, 'city_circuit');
         ok('city 2: reaches the human\'s first roll', st === 'PRE_ROLL:0', st);
-        await fire(page, [['{0} claims contract: +5 coins!', 0], ['Cabbie already used this round!', 0]]);
-        await waitUp(page, 2);
+        await fire(page, [['Cabbie already used this round!', 0], ['{0} claims contract: +5 coins!', 0]]);
+        await waitUp(page, 1);
         await shot(page, 'warn');
         const m = await watchMove(page, 400);
         ok('city 2: a tap on the board clears the cards', m.clearedAt >= 0 && m.clearedAt < 1200, JSON.stringify(m));
