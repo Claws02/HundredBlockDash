@@ -28,6 +28,9 @@ async function boot(browser, map) {
     await page.waitForFunction(() => !!window.CITY_GRAPH_REF, null, { timeout: 30000 });
     await page.addScriptTag({ content: AGENT });
     await page.evaluate(() => window.__QA.bind());
+    // A bot's turn can land on a minigame before seat 0's roll: the agent
+    // plays it out quickly.
+    await page.evaluate(() => window.__QA.setMinigameFastResolve(4000));
     await page.evaluate(m => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: m, players: 2, rounds: 6 }), map);
     const t0 = Date.now();
     let st = '';
@@ -36,7 +39,9 @@ async function boot(browser, map) {
             (await import('/src/engine/Renderer.js')).skipFlyover();
             for (const id of ['btn-msg-continue', 'btn-cb-start', 'btn-hbd-story-begin']) { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }
             const { state } = await import('/src/core/GameState.js');
-            return state.gameState + ':' + state.activePlayer;
+            const s = state.gameState + ':' + state.activePlayer;
+            if (s !== 'PRE_ROLL:0' && /MINIGAME/.test(state.gameState)) { try { window.__QA.step(); } catch (e) {} }
+            return s;
         }).catch(() => '');
         if (st === 'PRE_ROLL:0') break;
         await page.waitForTimeout(700);
