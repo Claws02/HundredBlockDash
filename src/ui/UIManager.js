@@ -1616,6 +1616,8 @@ export function flushToasts() {
 }
 
 export function pendingToastCount() { return _toastQueue.length; }
+/** Run `cb` once the pop-ups on screen are gone (a move waits on this). */
+export function whenToastsClear(cb) { Toasts.whenClear(cb); }
 export function clearToastQueue() { _toastQueue.length = 0; Toasts.clearAll(); }
 
 // ---- Space info card ----
