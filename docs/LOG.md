@@ -3,11 +3,11 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
-## 2026-12-19 · Pop-ups in the Candy look
+## 2026-12-19 · Pop-ups in the Candy look, in the player's colour, and moves wait for them
 
-- **Did:** Caleb said the pop-ups were still too bland and picked "Candy" from four drawn options (glow, candy, glass, headline; picture `hbd-review/toast-options-2026-12-19.jpg`, drawn by `qa/toastoptions.js` on the `claude/toast-options` branch). Every toast card is now a bright card in its kind's colour (coins gold, buddy sky, star pink, item violet, event orange, info slate) with a white rim and a 3D lip like the ROLL button, 17 px dark bold text, and a white icon chip ringed in the acting seat's colour. "No" lines are white on a deep rose. Cards pop in with a small overshoot (a cut under Reduce Motion). CSS only, in the TOASTS block of `css/styles.css`; `Toasts.js` is unchanged apart from its header comment.
+- **Did:** Caleb said the pop-ups were still too bland and picked "Candy" from four drawn options (glow, candy, glass, headline; picture `hbd-review/toast-options-2026-12-19.jpg`, drawn by `qa/toastoptions.js` on the `claude/toast-options` branch). Every toast card is now a bright card with a white rim and a 3D lip like the ROLL button, 17 px dark bold text. He also asked that the colour show which player the line is about: the card is that player's seat colour (red, blue, green, yellow; the kind's colour outside a match), and the white icon chip's glyph and ring say what kind of line it is. A "no" line gets a rose rim. Cards pop in with a small overshoot (a cut under Reduce Motion). And a character no longer starts moving while pop-ups are up: `Toasts.whenClear()` holds a roll's walk, a forced travel and a pass-through resume until the cards go on their timer, or a tap anywhere clears them; at most 10 s. MOVING is set at once, so nothing can be rolled in the wait.
 - **Verified:** see the PR.
-- **Left:** Phone check: trigger a buddy and a coin line together on the race board, then a "no" line (use a Cabbie twice in one round).
+- **Left:** Bot turns are a little slower when a line comes up just before a move. Online, the host's own cards decide the wait, so a tap on another phone doesn't speed it up. Phone check: on the race board get a buddy or coin line just before you roll, and see the token wait until you tap.
 
 ## 2026-12-18 · Every other screen in the home screen's look
 

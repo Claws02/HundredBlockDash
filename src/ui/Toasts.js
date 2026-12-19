@@ -9,9 +9,9 @@
 //
 // This module draws them all the same way:
 //   - a compact card in the Candy look (Caleb's pick, Dec 19): the card in
-//     the KIND's colour (coins, item, buddy, star, event, warning, info) with
-//     a white rim and a 3D lip, dark bold text, and a white icon chip ringed
-//     in the acting player's seat colour;
+//     the colour of the player the line is about, a white rim and a 3D lip,
+//     dark bold text, and a white icon chip whose glyph says the KIND (coins,
+//     item, buddy, star, event, warning, info);
 //   - placed at the top, under whatever HUD is up there (measured, not
 //     guessed, so it is right in every HUD mode and orientation), safe-area
 //     aware, and never on the dice callout, the turn banner or a button;
@@ -19,7 +19,9 @@
 //     in order; the same line again merges into the one already up;
 //   - slide + fade in and out; a plain cut under Reduce Motion;
 //   - gone on its own, or at a tap — and the tap still lands on whatever is
-//     underneath, because the cards never take pointer events.
+//     underneath, because the cards never take pointer events;
+//   - a move waits for them (whenClear): the token starts walking only once
+//     the cards are gone, on their timer or at a tap anywhere.
 //
 // Who calls it: only UIManager.toast() (which keeps its own "wait while the
 // board is moving" queue in front of this one). No game state is written
@@ -88,6 +90,10 @@ function _seatOf(msg, opts) {
 }
 
 const _visible = [];   // { el, msg, timer }
+const _gates = [];     // moves waiting for the cards to go (whenClear)
+let _gateTimer = 0;
+// However many lines are queued, a move never waits longer than this.
+const GATE_MAX_MS = 10000;
 const _waiting = [];   // { msg, color, kind, seat }
 const _recent = new Map();   // msg → time last shown
 let _wired = false;
@@ -106,6 +112,8 @@ function _wire() {
     // capture-phase look just clears the card it landed on.
     document.addEventListener('pointerdown', e => {
         if (!_visible.length) return;
+        // A move is waiting on the cards: a tap anywhere clears them all.
+        if (_gates.length) { _visible.filter(t => !t.leaving).forEach(_dismiss); return; }
         const v = _visible.find(t => {
             const r = t.el.getBoundingClientRect();
             return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
@@ -141,7 +149,31 @@ export function clearAll() {
     _recent.clear();
     const b = _box();
     if (b) b.innerHTML = '';
+    _openGates();
 }
+
+/** Is a card up, or waiting its turn to go up? */
+export function busy() { return _visible.some(t => !t.leaving) || _waiting.length > 0; }
+
+/**
+ * Run `cb` once no card is up or waiting (Caleb, Dec 19: a character doesn't
+ * start moving while a pop-up is still being read). The cards still go on
+ * their own timer, a tap anywhere clears the ones that are up, and after
+ * GATE_MAX_MS the move goes regardless. With nothing up, `cb` runs now.
+ */
+export function whenClear(cb) {
+    if (!busy()) { cb(); return; }
+    _gates.push(cb);
+    if (!_gateTimer) _gateTimer = setTimeout(_openGates, GATE_MAX_MS);
+}
+export function gatesWaiting() { return _gates.length; }
+
+function _openGates() {
+    clearTimeout(_gateTimer);
+    _gateTimer = 0;
+    _gates.splice(0).forEach(f => { try { f(); } catch (e) { console.error('[Toasts] gate', e); } });
+}
+function _checkGates() { if (_gates.length && !busy()) _openGates(); }
 
 export function visibleCount() { return _visible.filter(t => !t.leaving).length; }
 export function waitingCount() { return _waiting.length; }
@@ -168,6 +200,9 @@ function _raise(t) {
     el.setAttribute('role', t.kind === 'warn' ? 'alert' : 'status');
     el.style.setProperty('--tst-tone', k.tone);
     el.style.setProperty('--tst-seat', t.seat >= 0 && PLAYER_SLOTS[t.seat] ? PLAYER_SLOTS[t.seat].hex : 'rgba(255,255,255,.28)');
+    // The card is the colour of the player it is about (Caleb, Dec 19). Outside
+    // a match there is no player, and it keeps the kind's colour.
+    if (t.seat >= 0 && PLAYER_SLOTS[t.seat]) el.style.setProperty('--tst-face', PLAYER_SLOTS[t.seat].hex);
     const ic = document.createElement('span');
     ic.className = 'tst-ic';
     ic.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${k.svg}</svg>`;
@@ -210,6 +245,7 @@ function _dismiss(v) {
         if (i >= 0) _visible.splice(i, 1);
         el.remove();
         _pump();
+        _checkGates();
     };
     if (_reduce() || !el.isConnected) { done(); return; }
     // Fade out, then fold its height so the card below slides up into place

@@ -61,6 +61,7 @@ jobs:
           if want junctionpaths; then node qa/junctionpaths.js || echo "junctionpaths failed"; fi
           if want dicepick;  then node qa/dicepick.js          || echo "dicepick failed"; fi
           if want toastlook; then node qa/toastlook.js         || echo "toastlook failed"; fi
+          if want toastgate; then node qa/toastgate.js || echo "toastgate failed"; fi
           if want designpass; then node qa/designpass.js || echo "designpass failed"; fi
           if want boardlook; then node qa/boardlook.js         || echo "boardlook failed"; fi
           if want cards;     then node qa/cards.js             || echo "cards failed"; fi

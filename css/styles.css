@@ -3377,9 +3377,10 @@ body.reduce-motion #splash .home-panel { animation: none !important; }
 /* ══════════════════════════════════════════════════════════════════════════
    TOASTS — every pop-up line on the board (src/ui/Toasts.js)
    One card for every kind, in the Candy look (Dec 19): a bright card in the
-   kind's colour with a white rim and a 3D lip like the ROLL button, the line
-   in 17 px dark bold text (white on the rose "no" card), a white icon chip
-   ringed in the acting seat's colour. The rail sits at the top under the HUD (Toasts.js sets top/bottom and
+   colour of the player the line is about, with a white rim and a 3D lip like
+   the ROLL button, the line in 17 px dark bold text, and a white icon chip
+   whose glyph and ring say what kind of line it is (a "no" line also gets a
+   rose rim). While cards are up the next move waits (Toasts.whenClear). The rail sits at the top under the HUD (Toasts.js sets top/bottom and
    the tabletop turn), takes no pointer events at all — a tap clears the card
    it lands on and still reaches the button or board under it — and holds two
    cards at most. Slide + fade in; Reduce Motion cuts (the global rule zeroes
@@ -3397,13 +3398,17 @@ body.reduce-motion #splash .home-panel { animation: none !important; }
     display: flex; align-items: center; gap: 10px;
     max-width: 100%; min-height: 48px; overflow: hidden;
     padding: 6px 16px 6px 6px; border-radius: 20px;
-    /* Candy (Caleb's pick, Dec 19): the ROLL button's look. A bright card in
-       the kind's colour, a white rim, a darker lip under it, dark bold text.
-       The solid colour under the gradient is what the opacity check reads. */
-    background-color: var(--tst-tone);
-    background-image: linear-gradient(180deg, var(--tst-hi) 0%, var(--tst-tone) 62%);
+    /* Candy (Caleb's pick, Dec 19): the ROLL button's look. The card is the
+       colour of the player the line is about (--tst-face, set by Toasts.js;
+       the kind's colour outside a match), lit at the top, a white rim, a
+       darker lip under it, dark bold text. All four seat colours carry the
+       dark text at 4.5:1 or better. The solid colour under the gradient is
+       what the opacity check reads. */
+    --tst-face: var(--tst-tone);
+    background-color: var(--tst-face);
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--tst-face) 45%, #fff) 0%, var(--tst-face) 62%);
     border: 3px solid #fff;
-    box-shadow: 0 5px 0 var(--tst-deep), 0 12px 22px rgba(0,0,0,.45);
+    box-shadow: 0 5px 0 color-mix(in srgb, var(--tst-face) 58%, #000), 0 12px 22px rgba(0,0,0,.45);
     margin-bottom: 5px;
     color: #1b1033; font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     font-size: calc(17px * var(--ts, 1)); font-weight: 900; line-height: 1.2;
@@ -3412,15 +3417,17 @@ body.reduce-motion #splash .home-panel { animation: none !important; }
     transition: opacity .18s ease, transform .34s cubic-bezier(.34,1.56,.64,1),
                 height .22s ease, padding .22s ease, margin .22s ease;
 }
-/* Kind colours: the face (tone), its lit top (hi) and the lip under it (deep). */
-#toast-box .tst-coins { --tst-hi: #fde68a; --tst-deep: #b45309; }
-#toast-box .tst-item  { --tst-hi: #e9d5ff; --tst-deep: #7e22ce; }
-#toast-box .tst-buddy { --tst-hi: #bae6fd; --tst-deep: #0369a1; }
-#toast-box .tst-star  { --tst-hi: #f5d0fe; --tst-deep: #a21caf; }
-#toast-box .tst-event { --tst-hi: #fed7aa; --tst-deep: #c2410c; }
-#toast-box .tst-info  { --tst-hi: #e2e8f0; --tst-deep: #475569; }
-/* "No" lines: white text on a deep rose, so they read as a stop, not a prize. */
-#toast-box .tst-warn  { --tst-tone: #be123c !important; --tst-hi: #f43f5e; --tst-deep: #881337; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.35); }
+/* What the line is about is the icon: its glyph and ring in the kind's
+   colour (a deep shade, readable on the white chip). */
+#toast-box .tst-coins { --tst-ink: #b45309; }
+#toast-box .tst-item  { --tst-ink: #7e22ce; }
+#toast-box .tst-buddy { --tst-ink: #0369a1; }
+#toast-box .tst-star  { --tst-ink: #a21caf; }
+#toast-box .tst-event { --tst-ink: #c2410c; }
+#toast-box .tst-info  { --tst-ink: #475569; }
+/* A "no" line keeps the player's colour but gets a rose rim and icon, so it
+   reads as a stop, not a prize. */
+#toast-box .tst-warn  { --tst-ink: #be123c; border-color: #fb7185; }
 #toast-box .tst.tst-in  { opacity: 1; transform: none; }
 #toast-box .tst.tst-out { opacity: 0; transform: translateY(-10px); padding-top: 0; padding-bottom: 0; min-height: 0; margin-bottom: -8px; }
 #toast-box .tst.tst-bump { animation: tstBump .32s ease; }
@@ -3428,9 +3435,8 @@ body.reduce-motion #splash .home-panel { animation: none !important; }
 #toast-box .tst-ic {
     flex: 0 0 auto; width: 34px; height: 34px; margin-left: 2px; border-radius: 50%;
     display: grid; place-items: center;
-    color: var(--tst-deep); background: #fff;
-    /* The acting player's seat colour rings the icon. */
-    box-shadow: 0 0 0 3px var(--tst-seat, transparent), 0 2px 0 rgba(0,0,0,.2);
+    color: var(--tst-ink, #1b1033); background: #fff;
+    box-shadow: 0 0 0 2.5px var(--tst-ink, #1b1033), 0 2px 0 rgba(0,0,0,.2);
 }
 #toast-box .tst-ic svg { width: 20px; height: 20px; display: block; }
 #toast-box .tst-tx { min-width: 0; overflow-wrap: anywhere;
