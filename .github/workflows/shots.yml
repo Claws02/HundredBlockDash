@@ -61,6 +61,7 @@ jobs:
           if want junctionpaths; then node qa/junctionpaths.js || echo "junctionpaths failed"; fi
           if want dicepick;  then node qa/dicepick.js          || echo "dicepick failed"; fi
           if want toastlook; then node qa/toastlook.js         || echo "toastlook failed"; fi
+          if want mgclip;   then node qa/mgclip.js || echo "mgclip failed"; fi
           if want designpass; then node qa/designpass.js || echo "designpass failed"; fi
           if want boardlook; then node qa/boardlook.js         || echo "boardlook failed"; fi
           if want cards;     then node qa/cards.js             || echo "cards failed"; fi
@@ -92,6 +93,12 @@ jobs:
             python3 -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((1500,1500)); im.save(sys.argv[2], quality=78)" "$f" "/tmp/$(basename "$f" .png).jpg"
             echo "@@SHOT-BEGIN $(basename "$f" .png)"
             base64 -w 3000 "/tmp/$(basename "$f" .png).jpg"
+            echo "@@SHOT-END"
+          done
+          for f in qa/clip-*.webm; do
+            [ -f "$f" ] || continue
+            echo "@@SHOT-BEGIN $(basename "$f")"
+            base64 -w 3000 "$f"
             echo "@@SHOT-END"
           done
       - uses: actions/upload-artifact@v4
