@@ -24,8 +24,9 @@ Keep this list complete: the store listings and the in-game credits come from it
 
 - Every sound is synthesised at run time (`src/claw-core/engine/AudioManager.js`); there are no audio files.
 - Characters, boards and props are built in code from three.js shapes; there are no model files.
+- The minigame clips on the intro card (`assets/clips/`) are recordings of the game itself, bots playing claw-core's minigames, captured by the CLAWGames arcade's `scripts/capture-clips.js`. Own work.
 - The app icon and splash (`resources/icon.png`, `resources/splash.png`) are rendered from `resources/art.html` by `npm run art`.
 
 ## AI assistance
 
-Much of the code and the procedural art was written with an AI coding assistant. No image, sound or model files from an AI generator are included.
+Much of the code and the procedural art was written with an AI coding assistant. No image, sound or model files from an AI generator are included; the minigame clips are screen recordings of the game.
