@@ -25,10 +25,10 @@ import { roundInfo, cityStretchLen, stretchBannerText } from '../core/Rounds.js'
 import * as Settings from '../core/Settings.js';
 import * as HudLook from './HudLook.js';
 import * as JunctionGuide from './JunctionGuide.js';
+import * as ForkMap from './ForkMap.js';
+import * as MapGestures from './MapGestures.js';
 import * as Toasts from './Toasts.js';
-
-// World units panned per pixel of drag on the map view.
-const MAP_DRAG_GAIN = 0.055;
+import * as BuddyChip from './BuddyChip.js';
 
 let _controller = null;
 const _coinTargets = [];
@@ -386,6 +386,7 @@ export function updateUI() {
     _updateWaitingLine();
     updateShieldMarker();
     updateStarStrip();
+    BuddyChip.update();       // where the buddy is, under the Star line / tide chip
 
     if (state.gameState === 'PRE_ROLL' || state.gameState === 'ACKNOWLEDGE') {
         updateContracts();
@@ -570,12 +571,13 @@ export function updateTideChip() {
 }
 
 // The tide turning at a round's start: the round banner in the sea's colours.
-export function showTideBanner(level, chest) {
+export function showTideBanner(level, chest, washed = 0) {
     const low = level === 'low';
     showRoundBanner({
         tag:  low ? 'THE TIDE GOES OUT' : 'THE TIDE COMES IN',
         name: low ? 'LOW TIDE' : 'HIGH TIDE',
         sub:  low ? (chest ? 'The sandbars are open, and a treasure chest washed up!' : 'The sandbars are open to Lantern Rock.')
+                  : washed ? 'The sandbars are flooded, and anyone out on them is washed back to the island.'
                   : 'The sandbars are flooded. Take the island road.',
         tone: 'tide',
     });
@@ -714,7 +716,7 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
     // Where each road goes and what is down it, for its card, its trail on
     // the board and the label over that trail (JunctionGuide).
     const colors = _jColors(ordered);
-    const infos  = ordered.map(o => JunctionGuide.roadInfo(junctionId, o.nodeId, stepsLeft));
+    const infos  = ordered.map(o => JunctionGuide.roadInfo(junctionId, o.nodeId, stepsLeft, o));
 
     // Four roads (the lighthouse boat) sit two by two; a phone can't fit four across.
     box.style.setProperty('--jn', String(ordered.length === 4 ? 2 : Math.min(3, ordered.length)));
@@ -722,14 +724,23 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
         const locked = /Locked/i.test(opt.desc || '');
         const flooded = !!opt.closed;
         const col = _hexCss(colors[i]);
-        const note = JunctionGuide.notesText(infos[i]);
-        return `<button class="j-arrow j-${opt.district || 'ring'}${locked ? ' j-locked' : ''}${flooded ? ' j-flooded' : ''}" data-node="${opt.nodeId}"${flooded ? ' aria-disabled="true"' : ''} style="--jc:${col}"
-                    aria-label="${(opt.short || opt.label || '').replace(/"/g, '')}, ${opt.spaces || ''} spaces. ${(opt.desc || '').replace(/"/g, '')}">
+        // The main line is where the roll ends down this road (JunctionGuide);
+        // the road's own blurb steps back to a hint, except when it says the
+        // road is shut (flooded, locked), which is the one thing to know then.
+        const land = flooded ? '' : JunctionGuide.landText(infos[i]);
+        const pass = flooded ? '' : JunctionGuide.passText(infos[i]);
+        const note = land ? '' : JunctionGuide.notesText(infos[i]);
+        const aria = [(opt.short || opt.label || ''), land, pass, flooded || !land ? (opt.desc || '') : '']
+            .filter(Boolean).join('. ').replace(/"/g, '');
+        return `<button class="j-arrow j-${opt.district || 'ring'}${locked ? ' j-locked' : ''}${flooded ? ' j-flooded' : ''}${land ? ' j-has-land' : ''}" data-node="${opt.nodeId}"${flooded ? ' aria-disabled="true"' : ''} style="--jc:${col}"
+                    aria-label="${aria}">
             <span class="j-head"><i>➤</i></span>
             <span class="j-label">
                 <span class="j-name bfont"><b class="j-mark">${JunctionGuide.markFor(i)}</b> ${opt.short || opt.label}</span>
-                <span class="j-meta">${opt.spaces ? `${opt.spaces} ${opt.spaces === 1 ? 'space' : 'spaces'}` : ''}</span>
-                <span class="j-desc">${opt.desc || ''}</span>
+                ${land ? `<span class="j-land">${_esc(land)}</span>` : ''}
+                ${pass ? `<span class="j-pass">${_esc(pass)}</span>` : ''}
+                ${land ? '' : `<span class="j-meta">${opt.spaces ? `${opt.spaces} ${opt.spaces === 1 ? 'space' : 'spaces'}` : ''}</span>`}
+                ${land ? '' : `<span class="j-desc">${opt.desc || ''}</span>`}
                 ${note ? `<span class="j-note">${note}</span>` : ''}
             </span>
         </button>`;
@@ -991,6 +1002,7 @@ let _allyArrivalCb = null;
 
 export function showBuddyReport(rep, isNew, onDone) {
     Scenes.emit('buddyReport', { rep, isNew });
+    BuddyChip.hideArrival();     // the arrival banner hands over to this card
     const el = document.getElementById('ally-arrival');
     if (!el || !rep) { if (onDone) onDone(); return; }
     _allyArrivalCb = onDone || null;
@@ -1008,7 +1020,7 @@ export function showBuddyReport(rep, isNew, onDone) {
         const r = rep.onMap.roundsLeft;
         set('aa-clock', r <= 1 ? 'Leaves at the end of this round — last chance.'
                                : `Leaves in ${r} rounds if nobody claims them.`);
-        set('aa-race', 'First one to reach them and win the minigame keeps them.');
+        set('aa-race', 'Reach them and everyone plays a minigame: the winner keeps them.');
         show('aa-icon', true); show('aa-name', true); show('aa-power', true);
         show('aa-where', true); show('aa-clock', true); show('aa-race', true);
     } else {
@@ -1193,7 +1205,7 @@ export function showCityBriefing(onDone) {
               'Coins are what you spend; Stars are what you score.'
             : Tide.active()
             ? 'Four islands round a lagoon. The tide turns every round: at low tide the sandbars open to Lantern Rock, ' +
-              'whose boat goes to any island. At high tide, take the island road.'
+              'whose boat goes to any island. At high tide the sandbars flood and anyone on them is washed back.'
             : 'One ring road, four districts. At every junction you pick which way to go.';
     }
 
@@ -1739,6 +1751,15 @@ export function openMap() {
     if (_isHBD()) setMapCameraTarget(_mapAddress(posIdx), 34, 26);
     else setMapOverview(_mapSheetFrac());
     updateMapSlider({ keepCamera: !_isHBD() });
+    // Opened from a fork: the sheet lists the roads and where each one lands,
+    // and its button goes back to the choice (ForkMap).
+    if (_junction && ForkMap.enter()) {
+        document.getElementById('map-tooltip').style.display = 'none';
+        document.getElementById('map-counter').textContent = ForkMap.counterText();
+        // The sheet is taller with the road chips in it: frame the fork and
+        // its roads in what is left above it.
+        recenterMap();
+    }
 }
 
 // The map flies back to the active player's token, as the slider would. At a
@@ -1759,6 +1780,8 @@ export function recenterMap() {
 
 export function closeMap() {
     mapCamera.dragging = false;
+    MapGestures.reset();
+    ForkMap.exit();
     document.getElementById('map-ui').style.display    = 'none';
     document.getElementById('map-tooltip').style.display = 'none';
 
@@ -1814,7 +1837,8 @@ export function updateMapSlider(opts) {
         // HUD they just navigated away from.
         if (Stars.isLiveOffice(nodeId)) label = `⭐ THE STAR IS HERE · ${label}`;
     }
-    document.getElementById('map-counter').textContent = label;
+    // At a fork the sheet is about the choice: how far the roll still carries.
+    document.getElementById('map-counter').textContent = ForkMap.active() ? ForkMap.counterText() : label;
 }
 
 // What this space does to you, in one line. Prefers the realm-flavoured blurb on
@@ -1881,43 +1905,12 @@ function _wireMapEvents() {
     // Dragged off somewhere and lost: straight back to your own token.
     document.getElementById('btn-map-recenter')?.addEventListener('click', () => recenterMap());
 
-    window.addEventListener('pointerdown', e => {
-        if (state.gameState !== 'MAP') return;
-        // e.target is only guaranteed to be an Element for real input; guard so a
-        // synthetic event (or one retargeted to the document) can't throw here.
-        if (e.target && e.target.closest && e.target.closest('#map-ui')) return;
-        mapCamera.dragging   = true;
-        mapCamera.dragStart  = { x: e.clientX, y: e.clientY };
-        mapCamera.dragCamStart.copy(mapCamera.targetPos);
-        mapCamera.dragLookStart.copy(mapCamera.targetLook);
-    }, { passive: false });
-
-    window.addEventListener('pointermove', e => {
-        if (!mapCamera.dragging || state.gameState !== 'MAP') return;
-        // Drag the board the way the finger moves, in the direction the player
-        // is actually looking at it from.
-        const f  = _boardFlipped() ? -1 : 1;
-        const dx = (e.clientX - mapCamera.dragStart.x) * f;
-        const dy = (e.clientY - mapCamera.dragStart.y) * f;
-        // 0.10 world units per pixel meant a single thumb swipe on a phone threw
-        // the view most of the way across a 116-unit board. MAP_DRAG_GAIN keeps
-        // a swipe to about a district, and clampMapTarget stops the board being
-        // flung off screen entirely.
-        mapCamera.targetPos.copy(mapCamera.dragCamStart).add(new THREE.Vector3(-dx * MAP_DRAG_GAIN, 0, -dy * MAP_DRAG_GAIN));
-        mapCamera.targetLook.copy(mapCamera.dragLookStart).add(new THREE.Vector3(-dx * MAP_DRAG_GAIN, 0, -dy * MAP_DRAG_GAIN));
-        clampMapTarget();
-    }, { passive: false });
-
-    window.addEventListener('pointerup', e => {
-        if (state.gameState !== 'MAP') return;
-        const dx = e.clientX - mapCamera.dragStart.x;
-        const dy = e.clientY - mapCamera.dragStart.y;
-        const wasTap = Math.abs(dx) < 8 && Math.abs(dy) < 8;
-        mapCamera.dragging = false;
-        if (!wasTap) return;
-
+    // One finger pans, two pinch-zoom (MapGestures). A tap near a road's
+    // landing pin while a fork is open shows that road; any tap names the tile.
+    MapGestures.wire({ onTap: e => {
+        if (_junction) ForkMap.tapAt(e.clientX, e.clientY);
         _inspectTileAt(e);
-    });
+    } });
 }
 
 // What is on the tile under this point? Shared by the MAP view and a tap on

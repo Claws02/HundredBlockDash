@@ -22,6 +22,7 @@ import { layoutFor } from '../config/layouts/index.js';
 import { settleScenery } from './SceneryClear.js';
 import * as JunctionTrails from './JunctionTrails.js';
 import * as IslesScene from './IslesScene.js';
+import * as BuddyBeacon from './BuddyBeacon.js';
 
 let scene, camera, renderer, clock;
 let boardGrp, diceGrp;
@@ -1678,6 +1679,10 @@ export function placeAllyMarker(nodeId, allyType) {
     link.renderOrder = 2;
     grp.add(link);
 
+    // A pillar of light and the buddy's icon over the space, so the buddy can
+    // be found from anywhere on the board (BuddyBeacon.js).
+    BuddyBeacon.attach(grp, allyType, TILE_TOP);
+
     scene.add(grp);
     allyMarkers.set('current', grp);
     // Bob the ring, not the whole group — a hovering character reads as a ghost.
@@ -1702,6 +1707,7 @@ export function removeAllyMarker() {
         const f = floatingIcons[i];
         if (f.group === m || f.mesh === m) floatingIcons.splice(i, 1);
     }
+    BuddyBeacon.detach();          // shared geometry: out before the dispose
     scene.remove(m);
     _disposeTree(m);
     allyMarkers.delete('current');
@@ -2561,9 +2567,17 @@ export function showJunctionTrails(roads) {
         nodeId: r.nodeId, color: r.color,
         points: (r.nodes || []).map(id => getPos(id)),
         landAt: r.landId != null ? getPos(r.landId) : null,
+        ghosts: (r.ghostIds || []).map(id => getPos(id)).filter(Boolean),
     })));
 }
 export function junctionTrailInfo() { return JunctionTrails.describe(); }
+/** [{ nodeId, x, y }] — each road's landing pin on screen (map-view taps). */
+export function junctionLandingScreens() {
+    return JunctionTrails.landings().map(l => {
+        const p = worldToScreen(new THREE.Vector3(l.x, 0.5, l.z));
+        return p ? { nodeId: l.nodeId, x: p.x, y: p.y } : null;
+    }).filter(Boolean);
+}
 export function clearJunctionMarkers() {
     JunctionTrails.clear();
     _jMarkers.forEach(m => { scene && scene.remove(m); m.material.dispose(); });
@@ -2640,6 +2654,37 @@ function _measureBoardExtent() {
     _panBounds = { cx, cz, r };
 }
 
+// HOW FAR IN AND OUT THE MAP ZOOMS (pinch, wheel). Nearest: a few spaces
+// across the screen. Farthest: the whole board with room round it, and never
+// nearer than wherever the map itself last framed (the overview on a tall
+// phone sits well back), so a pinch out can always get back to it.
+const MAP_MIN_DIST = 24;
+let _mapFar = 0;
+let _panFor = '';
+const _mOff = new THREE.Vector3();
+function _noteMapFrame() {
+    _mapFar = Math.max(_mapFar, mapCam.targetPos.distanceTo(mapCam.targetLook));
+}
+function _mapMaxDist() {
+    if (_panFor !== ActiveMap.id()) { _measureBoardExtent(); _panFor = ActiveMap.id(); }
+    const vHalf = ((camera ? camera.fov : 50) * Math.PI / 180) / 2;
+    const t = Math.tan(vHalf) * Math.min(1, camera ? camera.aspect : 1);
+    return Math.max(_mapFar, (_panBounds.r / t) * 1.1, MAP_MIN_DIST * 2);
+}
+/** How far the map camera sits from the point it looks at. */
+export function mapViewDistance() { return mapCam.targetPos.distanceTo(mapCam.targetLook); }
+/** [nearest, farthest] the map may zoom to. */
+export function mapZoomRange() { return [MAP_MIN_DIST, _mapMaxDist()]; }
+/** Move the map camera in or out along its own line of sight, within bounds. */
+export function setMapDistance(d) {
+    _mOff.subVectors(mapCam.targetPos, mapCam.targetLook);
+    const cur = _mOff.length();
+    if (!(cur > 0) || !Number.isFinite(d)) return cur;
+    const nd = Math.min(_mapMaxDist(), Math.max(MAP_MIN_DIST, d));
+    mapCam.targetPos.copy(mapCam.targetLook).addScaledVector(_mOff, nd / cur);
+    return nd;
+}
+
 // Pull the map target back inside the board's own footprint.
 export function clampMapTarget() {
     const dx = mapCam.targetLook.x - _panBounds.cx;
@@ -2670,6 +2715,7 @@ export function setMapOverview(sheetFrac = 0.28) {
     mapCam.targetLook.set(cx, 0, lookZ);
     mapCam.dragCamStart.copy(mapCam.targetPos);
     mapCam.dragLookStart.copy(mapCam.targetLook);
+    _noteMapFrame();
 }
 
 // Fit a set of spaces (a fork, its trails and the player) into the part of the
@@ -2691,6 +2737,7 @@ export function setMapFrame(ids, sheetFrac = 0.28) {
     mapCam.targetLook.set(cx, 0, lookZ);
     mapCam.dragCamStart.copy(mapCam.targetPos);
     mapCam.dragLookStart.copy(mapCam.targetLook);
+    _noteMapFrame();
 }
 
 export function setMapCameraTarget(nodeId, offsetY = 50, offsetZ = 30) {
@@ -2703,6 +2750,7 @@ export function setMapCameraTarget(nodeId, offsetY = 50, offsetZ = 30) {
     mapCam.targetLook.copy(pt);
     mapCam.dragCamStart.copy(mapCam.targetPos);
     mapCam.dragLookStart.copy(mapCam.targetLook);
+    _noteMapFrame();
 }
 
 // Put the follow camera exactly where it belongs for the active player, with no
@@ -2908,6 +2956,7 @@ function _loop(ts) {
         const b = (Math.sin(time * 2.2) + 1) * 0.5;
         _buddyPulse.pad.opacity = 0.20 + b * 0.16;
         _buddyPulse.rim.opacity = 0.62 + b * 0.32;
+        BuddyBeacon.tick(dt, !_batteryOn && !_reduceMotion(), state.cameraState === 'MAP');
     }
 
     // The saucer keeps turning and its rim lights chase while it is on screen.
@@ -3023,7 +3072,10 @@ function _loop(ts) {
             }
         }
     } else if (cs === 'MAP') {
-        const k = _damp(0.10, dt);
+        // Under a finger the board follows it closely; let go and it eases.
+        // (A recentre or a road chip flies a little quicker than it used to:
+        // the board now pans at the finger's own scale, so it is further off.)
+        const k = _damp(mapCam.dragging ? 0.4 : 0.14, dt);
         camera.position.lerp(mapCam.targetPos, k);
         _camHelper.position.copy(camera.position);
         _camHelper.lookAt(mapCam.targetLook);
