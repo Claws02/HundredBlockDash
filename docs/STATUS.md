@@ -7,7 +7,7 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 
 ## In flight
 
-**Combined PR (Dec 21, branch `claude/combined-hbd-2026-12-21`):** Caleb asked for one PR to merge instead of six, so #165, #166, #168, #169, #167 and #170 are folded into it as merges (each branch's commits kept). The six originals stay open with a comment pointing to the combined PR; Caleb closes them.
+**Combined PR #171 (Dec 21, merged):** Caleb asked for one PR to merge instead of six, so #165, #166, #168, #169, #167 and #170 are folded into it as merges (each branch's commits kept). The six originals stay open with a comment pointing to the combined PR; Caleb closes them.
 1. Map pipeline (#165): `src/config/MapSchema.md`, `MapDefaults.js`, `ThemeTokens.js`, `scripts/check-maps.mjs` in `npm run check`, Gate hints from the board.
 2. Match-end bonus awards (#166): `src/config/BonusAwards.js`, `src/core/Awards.js`, `src/core/MatchRng.js`, `src/ui/AwardReveal.js`.
 3. Board events every 3 rounds (#168): `src/config/BoardEvents.js`, `src/core/BoardEvents.js`, `src/ui/BoardEventsUI.js`.
@@ -17,7 +17,7 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 
 **Owed before or after merging:** phone checks listed in each LOG entry below (House Rules row on a short phone, board-event banner and pill, award reveal, Tidal Isles frame rate on an iPhone, a few matches without the three trimmed games).
 
-**Next after it merges:** switch Renderer/CityKit to `ThemeTokens.theme()` and move the zone colour literals into it (no visual change), then CSS literals to `--theme-*`.
+**Theme tokens in the renderer (`claude/theme-tokens-wiring`):** the Renderer's sky, fog and horizon now come from `ThemeTokens.theme()`, the same object as the `--theme-*` CSS variables, with no change on screen. CityKit has no zone colours to switch. Next: move HUD and map-select CSS literals to `--theme-*`.
 
 Release push (Dec 2026), one PR per fix, Caleb merges. The Dec 17 combined PR #147 (reviewed PRs #132 to #146) is merged. What it held:
 - City Circuit: props off the road (#132), buildings no longer inside each other and alley neon signs on posts (#134), street props square to the kerb (#135), a gag at the start of every district road (#136), low buildings on the empty blocks (#139), Back Alley thinned (#142).

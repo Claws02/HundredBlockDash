@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-21 · The renderer's sky and fog come from the theme tokens
+
+- **Did:** The last part of Phase 1 of the standardization spec, held back until Tidal Isles merged (#171) because both edit `Renderer.js`. `updateBiomeVisuals` now takes the sky gradient, the fog colour, the hemisphere tint and the starfield's brightness from `ThemeTokens` (`theme(key, mapId)` on graph boards, `tokensOf()` on the Dash's realms) instead of reading `bgTop` / `bgBot` / `fog` off the biome table, so the sky and the `--theme-*` CSS variables can't drift apart. `ThemeTokens.theme()` now applies a board's layout `looks` the way the Renderer's `_look()` does (no layout uses them today), and the CSS variables are set per board. Tidal Isles keeps its time-of-day sky (`IslesScene.applySky`). CityKit has no zone colours (it builds models from the colours its callers pass), so it has nothing to switch.
+- **Verified:** `npm run check` (check-maps on all 4 boards; `qa/mapcheck.mjs` 472/472, now also failing if `updateBiomeVisuals` reads the biome table directly), `turns` 12/12, `loadveil`, web build. The token values are the table values (same check as before, all zones), so the drawn colours are unchanged.
+- **Left:** CSS literals in the HUD and map-select still to move to `--theme-*`. Phone check: none beyond a glance at City and the Dash skies.
+
 ## 2026-12-21 · Six open PRs folded into one combined PR
 
 - **Did:** Caleb asked for one PR to merge. New branch `claude/combined-hbd-2026-12-21` from main merges `claude/house-rules` (which carries #165, #166 and #168 under it), then #167 `claude/minigame-trim`, then #170 `claude/tidal-isles`. Conflicts were only in this log (all six entries kept, newest first) and `.github/workflows/shots.yml` (both probe pairs kept: mgtrim/inventory and islesscene/isles). No code conflicts; git auto-merged `GameConfig.js`, `MapRegistry.js`, `GameController.js` and `GameState.js`.
