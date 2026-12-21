@@ -44,8 +44,11 @@ export const BOT_HOLD_MS = 3500;
 export const STEAL_BOT_HOLD_MS = 2600;
 
 const CSS = `
+/* Above the toast rail (300): the minigame's result line lands in the same
+   beat and sat across the card's header, hiding whose buddy it is. The pause
+   menu and the win screen stay above this. */
 #buddy-won {
-    position: fixed; inset: 0; z-index: 240; display: none;
+    position: fixed; inset: 0; z-index: 310; display: none;
     align-items: center; justify-content: center;
     background: radial-gradient(ellipse at 50% 40%, rgba(40,26,2,.55), rgba(6,8,18,.86));
     font-family: 'Nunito', system-ui, sans-serif;
