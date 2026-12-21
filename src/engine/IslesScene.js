@@ -120,11 +120,14 @@ const SHELF = [];   // [x, z, radius, top] shallow water round a landmark; an is
 function _height(x, z) {
     const r = Math.hypot(x, z), th = Math.atan2(z, x);
     const n = _fbm(x * 0.06 + 3, z * 0.06 - 2);
-    let h = FLOOR + (n - 0.5) * 0.9 - 10 * _ss(REEF + (n - 0.5) * 6, REEF + 7, r);
+    // Where the lagoon ends and the ocean drops away: just past the reef, on a
+    // wandering line, so the atoll is not a drawn circle.
+    const edge = REEF + 3 + 5 * Math.sin(th * 3 + 1.3) * Math.sin(th * 7 - 0.4) + (n - 0.5) * 6;
+    let h = FLOOR + (n - 0.5) * 0.9 - 10 * _ss(edge - 2, edge + 5, r);
     _K = 0; _I = -1;
     // The reef ring: breaks the surface at low tide, surf at high. Five channels.
     const gap = _ss(0.8, 0.95, Math.cos(th * 5 + 0.7));
-    const hr = -0.95 + (n - 0.5) * 0.7 - 2.6 * _ss(0.5, 5.5, Math.abs(r - REEF - (n - 0.5) * 4)) - 2.6 * gap - 10 * _ss(REEF + 2, REEF + 7, r);
+    const hr = -0.95 + (n - 0.5) * 0.7 - 2.6 * _ss(0.5, 5.5, Math.abs(r - REEF - (n - 0.5) * 4)) - 2.6 * gap - 10 * _ss(edge - 1, edge + 5, r);
     if (hr > h) { h = hr; _K = 4; }
     for (let i = 0; i < SHELF.length; i++) {
         const s = SHELF[i], d = Math.hypot(x - s[0], z - s[1]);
@@ -199,7 +202,7 @@ function _groundColor(x, z, h, out) {
 function _polar(rings, na) {
     const pos = [], idx = [];
     for (let i = 0; i < rings.length; i++) {
-        const r = rings[i], jit = i > 0 && r < 112;
+        const r = rings[i], jit = i > 0 && r < REEF + 19;
         for (let j = 0; j < na; j++) {
             const rr = r + (jit ? (_h(i, j) - 0.5) * 0.45 : 0);
             const a = (j + (i % 2) * 0.5 + (jit ? (_h(j, i) - 0.5) * 0.35 : 0)) / na * Math.PI * 2;
@@ -290,7 +293,7 @@ void main() {
     col = mix(col, uSky, fr * 0.5) * uAmb;
     // The sun's glint, broken up by the ripples, and sparkle that fades with
     // distance (far off it would only shimmer as a moire).
-    float sp = pow(max(dot(N, normalize(uSunDir + V)), 0.0), 320.0) * 0.9;
+    float sp = pow(max(dot(N, normalize(uSunDir + V)), 0.0), 320.0) * 0.6;
     float sk = 0.0;
     if (far > 0.0) sk = smoothstep(0.62, 0.85, vn(vW.xz * 1.7 + vec2(t * 0.4, -t * 0.3)) * vn(vW.xz * 2.9 - vec2(t * 0.25, t * 0.35))) * far;
     col += uSunCol * (sp + sk * 0.45);
@@ -306,13 +309,13 @@ void main() {
 
 function _buildWater() {
     const rings = [];
-    for (let r = 0; r <= REEF + 10; r += 1.0) rings.push(r);
-    for (let r = REEF + 16, s = 6; r < 760; r += s, s *= 1.22) rings.push(r);
+    for (let r = 0; r <= REEF + 18; r += 1.0) rings.push(r);
+    for (let r = REEF + 24, s = 6; r < 760; r += s, s *= 1.22) rings.push(r);
     const g = _polar(rings, 300);
     const nv = g.pos.length / 3, aG = new Float32Array(nv);
     for (let v = 0; v < nv; v++) {
         const x = g.pos[v * 3], z = g.pos[v * 3 + 2];
-        aG[v] = Math.hypot(x, z) > REEF + 12 ? -13.4 : _height(x, z);
+        aG[v] = Math.hypot(x, z) > REEF + 20 ? -13.4 : _height(x, z);
     }
     const geo = _own(new T.BufferGeometry());
     geo.setAttribute('position', new T.Float32BufferAttribute(g.pos, 3));
