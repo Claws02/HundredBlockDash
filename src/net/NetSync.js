@@ -30,7 +30,7 @@ import { state } from '../core/GameState.js';
 import * as Commands from '../core/Commands.js';
 import * as Session from './NetSession.js';
 import { snapshot, signature, BEAT_OVERLAYS } from './NetProtocol.js';
-import { CONTRACT_POOL } from '../config/ContractPool.js';
+import { CONTRACT_POOL, hintFor } from '../config/ContractPool.js';
 import * as Renderer from '../engine/Renderer.js';
 import * as UIManager from '../ui/UIManager.js';
 import * as ModalManager from '../ui/ModalManager.js';
@@ -210,7 +210,7 @@ function _apply(s) {
     // player reads); the wire only says which cards and how far along each seat is.
     state.activeContracts = (s.bounties || []).map(b => {
         const card = CONTRACT_POOL.find(c => c.id === b.id);
-        return card ? { ...card, _prog: (b.prog || []).slice() } : null;
+        return card ? { ...card, hint: hintFor(card, s.map || state.selectedMap), _prog: (b.prog || []).slice() } : null;
     }).filter(Boolean);
 
     // Players

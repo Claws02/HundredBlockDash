@@ -99,7 +99,9 @@ check(at('LoadVeil.show(') >= 0, 'startGame never puts the veil up');
 check(at('LoadVeil.show(') < at("getElementById('splash').style.display"), 'menus are hidden before the veil is up');
 check(at('LoadVeil.show(') < at("getElementById('game-container').style.display"), 'board container shown before the veil is up');
 check(/try\s*\{\s*Renderer\.init\([^)]*\)[^}]*\}\s*catch\s*\([^)]*\)\s*\{\s*LoadVeil\.hide\(\)/.test(sg), 'a failed board build would leave the veil over the error');
-const flys = [...sg.matchAll(/Renderer\.startFlyover\(/g)].map(m => m.index);
+// The opening is the map tour now (MapTour.js, played as Fx 'mapTour'); the
+// old Renderer.startFlyover call it replaced counts too.
+const flys = [...sg.matchAll(/Renderer\.startFlyover\(|Fx\.play\('mapTour'/g)].map(m => m.index);
 const warms = [...sg.matchAll(/Renderer\.warmUp\(/g)].map(m => m.index);
 check(flys.length >= 1, 'startGame no longer starts the flyover');
 check(flys.every(f => warms.some(w => w < f)), 'the flyover can start before the GPU warm-up');

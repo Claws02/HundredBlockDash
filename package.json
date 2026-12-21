@@ -5,7 +5,8 @@
   "description": "Hundred Block Dash \u2014 a party board game for 1\u20134 players.",
   "scripts": {
     "build:web": "node scripts/build-web.js",
-    "check": "bash qa/parsecheck.sh src",
+    "check": "bash qa/parsecheck.sh src && node --no-warnings scripts/check-maps.mjs && node --no-warnings qa/mapcheck.mjs",
+    "maps": "node --no-warnings scripts/check-maps.mjs",
     "smoke": "node qa/ci-smoke.js",
     "turns": "node --no-warnings qa/turnsim.mjs",
     "tokens": "node --no-warnings qa/tokens.mjs",

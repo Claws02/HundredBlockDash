@@ -47,6 +47,7 @@ import * as DoubleCoinsUI from '../ui/DoubleCoinsUI.js';
 import * as DiceReach from './DiceReach.js';
 import * as DicePicker from '../ui/DicePicker.js';
 import { setMinigameRewardScale } from '../AppHost.js';
+import * as ThemeTokens from '../config/ThemeTokens.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
 const _coins = n => `${n} coin${n === 1 ? '' : 's'}`;
@@ -1231,6 +1232,7 @@ export function resolveSpace(p) {
     const tileDesc = lbl ? lbl.desc : (SPACE_DESCS[space.type] || '');
     if (ActiveMap.has('realms')) Renderer.updateBiomeVisuals(typeof p.pos === 'number' ? p.pos : 0);
     else Renderer.updateBiomeVisuals(ActiveMap.graph()[p.pos]?.district || 'ring');
+    _applyZoneTheme(p);
 
     // ARRIVE — name the tile you are standing on, and release anything that was
     // held back while the board was moving. Passing an HQ, claiming a bounty and
@@ -2232,6 +2234,7 @@ export function proceedTurn() {
     // and after the device has changed hands.
     if (ActiveMap.has('realms')) Renderer.updateBiomeVisuals(typeof p.pos === 'number' ? p.pos : 0);
     else Renderer.updateBiomeVisuals(ActiveMap.graph()[p.pos]?.district || 'ring');
+    _applyZoneTheme(p);
     if (state.playStyle === 'pass' && state.totalTurns > 0 && !state.rollAgainSamePlayer) {
         state.gameState = 'PASS_PROMPT';
         ModalManager.showPassModal(`Pass the device to ${p.name}.`, false);
@@ -3574,3 +3577,13 @@ Commands.define({
     gateClose:     closeGate,
     cabbie:        activateCabbie,
 });
+
+// The zone's palette as `--theme-*` CSS variables on <html> (src/config/ThemeTokens.js),
+// alongside the sky the renderer just set. Changes no pixels on its own.
+function _applyZoneTheme(p) {
+    if (typeof document === 'undefined') return;
+    const key = ActiveMap.has('realms')
+        ? getRealmForSpace(typeof p.pos === 'number' ? p.pos : 0)?.key
+        : (ActiveMap.graph()[p.pos]?.district || ActiveMap.hubKey() || 'ring');
+    ThemeTokens.applyTheme(document.documentElement, key || 'ring');
+}
