@@ -144,8 +144,11 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
     await boot();
     await page.evaluate(() => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: 'hundred_block_dash', players: 2, keepTour: true }));
     ok('2 a new Hundred Block Dash match opens with the map tour', await waitTour());
-    // Let it reach a stop or two, and picture one.
-    { const t0 = Date.now(); while (Date.now() - t0 < 9000) { const c = await caption(); if (c && !c.out && c.title === 'START') break; await page.waitForTimeout(120); } }
+    // Tap on to the START stop (stops wait for a tap now), and picture it.
+    { let tapped = false; const t0 = Date.now(); while (Date.now() - t0 < 15000) { const c = await caption();
+        if (c && !c.out && c.title === 'START') break;
+        if (c && !c.out && !tapped) { await page.waitForTimeout(600); await page.touchscreen.tap(195, 330); tapped = true; }
+        await page.waitForTimeout(120); } }
     await page.waitForTimeout(500);
     await shot(page, 'hbd-start');
     const hbdCap = await caption();
