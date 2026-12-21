@@ -166,15 +166,22 @@ async function checkFork(page, map, j, tag, opts) {
     const btn = await page.evaluate(() => { const r = document.getElementById('btn-map-recenter').getBoundingClientRect(); return r.width ? [(r.left + r.right) / 2, (r.top + r.bottom) / 2] : null; });
     ok(`${map} ${j}: a RECENTRE button in the map view`, !!btn, JSON.stringify(btn));
     if (btn) await page.mouse.click(btn[0], btn[1]);
-    await page.waitForTimeout(2000);
-    const back = await page.evaluate(async j => {
-        const R = await import('/src/engine/Renderer.js');
-        const { state } = await import('/src/core/GameState.js');
-        const panel = document.querySelector('#map-ui .map-panel').getBoundingClientRect();
-        const on = p => p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < panel.top;
-        const jp = R.worldToScreen(R.getPos(j)), pp = R.worldToScreen(state.players[0].mesh.position);
-        return { fork: on(jp), you: on(pp), jp, pp, panelTop: panel.top | 0, cam: state.cameraState };
-    }, j);
+    // The map pans at the finger's own scale now (ui/MapGestures.js), so the
+    // drags above take it further off and the flight back can take longer on
+    // a slow runner: give it up to 5 s to arrive, checked every 0.5 s.
+    let back = null;
+    for (let w = 0; w < 10; w++) {
+        await page.waitForTimeout(500);
+        back = await page.evaluate(async j => {
+            const R = await import('/src/engine/Renderer.js');
+            const { state } = await import('/src/core/GameState.js');
+            const panel = document.querySelector('#map-ui .map-panel').getBoundingClientRect();
+            const on = p => p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < panel.top;
+            const jp = R.worldToScreen(R.getPos(j)), pp = R.worldToScreen(state.players[0].mesh.position);
+            return { fork: on(jp), you: on(pp), jp, pp, panelTop: panel.top | 0, cam: state.cameraState, waited: (w + 1) * 0.5 };
+        }, j);
+        if (back.fork && back.you && w >= 3) break;
+    }
     await shot(page, `${tag}-recentred`);
     ok(`${map} ${j}: RECENTRE brings the player and the fork back on screen`, back.fork && back.you && back.cam === 'MAP', JSON.stringify(back));
     await page.evaluate(() => document.getElementById('btn-close-map').click());

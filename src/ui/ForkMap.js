@@ -64,6 +64,8 @@ export function enter() {
     }).join('');
     const close = document.getElementById('btn-close-map');
     if (close) close.textContent = '\u21A9 BACK TO CHOOSING';
+    const title = document.querySelector('#map-ui .map-title');
+    if (title) title.textContent = '\uD83D\uDD00 YOUR ROADS';
     const hint = document.getElementById('map-drag-hint');
     if (hint) hint.textContent = '\uD83D\uDC46 Drag to look around \u00b7 pinch to zoom \u00b7 tap a road to see where it lands';
     return true;
@@ -82,6 +84,12 @@ export function exit() {
 }
 
 export function active() { return _on; }
+
+/** The sheet's counter while choosing: how far the roll still carries. */
+export function counterText() {
+    const n = parseInt((document.getElementById('junction-steps-num') || {}).textContent, 10);
+    return Number.isFinite(n) && n > 0 ? `${n} ${n === 1 ? 'SPACE' : 'SPACES'} LEFT` : 'CHOOSE A ROAD';
+}
 export function focused() { return _focus; }
 
 /** Fly the map to one road: the fork, its trail and where it lands. */

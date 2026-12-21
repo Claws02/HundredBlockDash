@@ -36,6 +36,7 @@
 // ============================================================
 
 import { TILE_TOP } from './TokenRest.js';
+import { authoredHex } from './BoardLook.js';
 
 const _time = { value: 0 };   // shared by every trail material
 const _wide = { value: 1 };   // 1 in play, more in the map view
@@ -43,6 +44,7 @@ const _tex = [];              // chevron patterns (1, 2, 3 marks), drawn once ea
 let _ringGeo = null;          // the landing ring, shared by every slot
 let _pinGeo = null;           // the landing pin, shared by every slot
 const MAX_GHOSTS = 6;         // possible landings past a second fork, per road
+const PIN = 4.5;              // pin height, in ring sizes
 const _pool = [];             // trail slots, made on first use and kept
 let _live = 0;                // how many slots the open fork uses
 let _scene = null;
@@ -203,7 +205,7 @@ export function show(scene, roads) {
             scene.add(S.ring);
             S.pin.material.color.set(r.color);
             S.pin.position.set(r.landAt.x, Y, r.landAt.z);
-            S.pin.scale.setScalar(S.base * 3.2);
+            S.pin.scale.setScalar(S.base * PIN);
             S.pin.userData = { junctionTrailPin: true, nodeId: r.nodeId };
             scene.add(S.pin);
         }
@@ -284,14 +286,14 @@ export function tick(dt, time, flow, mapView) {
     _wide.value = mapView ? 2.2 : 1;
     if (flow) _time.value = (_time.value + dt * 1.4) % 1000;
     const k = flow ? 1 + 0.12 * Math.sin(time * 5) : 1;
-    const big = mapView ? 1.6 : 1;
+    const big = mapView ? 1.6 : 1, pinBig = mapView ? 2.2 : 1;
     const bob = flow ? 0.25 * Math.sin(time * 3) : 0;
     for (let i = 0; i < _live; i++) {
         const S = _pool[i];
         if (!S.hasRing) continue;
         S.ring.scale.setScalar(S.base * k * big);
-        S.pin.scale.setScalar(S.base * 3.2 * big);
-        S.pin.position.y = Y + bob * S.base * big;
+        S.pin.scale.setScalar(S.base * PIN * pinBig);
+        S.pin.position.y = Y + bob * S.base * pinBig;
     }
 }
 
@@ -313,7 +315,8 @@ export function describe() {
         if (!S.nodeId) continue;
         out.push({ nodeId: S.nodeId, id: S.mesh.id, color: S.mesh.material.uniforms.uColor.value.getHex(),
             visible: S.mesh.visible && !!S.mesh.parent, chevrons: S.count, ring: !!S.hasRing && !!S.ring.parent,
-            pin: !!S.pin.parent, ringColor: S.hasRing ? S.ring.material.color.getHex() : null,
+            pin: !!S.pin.parent, ringColor: S.hasRing ? authoredHex(S.ring.material) : null,
+            pinColor: S.hasRing ? authoredHex(S.pin.material) : null,
             land: S.landAt ? { x: +S.landAt.x.toFixed(2), z: +S.landAt.z.toFixed(2) } : null,
             ghosts: S.ghosts.filter(g => !!g.parent).map(g => ({ x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2) })),
             segs: S.mesh.geometry.drawRange.count / 6, time: _time.value, wide: _wide.value });

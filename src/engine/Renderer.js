@@ -3066,7 +3066,9 @@ function _loop(ts) {
         }
     } else if (cs === 'MAP') {
         // Under a finger the board follows it closely; let go and it eases.
-        const k = _damp(mapCam.dragging ? 0.4 : 0.10, dt);
+        // (A recentre or a road chip flies a little quicker than it used to:
+        // the board now pans at the finger's own scale, so it is further off.)
+        const k = _damp(mapCam.dragging ? 0.4 : 0.14, dt);
         camera.position.lerp(mapCam.targetPos, k);
         _camHelper.position.copy(camera.position);
         _camHelper.lookAt(mapCam.targetLook);

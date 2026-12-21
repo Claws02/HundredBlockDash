@@ -1751,6 +1751,7 @@ export function openMap() {
     // and its button goes back to the choice (ForkMap).
     if (_junction && ForkMap.enter()) {
         document.getElementById('map-tooltip').style.display = 'none';
+        document.getElementById('map-counter').textContent = ForkMap.counterText();
         // The sheet is taller with the road chips in it: frame the fork and
         // its roads in what is left above it.
         recenterMap();
@@ -1832,7 +1833,8 @@ export function updateMapSlider(opts) {
         // HUD they just navigated away from.
         if (Stars.isLiveOffice(nodeId)) label = `⭐ THE STAR IS HERE · ${label}`;
     }
-    document.getElementById('map-counter').textContent = label;
+    // At a fork the sheet is about the choice: how far the roll still carries.
+    document.getElementById('map-counter').textContent = ForkMap.active() ? ForkMap.counterText() : label;
 }
 
 // What this space does to you, in one line. Prefers the realm-flavoured blurb on

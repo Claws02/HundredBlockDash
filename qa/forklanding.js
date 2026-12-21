@@ -179,7 +179,7 @@ async function city(browser) {
     ok('city bp_a (4 left): the Financial card names its landing and effect', !!fin && cardNames(fin, sp[finW.land], s.meta) && /−3/.test(fin.land), JSON.stringify([finW.land, fin && fin.land]));
     const tR = s.trails.find(t => t.nodeId === 'r1'), tF = s.trails.find(t => t.nodeId === 'fin_0');
     ok('city bp_a: a ring and a pin on each road\'s landing, in the road\'s colour',
-        !!tR && !!tF && tR.ring && tR.pin && tF.ring && tF.pin && tR.ringColor === tR.color && tF.ringColor === tF.color && tR.color !== tF.color
+        !!tR && !!tF && tR.ring && tR.pin && tF.ring && tF.pin && tR.ringColor === tR.color && tF.ringColor === tF.color && tR.pinColor === tR.color && tF.pinColor === tF.color && tR.color !== tF.color
         && near(tR.land, sp[ringW.land]) && near(tF.land, sp[finW.land]),
         JSON.stringify(s.trails.map(t => [t.nodeId, t.ring, t.pin, t.land, (t.ringColor || 0).toString(16), t.color.toString(16)])));
     ok('city bp_a: each card is in its road\'s colour', ring && tR && ring.col.replace('#', '').toLowerCase() === tR.color.toString(16).padStart(6, '0'), JSON.stringify([ring && ring.col, tR && tR.color.toString(16)]));
@@ -196,10 +196,11 @@ async function city(browser) {
         return { cam: state.cameraState, fork: document.body.classList.contains('map-fork'),
                  chips: [...document.querySelectorAll('#map-fork-roads .mf-road')].map(b => [b.dataset.node, b.textContent.replace(/\s+/g, ' ').trim()]),
                  back: document.getElementById('btn-close-map').textContent, slider: !!document.getElementById('map-slider').offsetParent,
+                 counter: document.getElementById('map-counter').textContent,
                  labels: JG.describe().filter(l => l.shown).length };
     });
     ok('map: opens from the fork with a chip per road naming its landing', m0.cam === 'MAP' && m0.fork && m0.chips.length === 2 && m0.chips.every(c => /Land on/.test(c[1])), JSON.stringify(m0.chips));
-    ok('map: the sheet says BACK TO CHOOSING, and the ring slider steps aside', /BACK TO CHOOSING/.test(m0.back) && !m0.slider, JSON.stringify([m0.back, m0.slider]));
+    ok('map: the sheet says BACK TO CHOOSING and how far the roll carries; the ring slider steps aside', /BACK TO CHOOSING/.test(m0.back) && !m0.slider && /4 SPACES LEFT/.test(m0.counter), JSON.stringify([m0.back, m0.slider, m0.counter]));
     s = await read(page);
     ok('map: the trails, landing pins and labels stay up', s.trails.length === 2 && s.trails.every(t => t.ring && t.pin) && m0.labels === 2, JSON.stringify([s.trails.length, m0.labels]));
     await shot(page, 'city-map');
@@ -349,6 +350,7 @@ async function isles(browser) {
         const t = T.turn(() => 0.4);
         state.tideTreasure = null;
         R.isles()?.setTide(t.level, false); R.isles()?.showTreasure(null);
+        (await import('/src/ui/UIManager.js')).updateTideChip();
         return T.level();
     }, r);
     const lvl = await setRound(1);
