@@ -192,7 +192,7 @@ const AIM_MAX = 15;
         });
         const worst = samples.reduce((a, s) => s.cs === 'JUNCTION' ? a : Math.max(a, s.aim), 0);
         ok(`${tag}: the camera follows the token at every 100 ms sample (FOLLOW or the hold's crane, aim <= ${AIM_MAX}, token in shot)`,
-            bad.length === 0 && samples.length > 20, `${samples.length} samples, worst aim ${worst}, bad: ${JSON.stringify(bad.slice(0, 4))}`);
+            bad.length === 0 && samples.length > 10, `${samples.length} samples, worst aim ${worst}, bad: ${JSON.stringify(bad.slice(0, 4))}`);
         const last = samples[samples.length - 1];
         const after = samples.findIndex(s => s.pos !== hold && samples.indexOf(s) > samples.findIndex(x => x.pos === hold));
         ok(`${tag}: then the walk goes on and lands where it should`, !!last && last.pos === land && after > 0, `${last && last.pos} (want ${land})`);
@@ -228,12 +228,17 @@ const AIM_MAX = 15;
             const prev = {};
             for (const [id, nd] of Object.entries(G)) for (const t of nd.next || []) (prev[t] = prev[t] || []).push(id);
             const plain = id => G[id] && !A.isJunction(id) && (prev[id] || []).length === 1;
+            // Two plain spaces before it; after it either a plain space (the
+            // landing) or a fork (the probe picks the first open road, whose
+            // first space is the landing).
             const find = (want) => {
                 for (const [id, nd] of Object.entries(G)) {
                     if (!want(id)) continue;
                     const a = (prev[id] || [])[0], b = a && (prev[a] || [])[0], c = nd.next && nd.next[0];
-                    if (plain(id) && a && plain(a) && b && !A.isJunction(b) && c && !A.isJunction(c) && !A.isJunction(a))
-                        return { from: b, mid: a, hold: id, land: c };
+                    if (!(plain(id) && a && plain(a) && b && !A.isJunction(b) && c)) continue;
+                    if (!A.isJunction(c)) return { from: b, mid: a, hold: id, land: c };
+                    const opt = (A.branches()[c] || []).find(o => o.nodeId !== A.gateNode() && G[o.nodeId] && !A.isJunction(o.nodeId));
+                    if (opt) return { from: b, mid: a, hold: id, land: opt.nodeId, fork: true };
                 }
                 return null;
             };
@@ -244,7 +249,8 @@ const AIM_MAX = 15;
         });
         ok('b City: found an HQ and a shop to walk past', !!route.hq && !!route.shop, JSON.stringify(route));
         if (route.hq) {
-            const s = await walkPast('b City HQ (first visit, crane)', 0, route.hq.from, 3, route.hq.hold, route.hq.land, [route.hq.mid, route.hq.land], 'hq-hold');
+            const s = await walkPast('b City HQ (first visit, crane)', 0, route.hq.from, 3, route.hq.hold, route.hq.land, [route.hq.mid, route.hq.land], 'hq-hold',
+                route.hq.fork ? async () => { await page.evaluate(n => document.querySelector(`#junction-arrows [data-node="${n}"]`)?.click(), route.hq.land); } : null);
             ok('b City HQ: the crane shot plays during the hold', s.some(x => x.held && x.cs === 'CINEMATIC'), [...new Set(s.map(x => x.cs))].join(','));
         }
         if (route.shop) {

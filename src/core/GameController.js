@@ -966,8 +966,11 @@ function _walkThroughJunction(player, junctionId, chosenId, onDone) {
     // the dock it chose. One step, whatever the distance.
     const opt = (ActiveMap.branches()[junctionId] || []).find(o => o.nodeId === chosenId);
     if (opt && opt.ride === 'boat') {
-        state.cameraState = 'FOLLOW';
-        Fx.play('boatRide', { seat: player.id, to: chosenId }, onDone);
+        // The camera comes down from the fork's shot onto the token at the
+        // rock FIRST, then the boat leaves (it used to leave at once, with the
+        // camera still up over the fork and the token gone out of frame).
+        Renderer.glideToFollow();
+        Director.hold('JUNCTION_COMMIT', () => Fx.play('boatRide', { seat: player.id, to: chosenId }, onDone));
         return;
     }
     // Turn the camera down the chosen road and hand it back to FOLLOW. It eases

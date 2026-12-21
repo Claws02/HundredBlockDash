@@ -2225,8 +2225,30 @@ export function endCinematic() {
 // to new areas, it should all flow together."
 export function easeBackToFollow() {
     if (state.cameraState !== 'CINEMATIC') return;
+    glideToFollow();
+}
+
+// Take the camera from wherever it is to the follow shot in one eased move:
+// position and aim travel together (the follow lerp moves them at different
+// rates, and on a slow phone a crane coming down swung the aim 30 units off
+// the token on the way). Lifted over the city when it is far (CAM_CUT), flat
+// when it is near. The transit re-aims at the token every frame, so the token
+// may already be moving.
+export function glideToFollow() {
+    if (!camera) return;
     state.cameraState = 'FOLLOW';
-    resetCameraSmoothing();
+    _camFwdInit = false; _catchUp = 0;
+    const p = _followed();
+    let far = false;
+    if (p && p.mesh) {
+        const raw = _rawHeading(p);
+        if (raw) { _camFwd.copy(raw); _camFwdInit = true; }
+        const { pos } = _followPose(p);
+        far = !isNaN(pos.x) && camera.position.distanceTo(pos) > CAM_CUT;
+    }
+    const rm = _reduceMotion();
+    _camTransit = { t: 0, dur: rm ? (far ? 0.22 : 0.3) : (far ? 0.6 : 0.7), lift: rm || !far ? 0 : 12,
+                    fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone() };
 }
 
 // Who the follow camera follows. Normally the player whose turn it is; the

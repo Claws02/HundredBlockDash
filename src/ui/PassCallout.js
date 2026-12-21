@@ -21,7 +21,7 @@ function _build() {
     if (_el) return _el;
     const css = document.createElement('style');
     css.textContent = `
-#pass-callout { position: fixed; left: 0; right: 0; top: 24%; z-index: 230; display: none;
+#pass-callout { position: fixed; left: 0; right: 0; top: 30%; z-index: 230; display: none;
     justify-content: center; pointer-events: none; }
 #pass-callout.up { display: flex; }
 #pass-callout .pc-card { display: flex; flex-direction: column; align-items: center; gap: 2px;
