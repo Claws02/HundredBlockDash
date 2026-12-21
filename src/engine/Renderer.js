@@ -22,6 +22,7 @@ import { layoutFor } from '../config/layouts/index.js';
 import { settleScenery } from './SceneryClear.js';
 import * as JunctionTrails from './JunctionTrails.js';
 import * as IslesScene from './IslesScene.js';
+import * as BuddyBeacon from './BuddyBeacon.js';
 
 let scene, camera, renderer, clock;
 let boardGrp, diceGrp;
@@ -1678,6 +1679,10 @@ export function placeAllyMarker(nodeId, allyType) {
     link.renderOrder = 2;
     grp.add(link);
 
+    // A pillar of light and the buddy's icon over the space, so the buddy can
+    // be found from anywhere on the board (BuddyBeacon.js).
+    BuddyBeacon.attach(grp, allyType, TILE_TOP);
+
     scene.add(grp);
     allyMarkers.set('current', grp);
     // Bob the ring, not the whole group — a hovering character reads as a ghost.
@@ -1702,6 +1707,7 @@ export function removeAllyMarker() {
         const f = floatingIcons[i];
         if (f.group === m || f.mesh === m) floatingIcons.splice(i, 1);
     }
+    BuddyBeacon.detach();          // shared geometry: out before the dispose
     scene.remove(m);
     _disposeTree(m);
     allyMarkers.delete('current');
@@ -2908,6 +2914,7 @@ function _loop(ts) {
         const b = (Math.sin(time * 2.2) + 1) * 0.5;
         _buddyPulse.pad.opacity = 0.20 + b * 0.16;
         _buddyPulse.rim.opacity = 0.62 + b * 0.32;
+        BuddyBeacon.tick(dt, !_batteryOn && !_reduceMotion(), state.cameraState === 'MAP');
     }
 
     // The saucer keeps turning and its rim lights chase while it is on screen.

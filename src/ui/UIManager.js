@@ -26,6 +26,7 @@ import * as Settings from '../core/Settings.js';
 import * as HudLook from './HudLook.js';
 import * as JunctionGuide from './JunctionGuide.js';
 import * as Toasts from './Toasts.js';
+import * as BuddyChip from './BuddyChip.js';
 
 // World units panned per pixel of drag on the map view.
 const MAP_DRAG_GAIN = 0.055;
@@ -386,6 +387,7 @@ export function updateUI() {
     _updateWaitingLine();
     updateShieldMarker();
     updateStarStrip();
+    BuddyChip.update();       // where the buddy is, under the Star line / tide chip
 
     if (state.gameState === 'PRE_ROLL' || state.gameState === 'ACKNOWLEDGE') {
         updateContracts();
@@ -992,6 +994,7 @@ let _allyArrivalCb = null;
 
 export function showBuddyReport(rep, isNew, onDone) {
     Scenes.emit('buddyReport', { rep, isNew });
+    BuddyChip.hideArrival();     // the arrival banner hands over to this card
     const el = document.getElementById('ally-arrival');
     if (!el || !rep) { if (onDone) onDone(); return; }
     _allyArrivalCb = onDone || null;

@@ -4,8 +4,12 @@
 // Before anybody rolls, the camera visits what is actually on THIS board, in
 // the order a player will meet it: the start, the Star (or the golden spaces),
 // a shop, a junction and its roads, a moving space, a hazard, the gate, and the
-// finish. Each stop gets a highlight ring and a one-line caption. About 15-18 s,
-// with a SKIP button that goes straight to the first turn.
+// finish. Each stop gets a highlight ring and a caption that says what the
+// thing means for the player. The camera arrives first, then the caption holds
+// for 4-5 s (longer lines hold longer), so it can actually be read: the first
+// version gave each stop about two seconds and players came out of it not
+// knowing where anything was. A tap moves on one stop; SKIP goes straight to
+// the first turn.
 //
 // Built on the live scene: no new geometry beyond three pooled rings, nothing
 // allocated per frame, and the steps ride Renderer's own animation list, so the
@@ -26,14 +30,18 @@ import { state } from '../core/GameState.js';
 import * as Tide from '../core/Tide.js';
 import { cityTotal } from '../core/Rounds.js';
 import { MAP_REGISTRY } from '../config/MapRegistry.js';
-import { SPACE_META, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT, GATE_NUM_DICE, HBD_FINISH_BONUS, HBD_DEFAULT_CONFIG } from '../config/GameConfig.js';
+import { ALLIES, SPACE_META, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT, GATE_NUM_DICE, HBD_FINISH_BONUS, HBD_DEFAULT_CONFIG } from '../config/GameConfig.js';
 import { TILE_TOP } from './TokenRest.js';
 
-// Seconds. The overview holds a little longer: it is the first look at the map.
-const T = { OVERVIEW: 2.2, FLY: 0.8, HOLD: 1.15, CUT_HOLD: 1.6 };
-// Overview + up to 9 stops: 2.2 + 9 x 1.95 = 19.75 s at the very most. A board
-// has at most nine kinds to show, so this only bites if one gains a tenth.
-const MAX_STOPS = 10;
+// Seconds. The camera flies (FLY), then the caption holds. A caption holds
+// HOLD_MIN, plus a little per word past the first dozen, up to HOLD_MAX, so a
+// long line gets the time it needs. The overview holds a little longer: it is
+// the first look at the map. Reduce Motion cuts, so its holds carry the flight
+// time too. Every stop is tap-to-advance, so a player who has read it never
+// waits.
+const T = { OVERVIEW: 4.6, FLY: 1.0, HOLD_MIN: 3.9, HOLD_MAX: 5.4, PER_WORD: 0.13, CUT_EXTRA: 0.4 };
+// Overview + up to 10 stops. A board has at most ten kinds to show.
+const MAX_STOPS = 11;
 // What goes first when a board has more to show than that.
 const DROP_FIRST = ['hazard', 'move', 'gold'];
 
@@ -43,15 +51,15 @@ const MOVERS  = ['boost', 'shortcut', 'cfwd', 'swap_space', 'cbwd'];
 const HAZARDS = ['trap', 'anchor_trap', 'lose_big', 'lose'];
 
 const LINES = {
-    boost:       'Roll again straight away.',
-    shortcut:    'Skips you 3-8 spaces ahead.',
-    cfwd:        'Launches you forward.',
-    cbwd:        'Drags you backward.',
-    swap_space:  'Swaps places with a rival.',
-    trap:        `Costs you ${TRAP_AMOUNT} coins.`,
-    anchor_trap: 'Sends you back a few spaces.',
-    lose_big:    `An ${BIG_FINE_AMOUNT}-coin fine.`,
-    lose:        `A ${FINE_AMOUNT}-coin fine.`,
+    boost:       'Land here and you roll again straight away.',
+    shortcut:    'Land here and it skips you 3-8 spaces ahead.',
+    cfwd:        'Land here and it launches you forward.',
+    cbwd:        'Land here and it drags you backward.',
+    swap_space:  'Land here and you swap places with a rival.',
+    trap:        `Land here and it costs you ${TRAP_AMOUNT} coins.`,
+    anchor_trap: 'Land here and it sends you back a few spaces.',
+    lose_big:    `Land here and you pay a ${BIG_FINE_AMOUNT}-coin fine.`,
+    lose:        `Land here and you pay a ${FINE_AMOUNT}-coin fine.`,
 };
 
 const _calm = () => { try { return !!Settings.get('reduceMotion'); } catch (e) { return false; } };
@@ -112,6 +120,14 @@ export function buildStops() {
     const start = track[0];
     const stops = [['board', null, null], ['start', start, 'start']];
     mid.forEach(s => { if (s[1] !== start) stops.push(s.slice(0, 3)); });
+    // Buddies: the one on the board if there is one (its space and its type),
+    // otherwise where and how they turn up, over the whole board. Players
+    // said they never knew where the buddy was; this is where they first hear.
+    if (ActiveMap.has('buddies')) {
+        const b = state.allyOnMap;
+        if (b && b.nodeId != null && state.board?.[b.nodeId] !== undefined) stops.push(['buddy', b.nodeId, b.allyType]);
+        else stops.push(['buddy', null, null]);
+    }
     if (ActiveMap.isLinear()) {
         const fin = track.find(n => _type(n) === 'finish');
         stops.push(['finish', fin ?? track[track.length - 1], 'finish']);
@@ -136,32 +152,52 @@ function _caption([kind, node, type]) {
     switch (kind) {
         case 'board': {
             const m = MAP_REGISTRY.find(r => r.id === ActiveMap.id()) || {};
-            return { ic: m.icon || '🗺️', title: m.name || 'The board', line: "Here's everything on this map." };
+            return { ic: m.icon || '🗺️', title: m.name || 'The board', line: "A quick look at this board before anyone rolls." };
         }
-        case 'start':  return { ic: '🏁', title: 'START', line: 'Everyone sets off from here.' };
-        case 'star':   return { ic: '⭐', title: 'THE STAR', line: 'Pass it with the bond and it is yours.' };
+        case 'start':  return { ic: '🏁', title: 'START', line: 'Everyone sets off from here. Roll the dice and move that many spaces.' };
+        case 'star':   return { ic: '⭐', title: 'THE STAR', line: 'Reach this Office with enough coins for the bond and the Star is yours. Then a new Star appears far away.' };
         case 'gold':   return type === 'hq'
-            ? { ic: meta.ic, title: meta.n, line: 'Pass through for a coin payout.' }
-            : { ic: meta.ic, title: meta.n, line: 'Land here for a big coin haul.' };
-        case 'shop':   return { ic: meta.ic, title: meta.n, line: 'Spend your coins on items.' };
+            ? { ic: meta.ic, title: meta.n, line: 'Walk past it and you collect coins.' }
+            : { ic: meta.ic, title: meta.n, line: 'Land exactly here for a big pile of coins.' };
+        case 'shop':   return { ic: meta.ic, title: meta.n, line: 'Stop here to spend coins on items you can use on later turns.' };
         case 'junction': {
             const roads = (ActiveMap.branches()?.[node] || []).map(b => b.label).filter(Boolean);
             return { ic: '🔀', title: 'JUNCTION',
-                line: roads.length >= 2 ? `Pick your road: ${roads[0]} or ${roads[1]}.` : 'Pick your road here.' };
+                line: roads.length >= 2 ? `Pick your road: ${roads[0]} or ${roads[1]}. You choose when you get here.` : 'Pick your road here. You choose when you get here.' };
         }
         case 'move':
         case 'hazard': return { ic: meta.ic, title: meta.n, line: LINES[type] || '' };
         case 'gate': {
             const need = ActiveMap.isLinear() ? '' : ` ${ActiveMap.gateThreshold() || 15}+`;
-            return { ic: '🔒', title: 'THE GATE', line: `Roll${need} on ${GATE_NUM_DICE} dice to break through.` };
+            return { ic: '🔒', title: 'THE GATE', line: `The road is locked here. Roll${need} on ${GATE_NUM_DICE} dice to break it open.` };
         }
         case 'tide':
-            return { ic: '🗼', title: 'THE TIDE', line: 'It turns every round. At low tide, wade out to Lantern Rock; its boat goes to any island.' };
+            return { ic: '🗼', title: 'THE TIDE', line: 'The tide turns every round. At low tide the sandbars open to Lantern Rock, whose boat goes to any island. At high tide they flood.' };
+        case 'buddy': {
+            const a = type ? ALLIES[type] : null;
+            if (a && node != null) {
+                const where = ActiveMap.regionName(ActiveMap.graph()?.[node]?.district) || 'the board';
+                return { ic: a.icon || '🤝', title: (a.name || 'A BUDDY').toUpperCase(),
+                         line: `A buddy is waiting near ${where}. Reach them and a minigame decides who keeps them.` };
+            }
+            return { ic: '🤝', title: 'BUDDIES',
+                     line: 'After round 1 a buddy appears near the players, marked by a pillar of light. Reach them and a minigame decides who keeps them.' };
+        }
         case 'finish':
-            if (ActiveMap.isLinear()) return { ic: '👑', title: 'THE CROWN', line: `First here gets +${HBD_FINISH_BONUS}. Most coins wins.` };
-            return { ic: '🏆', title: 'THE FINISH', line: `${cityTotal()} rounds. Most ${ActiveMap.has('stars') ? 'Stars' : 'coins'} wins.` };
+            if (ActiveMap.isLinear()) return { ic: '👑', title: 'THE CROWN', line: `How to win: reach the Crown first for +${HBD_FINISH_BONUS} coins. When the race ends, the most coins wins.` };
+            return { ic: '🏆', title: 'HOW TO WIN', line: ActiveMap.has('stars')
+                ? `After ${cityTotal()} rounds, the player with the most Stars wins. Coins break a tie.`
+                : `After ${cityTotal()} rounds, the player with the most coins wins.` };
     }
     return { ic: '', title: '', line: '' };
+}
+
+/** How long a caption holds once the camera has arrived, in seconds. */
+function _holdFor(i, cap, calm) {
+    if (i === 0) return T.OVERVIEW;
+    const words = String(cap.line || '').split(/\s+/).filter(Boolean).length;
+    const h = Math.min(T.HOLD_MAX, Math.max(T.HOLD_MIN, T.HOLD_MIN + (words - 12) * T.PER_WORD));
+    return h + (calm ? T.CUT_EXTRA : 0);
 }
 
 // ---- Highlight rings (pooled) ---------------------------------------------------
@@ -189,7 +225,7 @@ function _placeRing(i, node, color) {
     r.visible = true;
 }
 const _RING_COLOR = { start: 0xfbbf24, star: 0xfbbf24, gold: 0xfbbf24, shop: 0xa855f7, junction: 0xffffff,
-                      move: 0x38bdf8, hazard: 0xef4444, gate: 0xf97316, tide: 0x22d3ee, finish: 0xfbbf24 };
+                      move: 0x38bdf8, hazard: 0xef4444, gate: 0xf97316, tide: 0x22d3ee, buddy: 0xfde68a, finish: 0xfbbf24 };
 
 // ---- Caption overlay and SKIP button ---------------------------------------------
 
@@ -215,6 +251,12 @@ function _overlay() {
 #map-tour .mt-ic { font-size: 34px; line-height: 1; flex: none; }
 #map-tour .mt-title { font-family: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; font-size: 26px; letter-spacing: 1.5px; color: var(--gold, #f5c842); line-height: 1.05; }
 #map-tour .mt-line { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 15px; color: #e8e6f2; line-height: 1.3; }
+#map-tour .mt-cap { flex-wrap: wrap; overflow: hidden; }
+#map-tour .mt-body { flex: 1; min-width: 0; }
+#map-tour .mt-hint { flex-basis: 100%; text-align: right; margin-top: -2px; font-family: 'Nunito', system-ui, sans-serif;
+    font-weight: 800; font-size: 12px; letter-spacing: .5px; color: rgba(245,200,66,.85); }
+#map-tour .mt-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--gold, #f5c842);
+    opacity: .7; transform-origin: left center; transform: scaleX(1); }
 #map-tour .mt-dots { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 6px;
     bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
 #map-tour .mt-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); }
@@ -224,7 +266,7 @@ body.reduce-motion #map-tour .mt-cap { transition: none; }`;
     const el = document.createElement('div');
     el.id = 'map-tour';
     el.innerHTML = `<button class="mt-skip" id="btn-map-tour-skip" type="button" aria-label="Skip the map tour">SKIP ▸▸</button>
-        <div class="mt-cap" role="status" aria-live="polite"><span class="mt-ic"></span><span><div class="mt-title"></div><div class="mt-line"></div></span></div>
+        <div class="mt-cap" role="status" aria-live="polite"><span class="mt-ic"></span><span class="mt-body"><div class="mt-title"></div><div class="mt-line"></div></span><div class="mt-hint">Tap for the next stop ▸</div><i class="mt-bar"></i></div>
         <div class="mt-dots"></div>`;
     document.body.appendChild(el);
     const skip = el.querySelector('.mt-skip');
@@ -234,16 +276,29 @@ body.reduce-motion #map-tour .mt-cap { transition: none; }`;
     skip.addEventListener('pointerdown', onSkip);
     skip.addEventListener('click', onSkip);
     _ui = { el, cap: el.querySelector('.mt-cap'), ic: el.querySelector('.mt-ic'), title: el.querySelector('.mt-title'),
-            line: el.querySelector('.mt-line'), dots: el.querySelector('.mt-dots') };
+            line: el.querySelector('.mt-line'), dots: el.querySelector('.mt-dots'),
+            hint: el.querySelector('.mt-hint'), bar: el.querySelector('.mt-bar'), barStep: -1 };
     return _ui;
 }
 
 function _showCaption(c, idx, total) {
     const u = _overlay();
     u.ic.textContent = c.ic || ''; u.title.textContent = c.title || ''; u.line.textContent = c.line || '';
+    u.hint.textContent = idx >= total - 1 ? 'Tap to start ▸' : 'Tap for the next stop ▸';
+    _bar(1);
     u.cap.classList.remove('mt-out');
     if (u.dots.childElementCount !== total) u.dots.innerHTML = '<i></i>'.repeat(total);
     for (let i = 0; i < u.dots.children.length; i++) u.dots.children[i].classList.toggle('on', i === idx);
+}
+
+// The time left on a stop, as a draining line under the caption. Written only
+// when it moves a visible step, so a slow phone is not restyling every frame.
+function _bar(left) {
+    if (!_ui) return;
+    const k = Math.max(0, Math.min(40, Math.round(left * 40)));
+    if (k === _ui.barStep) return;
+    _ui.barStep = k;
+    _ui.bar.style.transform = `scaleX(${k / 40})`;
 }
 
 // ---- Camera poses ------------------------------------------------------------------
@@ -267,7 +322,7 @@ function _roadEnds(jn) {
 
 function _pose(stop, pos, look) {
     const [kind, node] = stop;
-    if (kind === 'board' || (kind === 'finish' && node == null)) {
+    if (kind === 'board' || ((kind === 'finish' || kind === 'buddy') && node == null)) {
         // The whole board from above, fitted to the screen above the caption.
         Renderer.setMapOverview(0.26);
         pos.copy(Renderer.mapCamera.targetPos); look.copy(Renderer.mapCamera.targetLook);
@@ -354,10 +409,12 @@ function _step(run, i) {
         if (!_owns(run)) { _end(run, false); return; }
         cam.position.copy(run.toPos); cam.quaternion.copy(run.toQuat);
         _showCaption(cap, i, run.stops.length);
-        const dur = i === 0 ? T.OVERVIEW : (calm ? T.CUT_HOLD : T.HOLD);
-        Renderer.getActiveAnims().push({ obj: { v: 0 }, start: { v: 0 }, to: { v: 1 }, dur, isTour: true,
+        const dur = _holdFor(i, cap, calm);
+        run.holdDur = dur; run.holdAt = performance.now();
+        Renderer.getActiveAnims().push({ obj: { v: 0 }, start: { v: 0 }, to: { v: 1 }, dur, isTour: true, isTourHold: true,
             onUpdate: (p) => {
                 if (!_owns(run)) return;
+                _bar(1 - p);
                 // Fade the rings in, then a slow breath (a still ring under Reduce Motion).
                 const a = Math.min(1, p * 4);
                 // The junction is shot from further back, so its rings are drawn bigger.
@@ -434,6 +491,9 @@ export function nextStop() {
     if (!run) return;
     const anims = Renderer.getActiveAnims();
     const a = anims.find(x => x.isTour);
+    // A tap in the first moment of a caption was meant for the one before it
+    // (a double tap would otherwise skip a stop unread).
+    if (a && a.isTourHold && performance.now() - (run.holdAt || 0) < 300) return;
     if (a) a.t = a.dur;     // the step completes on the next frame and moves on
 }
 
@@ -452,6 +512,12 @@ export function junctionRoads(jn) { return _roadEnds(jn); }
 
 /** The stop on screen now, [kind, node, type] (for the probe). */
 export function currentStop() { return _run ? _run.stops[_run.i] : null; }
+
+/** Where the tour is: stop index, stop count, and the caption hold in seconds (for the probe). */
+export function progress() { return _run ? { i: _run.i, n: _run.stops.length, hold: _run.holdDur || 0 } : null; }
+
+/** A stop's caption, as the tour would show it (for the probe). */
+export function captionFor(stop) { return _caption(stop); }
 
 // ---- Online: the host names the stops, every phone plays them ---------------------
 

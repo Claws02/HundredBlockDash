@@ -19,6 +19,13 @@
 //
 // Tuned against measurements from `qa/scenes.js`. Re-run it after changing
 // anything here.
+//
+// 2026-12-21 pacing pass: Caleb found the game "very rushed". The beats that
+// carry something a player has to READ (bot result cards, the whose-turn
+// banner, round banners, bot duel cards, the minigame hand-off, bot thinking
+// before a roll and at a fork) went up by roughly a third to a half; nothing
+// that shows information is now under ~2.5 s. Dice, hops and walking are
+// unchanged. qa/pacing.js checks the holds.
 // ============================================================
 
 export const SCENE = {
@@ -57,21 +64,21 @@ export const SCENE = {
     // A bot turn has no tap to wait for, so this is the whole readable window.
     // Deliberately equal to LAND_RESULT: you should be able to read what your
     // opponent got just as easily as what you got.
-    BOT_RESULT:     3000,
+    BOT_RESULT:     4000,
     // Boost re-rolls chain into another roll, so they get a touch more air.
-    BOOST_RESULT:   3400,
+    BOOST_RESULT:   4400,
 
     // ── Between scenes ───────────────────────────────────────────────────────
     // The board on its own after a result closes. Without this the screen never
     // rests and the whole match reads as one continuous smear.
-    POST_RESULT:     650,
+    POST_RESULT:     850,
     // Beat before the minigame takes over the screen. This is the gap the
     // original flow did not have at all.
-    PRE_MINIGAME:   1100,
+    PRE_MINIGAME:   1600,
     // Beat after a minigame result modal closes, before play resumes.
-    POST_MINIGAME:   700,
+    POST_MINIGAME:  1000,
     // Handing the turn over — long enough to notice the HUD change hands.
-    TURN_HANDOFF:    600,
+    TURN_HANDOFF:    850,
 
     // ── Opening ──────────────────────────────────────────────────────────────
     // The establishing shot. It is the only chance to see the whole board, so
@@ -81,40 +88,45 @@ export const SCENE = {
     FLYOVER_CITY:    9000,
 
     // ── Set pieces ───────────────────────────────────────────────────────────
-    REALM_BANNER:   2400,   // realm-entry cinematic
+    REALM_BANNER:   3000,   // realm-entry cinematic
     GATE_RESULT:    2200,   // gate roll succeeded/failed, before the modal
-    GATE_RESUME:    1600,   // gate opened, before banked movement resumes
+    GATE_RESUME:    2000,   // gate opened, before banked movement resumes
     SHOP_OPEN:       400,   // landing resolves, then the shop slides in
     DUEL_OPEN:       450,
     // A duel between two bots is not played, it is told (ui/BotDuelCard.js):
     // who picked whom, then who won. About three seconds for the pair.
-    BOT_DUEL_FACE:  1300,
-    BOT_DUEL_RESULT: 1700,
-    WIN_SCREEN:     2800,   // final result modal before the win screen
+    BOT_DUEL_FACE:  2500,
+    BOT_DUEL_RESULT: 2700,
+    WIN_SCREEN:     3400,   // final result modal before the win screen
 
     // ── UI element lifetimes ─────────────────────────────────────────────────
-    SPACE_CARD:     3600,   // the on-board "what this space does" card
-    TOAST:          2600,
+    SPACE_CARD:     4300,   // the on-board "what this space does" card
+    TOAST:          3100,
     // Whose-turn banner. Long enough to read across a table, short enough that
     // it is gone before anyone reaches for the roll button.
-    TURN_BANNER:    1700,
+    TURN_BANNER:    2600,
     // The last round announces itself for a full three seconds. It is the
     // one moment in a match where the remaining plan changes — nothing left
     // to bank, nothing left to walk to — so it is worth the whole beat.
-    FINAL_ROUND:    3000,
+    FINAL_ROUND:    3800,
     // Tidal Isles: the tide turning at a round's start. The water moves for
     // about two seconds; the banner reads in that time.
-    TIDE_TURN:      2600,
+    TIDE_TURN:      3600,
+    // A new buddy on the board: the camera holds on them under a banner that
+    // names them and where they are (Fx 'buddyAppear'), before the buddy report
+    // card comes up. The camera takes 1.3 s to get there, so this leaves about
+    // two seconds of a still shot to read it in.
+    BUDDY_ARRIVAL:  3400,
 };
 
 // Bot "thinking" pauses. Separate from the beat floors because these are about
 // making the opponent feel like it is deciding, not about readability.
 export const BOT_THINK = {
-    PRE_ROLL:       1200,
-    BRANCH:          600,
-    GATE_ROLL:      1400,
-    GATE_CLOSE:     2200,
-    SHOP:           1000,
+    PRE_ROLL:       1800,
+    BRANCH:         1100,
+    GATE_ROLL:      1800,
+    GATE_CLOSE:     2800,
+    SHOP:           1500,
 };
 
 // A scene may be skipped to this fraction of its floor when the player has
