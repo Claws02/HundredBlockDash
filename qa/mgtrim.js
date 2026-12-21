@@ -122,21 +122,30 @@ const CUT = ['bowling', 'brainrot', 'minigolf'];
         state.mgBag = CUT.slice(); state.mgLastType = '';
         window.__QA.setMinigameFastResolve(4000);
     }, CUT);
-    let mg = null;
+    // The deal sets state.mgType the moment the round's game is triggered, so
+    // that is what is watched; the agent is not stepped again until the card
+    // has finished its reel, so the picture is of the dealt game's card.
+    let mg = null, lastSt = '';
     const t1 = Date.now();
     while (Date.now() - t1 < 300000) {
         mg = await page.evaluate(async () => {
             const { state } = await import('/src/core/GameState.js');
-            const intro = document.getElementById('mg-intro-overlay');
-            const up = intro && intro.style.display !== 'none' && (document.getElementById('mg-intro-desc').textContent || '').trim().length > 0;
-            return up ? { type: state.mgType, title: document.getElementById('mg-intro-title').textContent, bag: state.mgBag.slice() } : null;
+            return (state.gameState === 'MINIGAME_INTRO' || state.mgActive) && state.mgType
+                ? { type: state.mgType, bag: state.mgBag.slice() } : null;
         }).catch(() => null);
         if (mg) break;
-        await page.evaluate(() => window.__QA.step()).catch(() => {});
+        const r = await page.evaluate(() => window.__QA.step()).catch(e => 'ERR ' + e.message);
+        const g = await page.evaluate(() => window.__QA.snapshot().gameState).catch(() => '?');
+        if (!lastSt.startsWith(g + '|')) console.log(`  [${Math.round((Date.now() - t1) / 1000)}s] ${g} ${r}`);
+        lastSt = g + '|' + r;
         await page.waitForTimeout(250);
     }
-    ok('(c) the round reaches its minigame card', !!mg, mg ? mg.title : 'never');
+    ok('(c) the round deals its minigame', !!mg, mg ? mg.type : 'never, last ' + lastSt);
+    if (!mg) await page.screenshot({ path: path.join(__dirname, 'shot-mgtrim-stuck.png') });
     if (mg) {
+        await page.waitForFunction(() => (document.getElementById('mg-intro-desc').textContent || '').trim().length > 0, null, { timeout: 8000 }).catch(() => {});
+        mg.title = await page.evaluate(() => document.getElementById('mg-intro-title').textContent);
+        ok('(c) the minigame card names the dealt game', !!mg.title && mg.title !== 'SELECTING...', mg.title);
         await page.waitForTimeout(400);
         await page.screenshot({ path: path.join(__dirname, 'shot-mgtrim-intro.png') });
         const pool = await page.evaluate(async () => (await import('/src/config/MinigameRoster.js')).matchPool());
