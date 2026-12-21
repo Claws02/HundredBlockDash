@@ -38,6 +38,7 @@ import * as UIManager from '../ui/UIManager.js';
 import * as LoadVeil from '../ui/LoadVeil.js';
 import * as ModalManager from '../ui/ModalManager.js';
 import * as MinigameManager from '../claw-core/minigames/MinigameManager.js';
+import { trimBag as _trimMgBag } from '../config/MinigameRoster.js';
 import * as MinigameLayout from '../claw-core/config/MinigameLayout.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as PauseMenu from '../ui/PauseMenu.js';
@@ -1951,6 +1952,7 @@ let _lastContestSeats = null;
 function _contest(pair, done, opts = {}) {
     _lastContestSeats = pair.slice();
     if (state.playStyle !== 'online') {
+        _trimMgBag();   // HBD's cut (no Bowling, Brainrot Tower, Mini Golf): config/MinigameRoster.js
         // ONE GAME, EVERY SEAT IN IT, EVERYBODY PLAYING AT ONCE.
         //
         // This used to branch at three seats into RoundFormat — a bracket of
