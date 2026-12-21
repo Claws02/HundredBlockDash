@@ -2223,9 +2223,9 @@ export function endCinematic() {
 // the shot left it: an ordinary ease when it is close, its lifted transit when
 // it is far (CAM_CUT). Caleb, Dec 21: "the game should never have random cuts
 // to new areas, it should all flow together."
-export function easeBackToFollow() {
-    if (state.cameraState !== 'CINEMATIC') return;
-    glideToFollow();
+export function easeBackToFollow(onArrive) {
+    if (state.cameraState !== 'CINEMATIC') { if (onArrive) onArrive(); return; }
+    glideToFollow(onArrive);
 }
 
 // Take the camera from wherever it is to the follow shot in one eased move:
@@ -2233,9 +2233,11 @@ export function easeBackToFollow() {
 // rates, and on a slow phone a crane coming down swung the aim 30 units off
 // the token on the way). Lifted over the city when it is far (CAM_CUT), flat
 // when it is near. The transit re-aims at the token every frame, so the token
-// may already be moving.
-export function glideToFollow() {
-    if (!camera) return;
+// may already be moving. `onArrive` runs once the camera is there (or after
+// 2.5 s at the most, so nothing can wait on a glide that was cut short).
+export function glideToFollow(onArrive) {
+    if (!camera) { if (onArrive) onArrive(); return; }
+    _arrived();                     // a glide still under way hands over its wait
     state.cameraState = 'FOLLOW';
     _camFwdInit = false; _catchUp = 0;
     const p = _followed();
@@ -2249,6 +2251,18 @@ export function glideToFollow() {
     const rm = _reduceMotion();
     _camTransit = { t: 0, dur: rm ? (far ? 0.22 : 0.3) : (far ? 0.6 : 0.7), lift: rm || !far ? 0 : 12,
                     fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone() };
+    if (onArrive) {
+        let called = false;
+        const once = () => { if (called) return; called = true; clearTimeout(timer); onArrive(); };
+        const timer = setTimeout(once, 2500);
+        _camTransit.onArrive = once;
+    }
+}
+// Run (once) whatever is waiting on the current transit.
+function _arrived() {
+    const cb = _camTransit && _camTransit.onArrive;
+    if (_camTransit) _camTransit.onArrive = null;
+    if (cb) cb();
 }
 
 // Who the follow camera follows. Normally the player whose turn it is; the
@@ -2483,7 +2497,7 @@ let   _camFwdInit = false;
 const _tmpGround  = new THREE.Vector3();
 const _tmpHead    = new THREE.Vector3();
 
-export function resetCameraSmoothing() { _camFwdInit = false; _camTransit = null; _catchUp = 0; }
+export function resetCameraSmoothing() { _arrived(); _camFwdInit = false; _camTransit = null; _catchUp = 0; }
 
 // Which way is this player facing, per the board itself?
 function _rawHeading(p) {
@@ -3100,7 +3114,7 @@ function _loop(ts) {
                 _camHelper.position.copy(to.pos);
                 _camHelper.lookAt(to.look);
                 camera.quaternion.slerpQuaternions(tr.fromQuat, _camHelper.quaternion, e);
-                if (k >= 1) _camTransit = null;
+                if (k >= 1) { _arrived(); _camTransit = null; }
             } else {
                 // The token must be in the shot. A landing once framed a bare
                 // ground plane and a tower with nobody in it (RELEASE_AUDIT

@@ -151,7 +151,7 @@ const AIM_MAX = 15;
             }
             ndc.copy(m).project(cam);
             const co = document.getElementById('pass-callout');
-            S.samples.push({ t: Math.round(performance.now() - S.t0), pos: p.pos, gs: state.gameState, cs: state.cameraState,
+            S.samples.push({ t: Math.round(performance.now() - S.t0), pos: p.pos, gs: state.gameState, cs: state.cameraState, mx: +m.x.toFixed(2), mz: +m.z.toFixed(2),
                 dHold: rest ? +Math.hypot(m.x - rest.x, m.z - rest.z).toFixed(2) : null, aim: +aim.toFixed(1),
                 nx: +ndc.x.toFixed(2), ny: +ndc.y.toFixed(2), nz: +ndc.z.toFixed(3), held: PH.active(), callout: PC.isUp(),
                 text: co && PC.isUp() ? co.textContent : '' });
@@ -183,14 +183,25 @@ const AIM_MAX = 15;
         ok(`${tag}: the token stays on the space >= 1.5 s while the payout plays`, best >= 1500, `${(best / 1000).toFixed(2)} s, ${at.length} samples`);
         const shown = samples.filter(s => s.held && s.callout);
         ok(`${tag}: the callout names it and shows the amount`, shown.length > 0 && /\+\d+ coins|bought|looked/.test(shown[0].text), shown.length ? shown[0].text : 'never shown');
-        // The camera, over the whole walk (a fork's own shot excepted).
+        // The camera, over the whole walk. A fork has its own shot (the roads,
+        // not the token), and after the choice the camera comes back down onto
+        // the token while it stands still; those samples are the fork's, not
+        // the walk's. Once the token moves again, it is checked.
+        let forkAt = null;
+        const forkShot = s => {
+            if (s.cs === 'JUNCTION') { forkAt = { x: s.mx, z: s.mz }; return true; }
+            if (forkAt && Math.hypot(s.mx - forkAt.x, s.mz - forkAt.z) < 0.3) return true;
+            forkAt = null;
+            return false;
+        };
         const bad = samples.filter(s => {
-            if (s.cs === 'JUNCTION') return false;
+            if (forkShot(s)) return false;
             const modeOk = s.cs === 'FOLLOW' || (s.cs === 'CINEMATIC' && s.held);
             const inShot = Math.abs(s.nx) <= 1 && Math.abs(s.ny) <= 1 && s.nz < 1;
             return !modeOk || s.aim > AIM_MAX || !inShot;
         });
-        const worst = samples.reduce((a, s) => s.cs === 'JUNCTION' ? a : Math.max(a, s.aim), 0);
+        forkAt = null;
+        const worst = samples.reduce((a, s) => forkShot(s) ? a : Math.max(a, s.aim), 0);
         ok(`${tag}: the camera follows the token at every 100 ms sample (FOLLOW or the hold's crane, aim <= ${AIM_MAX}, token in shot)`,
             bad.length === 0 && samples.length > 10, `${samples.length} samples, worst aim ${worst}, bad: ${JSON.stringify(bad.slice(0, 4))}`);
         const last = samples[samples.length - 1];

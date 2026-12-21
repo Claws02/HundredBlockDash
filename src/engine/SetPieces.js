@@ -312,10 +312,16 @@ export function hqPayout(player, amount, onDone) {
                                       blending: THREE.AdditiveBlending })));
     shaft.position.copy(at).setY(8);
 
-    // Crane up: the HQ is a building, and you should see it as one.
+    // Crane up: the HQ is a building, and you should see it as one. It rises
+    // and pulls back on the side the camera already is (behind the token), so
+    // the shot never swings round the token and the hand back to the follow
+    // camera afterwards is a short move, not a half orbit.
     const cam = getCamera();
+    const side = new THREE.Vector3(cam.position.x - at.x, 0, cam.position.z - at.z);
+    if (side.lengthSq() < 1) side.set(0, 0, 1);
+    side.normalize();
     const startPose = { pos: cam.position.clone(), look: at.clone().setY(2) };
-    const endPose   = { pos: at.clone().add(new THREE.Vector3(0, 20, 24)), look: at.clone().setY(6) };
+    const endPose   = { pos: at.clone().addScaledVector(side, 24).setY(20), look: at.clone().setY(6) };
     _takeCameraPath(startPose, endPose, 1.9);
 
     sfx('coin_gain');

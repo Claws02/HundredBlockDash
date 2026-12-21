@@ -700,15 +700,15 @@ export function startPreRoll() {
                     UIManager.updateUI(); Director.hold('TIDE_TURN', startPreRoll); return;
                 }
                 const w = washed[i], wp = state.players[w.seat];
-                Fx.play('follow', { seat: w.seat });
                 UIManager.toast(`🌊 The tide washed ${wp.name} back to the island.`, '#22d3ee', { urgent: true });
-                Director.hold('PASS_RESUME', () => {
+                // The camera glides to them; once it is there, a beat, then the drag.
+                Fx.play('follow', { seat: w.seat }, () => Director.hold('PASS_RESUME', () => {
                     if (!state.gameStarted) return;
                     wp.pos = w.to;
                     wp._lastDistrictEntered = null;
                     Fx.play('forcedTravel', { seat: w.seat, to: w.to, path: w.path, style: 'drag' },
                         () => Director.hold('PASS_RESUME', () => carry(i + 1)));
-                });
+                }));
             };
             Director.wait(900, () => carry(0));
             return;
@@ -969,8 +969,10 @@ function _walkThroughJunction(player, junctionId, chosenId, onDone) {
         // The camera comes down from the fork's shot onto the token at the
         // rock FIRST, then the boat leaves (it used to leave at once, with the
         // camera still up over the fork and the token gone out of frame).
-        Renderer.glideToFollow();
-        Director.hold('JUNCTION_COMMIT', () => Fx.play('boatRide', { seat: player.id, to: chosenId }, onDone));
+        let gone = false;
+        const ride = () => { if (gone) return; gone = true; Fx.play('boatRide', { seat: player.id, to: chosenId }, onDone); };
+        Director.begin('JUNCTION_COMMIT');
+        Renderer.glideToFollow(() => Director.after('JUNCTION_COMMIT', ride));
         return;
     }
     // Turn the camera down the chosen road and hand it back to FOLLOW. It eases

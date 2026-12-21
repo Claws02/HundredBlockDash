@@ -15,8 +15,8 @@
 //   anything else just the callout (a Star the bond can't cover, a steal).
 //
 // `done(tookCamera)` runs when the moment no longer needs the screen: at once
-// when the camera never left the token, after the crane (and the eased hand
-// back to the follow camera, never a cut) when it did.
+// when the camera never left the token, after the crane and the glide back to
+// the follow camera (never a cut) when it did.
 
 import * as Renderer from './Renderer.js';
 import * as SetPieces from './SetPieces.js';
@@ -37,7 +37,8 @@ export function play(a, done) {
         if (a.amount >= 10) Renderer.crowdReact(p.id, 'slump');
     }
     if (a.kind === 'hq' && a.crane) {
-        SetPieces.hqPayout(p, a.amount, () => { Renderer.easeBackToFollow(); fin(true); });
+        // Done once the camera is back on the token (glided, never cut).
+        SetPieces.hqPayout(p, a.amount, () => Renderer.easeBackToFollow(() => fin(true)));
         return;
     }
     if (coins) SetPieces.passPayout(p, a.amount, a.kind === 'light' ? 0x22d3ee : 0xfbbf24);

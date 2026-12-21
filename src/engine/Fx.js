@@ -102,7 +102,8 @@ const FX = {
     forcedTravel: (a, done) => SetPieces.forcedTravel(_seat(a.seat), a.to, a.path, a.style, done || (() => {})),
     // Point the follow camera at a seat that is not the one whose turn it is
     // (the tide washing someone back off a sandbar), or back ({ seat: null }).
-    follow:       (a, done) => { Renderer.setFollowSeat(a.seat); done && done(); },
+    // `done` once the camera has glided there.
+    follow:       (a, done) => { Renderer.setFollowSeat(a.seat); Renderer.glideToFollow(done || null); },
     // Star Territory. Both are named entirely by DATA a client can resolve on
     // its own — a seat, two node ids — so the comet crosses every device's
     // board, which is the whole point of beat 4: it is how the OTHER player
