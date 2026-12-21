@@ -69,6 +69,13 @@ const fake = { style: { props: {}, setProperty(k, v) { this.props[k] = v; } }, d
 Theme.applyTheme(fake, 'shop');
 t(fake.style.props['--theme-accent'] === all.shop.accent && fake.dataset.theme === 'shop', 'applyTheme does not set the variables');
 
+// The renderer draws the sky and fog from the tokens, not from the raw table.
+const { readFileSync } = await import('node:fs');
+const rsrc = readFileSync(new URL('../src/engine/Renderer.js', import.meta.url), 'utf8');
+const ubv = rsrc.slice(rsrc.indexOf('export function updateBiomeVisuals('), rsrc.indexOf('function _skyStars('));
+t(/ThemeTokens\.(theme|tokensOf)\(/.test(ubv) && !/\bb\.(bgTop|bgBot|fog)\b/.test(ubv), 'updateBiomeVisuals reads the biome table instead of the theme tokens');
+t(Theme.theme('fin', 'city_circuit').skyTop === all.fin.skyTop, 'a board with no layout looks changes the tokens');
+
 // ── 3. Gate hints follow the board ──────────────────────────────────────────
 const card = id => CONTRACT_POOL.find(c => c.id === id);
 t(hintFor(card('c24'), 'city_circuit').includes('15 or more'), `City Gate hint: "${hintFor(card('c24'), 'city_circuit')}"`);

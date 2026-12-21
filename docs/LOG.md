@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-21 · The renderer's sky and fog come from the theme tokens
+
+- **Did:** The last part of Phase 1 of the standardization spec, held back until Tidal Isles merged (#171) because both edit `Renderer.js`. `updateBiomeVisuals` now takes the sky gradient, the fog colour, the hemisphere tint and the starfield's brightness from `ThemeTokens` (`theme(key, mapId)` on graph boards, `tokensOf()` on the Dash's realms) instead of reading `bgTop` / `bgBot` / `fog` off the biome table, so the sky and the `--theme-*` CSS variables can't drift apart. `ThemeTokens.theme()` now applies a board's layout `looks` the way the Renderer's `_look()` does (no layout uses them today), and the CSS variables are set per board. Tidal Isles keeps its time-of-day sky (`IslesScene.applySky`). CityKit has no zone colours (it builds models from the colours its callers pass), so it has nothing to switch.
+- **Verified:** `npm run check` (check-maps on all 4 boards; `qa/mapcheck.mjs` 472/472, now also failing if `updateBiomeVisuals` reads the biome table directly), `turns` 12/12, `loadveil`, web build. The token values are the table values (same check as before, all zones), so the drawn colours are unchanged.
+- **Left:** CSS literals in the HUD and map-select still to move to `--theme-*`. Phone check: none beyond a glance at City and the Dash skies.
+
 ## 2026-12-21 · High tide washes the sandbars; everyone plays for the buddy
 
 - **Did:** Caleb: "when the tide rises, if a player is on the sandbar to the middle, they get sent back to before that sandbar", and "everyone should always compete for the buddies". At each high tide, every token out on a sandbar is dragged back (Fx `forcedTravel`) to the island space before its fork (`Tide.washBack`, `Tide.shoreFor`); Lantern Rock stays dry and low tide moves nobody. The banner, the toast, the briefing line and the map tour's tide stop say so. A fight for the buddy on the board is now played by every seat, whoever reached it (`_startAllyMinigame`), and whoever wins the minigame keeps the buddy; the buddy card says "everyone plays a minigame". A steal is unchanged.

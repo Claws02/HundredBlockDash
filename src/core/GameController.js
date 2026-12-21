@@ -3735,5 +3735,5 @@ function _applyZoneTheme(p) {
     const key = ActiveMap.has('realms')
         ? getRealmForSpace(typeof p.pos === 'number' ? p.pos : 0)?.key
         : (ActiveMap.graph()[p.pos]?.district || ActiveMap.hubKey() || 'ring');
-    ThemeTokens.applyTheme(document.documentElement, key || 'ring');
+    ThemeTokens.applyTheme(document.documentElement, key || 'ring', ActiveMap.id());
 }

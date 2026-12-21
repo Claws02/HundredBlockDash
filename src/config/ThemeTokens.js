@@ -20,19 +20,26 @@
 //   moteColor    drifting particle colour, or null
 //   timeOfDay    'midday' | 'morning' | 'afternoon' | 'dusk' | 'night' | 'day'
 //
-// THE VALUES STILL LIVE IN GameConfig.js (DISTRICT_BIOMES, HBD_BIOMES). That is
-// on purpose for now: the claw-core stage sets and the Renderer read those
-// tables directly, and the Tidal Isles map adds its own entries there. Moving
-// the literals here comes with the Renderer/CityKit switch-over, which reads
-// tokens through this module and must keep every board looking exactly as it
-// does (docs/STATUS.md, "Next up"). Until then this is the single way IN for
-// anything new: the CSS variables below and scripts/check-maps.js.
+// THE VALUES LIVE IN GameConfig.js (DISTRICT_BIOMES, HBD_BIOMES), next to each
+// zone's name, lore and props, and a map module adds its own zones there with
+// Object.assign (Tidal Isles). This module is the one way to READ a palette:
+// the Renderer's sky and fog (updateBiomeVisuals), the `--theme-*` CSS
+// variables and scripts/check-maps.js all go through theme(). The claw-core
+// stage sets still read the tables through AppHost; CityKit has no zone
+// colours (it builds models from colours its callers pass). Tidal Isles' sky
+// follows its time of day in IslesScene.js, not a zone.
 //
-// Pure data and two DOM helpers. Imports only GameConfig, so the Node checks
-// can load it.
+// Pure data and two DOM helpers. Imports only GameConfig and the layouts, so
+// the Node checks can load it.
+//
+// A board's layout can repaint a zone's sky for that board only
+// (`layouts/<map>.js` `looks[key]`: bgTop, bgBot, fog); theme(key, mapId)
+// applies that the way the Renderer's _look() does, so the tokens are what
+// is actually drawn.
 // ============================================================
 
 import { DISTRICT_BIOMES, HBD_BIOMES } from './GameConfig.js';
+import { layoutFor } from './layouts/index.js';
 
 export const TOKEN_KEYS = [
     'ground', 'road', 'accent', 'uiPrimary', 'uiMuted', 'fog', 'skyTop', 'skyBottom',
@@ -99,9 +106,15 @@ export function themes() {
 
 export function hasTheme(key) { return !!key && (key in DISTRICT_BIOMES || HBD_BIOMES.some(b => b?.key === key)); }
 
-/** Tokens for one zone key; falls back to the City Ring Road, as the renderer does. */
-export function theme(key) {
-    if (key in DISTRICT_BIOMES) return tokensOf(DISTRICT_BIOMES[key], key);
+/** Tokens for one zone key on one board; falls back to the City Ring Road, as the renderer does. */
+export function theme(key, mapId = null) {
+    if (key in DISTRICT_BIOMES) {
+        const look = mapId ? layoutFor(mapId)?.looks?.[key] : null;
+        if (!look) return tokensOf(DISTRICT_BIOMES[key], key);
+        const sky = {};
+        for (const k of ['bgTop', 'bgBot', 'fog']) if (look[k]) sky[k] = look[k];
+        return tokensOf({ ...DISTRICT_BIOMES[key], ...sky }, key);
+    }
     const realm = HBD_BIOMES.find(b => b?.key === key);
     return tokensOf(realm || DISTRICT_BIOMES.ring, realm ? key : 'ring');
 }
@@ -125,11 +138,12 @@ let _applied = '';
  * shipped CSS reads them yet, so this changes no pixels; new HUD and map-select
  * styles use `var(--theme-accent)` instead of a literal.
  */
-export function applyTheme(el, key) {
+export function applyTheme(el, key, mapId = null) {
     if (!el || !el.style || typeof el.style.setProperty !== 'function') return;
-    if (key === _applied && el.dataset?.theme === key) return;
-    const vars = cssVars(theme(key));
+    const tag = `${mapId || ''}:${key}`;
+    if (tag === _applied && el.dataset?.theme === key) return;
+    const vars = cssVars(theme(key, mapId));
     for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
     if (el.dataset) el.dataset.theme = key;
-    _applied = key;
+    _applied = tag;
 }

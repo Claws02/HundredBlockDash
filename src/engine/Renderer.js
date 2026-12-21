@@ -8,6 +8,7 @@ import { SCENE } from '../config/SceneTiming.js';
 import * as Physics from './Physics.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';   // set pieces cue their own sound
 import * as ActiveMap from '../config/ActiveMap.js';
+import * as ThemeTokens from '../config/ThemeTokens.js';
 import * as Stars from '../core/Stars.js';
 import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
@@ -1820,17 +1821,20 @@ export function updateAllyPositions(player) {
 export function updateBiomeVisuals(districtOrIdx) {
     // Tidal Isles' sky is the time of day, not the district (IslesScene.js).
     if (scene && _isIsles()) { IslesScene.applySky(); return; }
-    let b;
+    // The sky, fog and horizon come from the zone's theme tokens
+    // (src/config/ThemeTokens.js), the same object the --theme-* CSS
+    // variables are set from; layout looks are already applied there.
+    let tk;
     if (typeof districtOrIdx === 'number') {
-        b = getBiomeForSpace(districtOrIdx);
-        if (scene && scene.fog) scene.fog.color.set(b.fog);
+        const b = getBiomeForSpace(districtOrIdx);
+        tk = ThemeTokens.tokensOf(b, b.key);
+        if (scene && scene.fog) scene.fog.color.set(tk.fog);
         Look.tintHemi(_hemi, b.key);
     } else {
-        b = getBiomeForDistrict(districtOrIdx || 'ring');
-        const lk = _lookOf(districtOrIdx || 'ring');
-        if (lk) b = { ...b, ...Object.fromEntries(['bgTop', 'bgBot', 'fog'].filter(k => lk[k]).map(k => [k, lk[k]])) };
-        if (scene && scene.fog) scene.fog.color.set(b.fog);
-        Look.tintHemi(_hemi, 'city', b.fog);
+        const key = districtOrIdx || 'ring';
+        tk = ThemeTokens.theme(key, ActiveMap.id());   // unknown keys fall back to the Ring Road
+        if (scene && scene.fog) scene.fog.color.set(tk.fog);
+        Look.tintHemi(_hemi, 'city', tk.fog);
     }
     // Three stops, not two. The bottom one is the biome's FOG colour, which is
     // by definition what distance fades to — so the horizon the board's rim
@@ -1838,13 +1842,13 @@ export function updateBiomeVisuals(districtOrIdx) {
     // board stops reading as a disc cut out and pasted on. With two stops the
     // fog faded towers toward a colour the sky never reached.
     document.getElementById('bg-gradient').style.background =
-        `linear-gradient(to bottom, ${b.bgTop} 0%, ${b.bgBot} 58%, ${b.fog} 100%)`;
+        `linear-gradient(to bottom, ${tk.skyTop} 0%, ${tk.skyBottom} 58%, ${tk.fog} 100%)`;
     // The starfield behind the sky was invisible for the same reason the sky
     // was, and now that it is not, it has to know what time of day it is: sixty
     // white dots over the Ring Road's midday blue is not a starfield, it is
     // dust on the lens. It comes out with the light.
     const bgc = document.getElementById('bg-canvas');
-    if (bgc) bgc.style.opacity = _skyStars(b.bgTop).toFixed(2);
+    if (bgc) bgc.style.opacity = _skyStars(tk.skyTop).toFixed(2);
 }
 
 // How much starfield a sky can carry, from the luminance of its top colour.
