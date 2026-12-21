@@ -38,6 +38,8 @@ import * as NetDice from './NetDice.js';
 import * as NetMinigame from './NetMinigame.js';
 import * as ReadyGate from './ReadyGate.js';
 import { cleanName } from './PlayerName.js';
+import * as BoardEventsUI from '../ui/BoardEventsUI.js';
+import * as BoardEvents from '../core/BoardEvents.js';
 
 const SNAP_HZ = 20;
 
@@ -181,6 +183,12 @@ function _apply(s) {
     // the empty three and the live one are drawn differently.
     const starMoved = state.starNode !== (s.starNode ?? null);
     state.starNode    = s.starNode ?? null;
+    // Board event: the host picked it; say so on this phone too when it starts.
+    const evKey = e => (e ? `${e.round}:${(e.ids || []).join(',')}` : '');
+    const evStarted = evKey(s.ev) !== evKey(state.boardEvent) && !!s.ev;
+    state.boardEvent = s.ev ? { ...s.ev, ids: (s.ev.ids || []).slice() } : null;
+    if (evStarted) BoardEventsUI.announce(BoardEvents.active());
+    BoardEventsUI.render(BoardEvents.active());
     state.bonusAwards = Array.isArray(s.awards) ? s.awards.map(a => ({ ...a, winners: (a.winners || []).slice() })) : null;
 
     // Board. Rebuilt in place: the renderer reads `state.board[id].type` and a

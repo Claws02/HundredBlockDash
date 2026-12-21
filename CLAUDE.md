@@ -26,6 +26,7 @@ node scripts/build-web.js            # www/ for Capacitor
 | `src/engine/CityKit.js` | 1.6k | building/prop model toolkit (Elemental's `Kit.js` came from here) |
 | `src/core/Commands.js` | — | **the only door for player decisions** (offline: direct call; online: net dispatcher) |
 | `src/core/Awards.js`, `MatchRng.js` | — | match-end bonus awards (pool in `config/BonusAwards.js`); seeded match draws that survive a resume |
+| `src/core/BoardEvents.js` | — | the round's board event (rows in `config/BoardEvents.js`); the turn engine asks it for coin pay, roll distance, shop rate, fines |
 | `src/net/` | — | session, sync, protocol, ready gate; depends on the game, never the reverse |
 | `src/config/` | — | GameConfig, maps (`maps/`, `layouts/`), Release. **New board: read `MapSchema.md`**, build it with `MapDefaults.defineMap()`, zone colours through `ThemeTokens.js` |
 | `src/AppHost.js` | — | HBD's side of the claw-core contract (re-exports real modules) |

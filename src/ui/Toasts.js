@@ -263,7 +263,7 @@ function _dismiss(v) {
 // Everything the rail must never sit on. Measured each time a card goes up
 // or comes down — a handful of rects, no per-frame work.
 const AVOID = [
-    '#ui-layer .hud-bar', '#hud-rivals', '#round-counter', '#contracts-strip', '#star-strip',
+    '#ui-layer .hud-bar', '#hud-rivals', '#round-counter', '#board-event-pill', '#contracts-strip', '#star-strip',
     '#ui-layer .hud-icon', '#ui-layer .action-row', '.bounty-chip', '#junction-dock',
     '#roll-callout .rc-card', '#turn-banner .tb-card.tb-active', '#space-info-card',
     '#modal-overlay.act .modal-box',

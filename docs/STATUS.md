@@ -10,7 +10,8 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 Standardization spec (Dec 21, Caleb's Phases 1-4), one PR per phase, Caleb merges:
 1. Map pipeline (`claude/map-pipeline`): `src/config/MapSchema.md`, `MapDefaults.js`, `ThemeTokens.js`, `scripts/check-maps.mjs` in `npm run check`, Gate hints from the board. The Renderer/CityKit switch to tokens comes after the Tidal Isles PR lands.
 2. Match-end bonus awards (`claude/bonus-awards`, on top of 1): `src/config/BonusAwards.js`, `src/core/Awards.js`, `src/core/MatchRng.js`, `src/ui/AwardReveal.js`.
-3. Board events every few rounds, 4. house rules presets on the map-select screen, plus `docs/POST_LAUNCH_BACKLOG.md`: each stacked on the one before, merged in order.
+3. Board events every few rounds (`claude/board-events`, on top of 2): `src/config/BoardEvents.js`, `src/core/BoardEvents.js`, `src/ui/BoardEventsUI.js`.
+4. House rules presets on the map-select screen, plus `docs/POST_LAUNCH_BACKLOG.md`: stacked on 3. Merge in order.
 
 Tidal Isles (third map, `claude/tidal-isles-scene`) is being built in parallel; it owns `Renderer.js`, `IslesScene.js`, `Fx.js`, `maps/tidal_isles.js` and its block in `GameConfig.js`.
 

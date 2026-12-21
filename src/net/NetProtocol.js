@@ -106,6 +106,9 @@ export function snapshot(state) {
         starNode: state.starNode || null,
         // Bonus awards (src/core/Awards.js): drawn and paid on the host, so
         // every phone reveals the same two with the same winners.
+        // The board event in play this round (src/core/BoardEvents.js), picked
+        // on the host. Its hooks read state, so a client's own numbers match.
+        ev: state.boardEvent ? { ...state.boardEvent, ids: state.boardEvent.ids.slice() } : null,
         awards: Array.isArray(state.bonusAwards) ? state.bonusAwards.map(a => ({ ...a, winners: a.winners.slice() })) : null,
     };
 }

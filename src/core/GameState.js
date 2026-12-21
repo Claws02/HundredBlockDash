@@ -259,6 +259,7 @@ export function resetPlayers() {
     });
     state.matchSeed          = Math.floor(Math.random() * 0x7fffffff) >>> 0;   // src/core/MatchRng.js
     state.bonusAwards        = null;   // drawn at the end (src/core/Awards.js)
+    state.boardEvent         = null;   // the round's board event (src/core/BoardEvents.js)
     state.gateOpen           = false;
     state.gateRolling        = false;
     state.cursedTarget       = state.players.map(() => false);

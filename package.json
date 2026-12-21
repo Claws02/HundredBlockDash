@@ -15,6 +15,7 @@
     "iconclear": "node --no-warnings qa/iconclear.mjs",
     "shopbalance": "node --no-warnings qa/shopbalance.mjs",
     "awards": "node --no-warnings qa/awards.mjs",
+    "events": "node --no-warnings qa/boardevents.mjs",
     "art": "node scripts/render-store-art.js",
     "new:3d": "node scripts/new-3d-minigame.js",
     "cap:assets": "npx @capacitor/assets generate --iconBackgroundColor '#1a0b2e' --splashBackgroundColor '#1a0b2e'",

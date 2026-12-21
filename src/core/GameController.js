@@ -49,6 +49,8 @@ import * as DicePicker from '../ui/DicePicker.js';
 import { setMinigameRewardScale } from '../AppHost.js';
 import * as ThemeTokens from '../config/ThemeTokens.js';
 import * as Awards from './Awards.js';
+import * as BoardEvents from './BoardEvents.js';
+import * as BoardEventsUI from '../ui/BoardEventsUI.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
 const _coins = n => `${n} coin${n === 1 ? '' : 's'}`;
@@ -754,7 +756,8 @@ export function executeRoll(flickVelocity) {
 
     Physics.onSettle(state.currentRollMode, (result) => {
         sfx('dice_land'); haptic([10]);
-        let finalResult = result;
+        // Tailwind adds a space to every normal roll this round (BoardEvents).
+        let finalResult = BoardEvents.rollDistance(result);
         // URGENT: the number you rolled is the one notification that must be
         // read BEFORE the token moves, not after it stops. The queue that keeps
         // mid-move chatter off the board swallowed this one — gameState is
@@ -1317,23 +1320,25 @@ export function resolveSpaceEffect(p, spaceType, space) {
         case 'finish':     return 'The Crown!';
         case 'coin': {
             const bonus = _allyPassive(p, 'coin_bonus');
-            earnCoins(p, 3 + bonus);
+            const pay = BoardEvents.coinPay(3 + bonus);   // Coin Rush doubles it
+            earnCoins(p, pay);
             Fx.play('coinPop', { node: p.pos, seat: p.id, big: false });
             _checkContract(p, 'land_coin'); _checkContract(p, 'land_type', 'coin');
-            return `+${3+bonus} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
+            return `+${pay} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
         }
         case 'coin_big': {
             const bonus = _allyPassive(p, 'coin_bonus');
-            earnCoins(p, 8 + bonus);
+            const pay = BoardEvents.coinPay(8 + bonus);
+            earnCoins(p, pay);
             Fx.play('coinPop', { node: p.pos, seat: p.id, big: true });
             _checkContract(p, 'land_coin_big'); _checkContract(p, 'land_type', 'coin_big');
-            return `+${8+bonus} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
+            return `+${pay} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
         }
         // A shield turning a fine into nothing is a good moment too; the seal
         // still stamps, but no coins fall out of it.
-        case 'lose':     { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, FINE_AMOUNT);     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
-        case 'lose_big': { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, BIG_FINE_AMOUNT); Fx.play('finePop', { node: p.pos, seat: p.id, big: true, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
-        case 'trap':     { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, TRAP_AMOUNT);     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'lose':     { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, BoardEvents.penalty(FINE_AMOUNT));     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'lose_big': { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, BoardEvents.penalty(BIG_FINE_AMOUNT)); Fx.play('finePop', { node: p.pos, seat: p.id, big: true, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'trap':     { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, BoardEvents.penalty(TRAP_AMOUNT));     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
         case 'mystery': {
             const ids  = Object.keys(ITEMS);
             const pick = ids[Math.floor(Math.random() * ids.length)];
@@ -2229,7 +2234,13 @@ function _turnMemory() {
 export function proceedTurn() {
     // The top of a turn is the one moment the whole match is plain data: save it
     // here, so closing the app loses at most the turn in progress (RA-04).
+    // A new round may open with a board event (src/core/BoardEvents.js), set
+    // before the save so a resume is in the same event; announced once, and
+    // the HUD pill shows whatever is in play.
+    const startedEvent = BoardEvents.syncRound();
     if (!state.netReplica) MatchSave.save(_turnMemory());
+    if (startedEvent) BoardEventsUI.announce(BoardEvents.active());
+    BoardEventsUI.render(BoardEvents.active());
     UIManager.hideActionRows();
     UIManager.applyOrientation();
     const p = state.players[state.activePlayer];
@@ -2494,7 +2505,9 @@ export function openShop(district, discount) {
     state.pendingShopDistrict = district || 'ring';
     state.pendingShopDiscount = discount || 1.0;
     if (p.isBot) { _botShop(p); return; }
-    ModalManager.openShop(district, discount);
+    // The board's own discount stays in pendingShopDiscount (this is re-run
+    // after every purchase); a Flash Sale goes on top here, each time.
+    ModalManager.openShop(district, BoardEvents.shopRate(discount || 1.0));
 }
 
 // Counts one shop *entry* and fires the `visit_shops` contract event (c23).
@@ -2514,11 +2527,12 @@ function _noteShopVisit(p) {
 // shop (which then ends the turn) and the pass-through shop (which walks on).
 function _botBuy(p) {
     const distKey = state.pendingShopDistrict || 'ring';
-    const disc    = state.pendingShopDiscount || 1.0;
+    const disc    = BoardEvents.shopRate(state.pendingShopDiscount || 1.0);
     const pick    = Bot.shopBuy(p, distKey, disc);
     if (pick) {
-        p.coins -= Math.ceil(ITEMS[pick].price * disc);
-        Awards.bump(p, 'coinsSpent', Math.ceil(ITEMS[pick].price * disc));
+        const cost = BoardEvents.priceAt(ITEMS[pick].price, disc);
+        p.coins -= cost;
+        Awards.bump(p, 'coinsSpent', cost);
         p.inv.push(pick);
         UIManager.toast(`${p.name} bought ${ITEMS[pick].name}!`, '#a855f7');
         UIManager.updateUI();
@@ -2536,8 +2550,9 @@ function _botShop(p) {
 function _botPassThroughBuy(p) {
     const pick = Bot.passThroughBuy(p);
     if (!pick) return;
-    p.coins -= ITEMS[pick].price;
-    Awards.bump(p, 'coinsSpent', ITEMS[pick].price);
+    const cost = BoardEvents.priceAt(ITEMS[pick].price, BoardEvents.shopRate(1));
+    p.coins -= cost;
+    Awards.bump(p, 'coinsSpent', cost);
     p.inv.push(pick);
     UIManager.toast(`${p.name} grabbed ${ITEMS[pick].name}!`, '#a855f7');
     UIManager.updateUI();

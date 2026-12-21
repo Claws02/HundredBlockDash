@@ -24,6 +24,7 @@ import { earnCoins } from './Economy.js';
 import * as UIManager from '../ui/UIManager.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
 import * as ActiveMap from '../config/ActiveMap.js';
+import * as BoardEvents from './BoardEvents.js';
 
 export function initContracts() {
     // Deal only the cards this board can actually satisfy. City's ten
@@ -86,6 +87,9 @@ function _claimContract(player, contractIdx) {
         state.investorUsedThisRound[player.id] = true;
         UIManager.toast(`📈 Investor doubles contract reward!`, '#22c55e');
     }
+    // Bounty Surge: the round's first claim pays extra (BoardEvents).
+    const surge = BoardEvents.takeBountyBonus();
+    if (surge) { reward += surge; UIManager.toast(`🎯 Bounty Surge: +${surge} coins!`, '#fbbf24'); }
     earnCoins(player, reward);
     player.contractsClaimed++;
     UIManager.toast(`${player.name} claims contract: +${reward} coins!`, '#fbbf24');
