@@ -122,12 +122,17 @@ function _height(x, z) {
     const n = _fbm(x * 0.06 + 3, z * 0.06 - 2);
     // Where the lagoon ends and the ocean drops away: just past the reef, on a
     // wandering line, so the atoll is not a drawn circle.
-    const edge = REEF + 3 + 5 * Math.sin(th * 3 + 1.3) * Math.sin(th * 7 - 0.4) + (n - 0.5) * 6;
-    let h = FLOOR + (n - 0.5) * 0.9 - 10 * _ss(edge - 2, edge + 5, r);
+    // Wide, slow bulges (the map view showed a 5-unit wobble as a drawn
+    // circle), and a slope that fades from the shallows to the deep instead of
+    // a step.
+    const edge = Math.max(REEF + 5, REEF + 17 + 11 * Math.sin(th * 2 + 0.9) * (0.65 + 0.35 * Math.sin(th * 5 - 0.3))
+                                     + 4 * Math.sin(th * 9 + 2.1) + (n - 0.5) * 10);
+    const fall = 9 + 7 * n;
+    let h = FLOOR + (n - 0.5) * 0.9 - 10 * _ss(edge - 2, edge + fall, r);
     _K = 0; _I = -1;
     // The reef ring: breaks the surface at low tide, surf at high. Five channels.
     const gap = _ss(0.8, 0.95, Math.cos(th * 5 + 0.7));
-    const hr = -0.95 + (n - 0.5) * 0.7 - 2.6 * _ss(0.5, 5.5, Math.abs(r - REEF - (n - 0.5) * 4)) - 2.6 * gap - 10 * _ss(edge - 1, edge + 5, r);
+    const hr = -0.95 + (n - 0.5) * 0.7 - 2.6 * _ss(0.5, 5.5, Math.abs(r - REEF - (n - 0.5) * 4)) - 2.6 * gap - 10 * _ss(edge - 1, edge + fall, r);
     if (hr > h) { h = hr; _K = 4; }
     for (let i = 0; i < SHELF.length; i++) {
         const s = SHELF[i], d = Math.hypot(x - s[0], z - s[1]);
@@ -219,6 +224,8 @@ function _polar(rings, na) {
 function _buildGround(mat) {
     const rings = [];
     for (let r = 0.4; r <= REEF + 8; r += 0.85) rings.push(r);
+    // Past the reef the floor only shows where the shelf bulges out, so coarser.
+    for (let r = REEF + 9.5; r <= REEF + 46; r += 1.6) rings.push(r);
     const g = _polar(rings, 360);
     const nv = g.pos.length / 3, H = new Float32Array(nv), col = new Float32Array(nv * 3);
     for (let v = 0; v < nv; v++) {
@@ -310,12 +317,13 @@ void main() {
 function _buildWater() {
     const rings = [];
     for (let r = 0; r <= REEF + 18; r += 1.0) rings.push(r);
-    for (let r = REEF + 24, s = 6; r < 760; r += s, s *= 1.22) rings.push(r);
+    for (let r = REEF + 19.6; r <= REEF + 46; r += 1.6) rings.push(r);
+    for (let r = REEF + 52, s = 6; r < 760; r += s, s *= 1.22) rings.push(r);
     const g = _polar(rings, 300);
     const nv = g.pos.length / 3, aG = new Float32Array(nv);
     for (let v = 0; v < nv; v++) {
         const x = g.pos[v * 3], z = g.pos[v * 3 + 2];
-        aG[v] = Math.hypot(x, z) > REEF + 20 ? -13.4 : _height(x, z);
+        aG[v] = Math.hypot(x, z) > REEF + 47 ? -13.4 : _height(x, z);
     }
     const geo = _own(new T.BufferGeometry());
     geo.setAttribute('position', new T.Float32BufferAttribute(g.pos, 3));
