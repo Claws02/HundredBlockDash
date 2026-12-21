@@ -635,3 +635,11 @@ export const HQ_META = {
     ranch:{ name: 'Longhorn Office',      icon: '🐎' },
     bad:  { name: 'Boot Hill Office',     icon: '🏜️' },
 };
+
+// ============================================================
+// BOARD EVENTS — a one-round twist every few rounds (src/config/BoardEvents.js)
+// ============================================================
+// The first event is in round EVERY + 1, then every EVERY rounds (every 3:
+// rounds 4, 7, 10 ...). House Rules can change both (src/config/HouseRules.js).
+export const BOARD_EVENT_EVERY_ROUNDS = 3;
+export const BOARD_EVENTS_AT_ONCE     = 1;

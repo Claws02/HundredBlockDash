@@ -11,17 +11,18 @@ Last audit: 2026-12-15, `game_audit.py --profile full`: 0 FAIL / 2 WARN / 2 ACCE
 - Board load: built behind a cover and warmed (shaders, textures) before the opening flyover (`src/ui/LoadVeil.js`, `Renderer.warmUp`)
 
 ## Theme
-- Colours are hard-coded across the CSS and scenes (audit V2). Not yet moved to tokens; `claw_color.py check` not run.
+- Zone palettes have one token shape (`src/config/ThemeTokens.js`, 13 tokens per zone, set on `<html>` as `--theme-*`); the values still sit in `GameConfig.js` biome tables and the Renderer/CityKit read those directly until their switch-over (after Tidal Isles). Other CSS colours are still literals (audit V2). `claw_color.py check` not run.
 - CVD screenshot review: not done (needs browser screenshots).
 
 ## Automated checks (no browser)
 | Command | Covers |
 |---|---|
-| `npm run check` | Every module parses, no dead references, command bus, scene routing |
+| `npm run check` | Every module parses, no dead references, command bus, scene routing; every board meets the map contract (`scripts/check-maps.mjs`, `qa/mapcheck.mjs`) |
 | `npm run turns` | Whole matches, 2 boards x 2-4 seats x one human or bots only: nobody skipped, no stalls |
 | `npm run tokens` | Every figure stands on its space on tiles, gates and the Office step |
 | `npm run loadveil` | Board load-in cover and GPU warm-up wiring |
 | `npm run names` | Names from other phones are cleaned before any screen shows them |
+| `npm run awards` / `events` / `houserules` | Bonus awards, board events and House Rules presets, with whole bot matches |
 
 ## Manual checks (record evidence: date + device or screenshot path)
 The device list in `docs/STORE_RELEASE.md` section 4 covers several of these.
@@ -52,7 +53,7 @@ The device list in `docs/STORE_RELEASE.md` section 4 covers several of these.
 
 ## Open
 - X4: no Content-Security-Policy. Must allow the WebRTC/Nostr/BitTorrent trackers used by online play; add only with an online test on two phones.
-- V2: hard-coded colours; move to tokens when the theme is next touched.
+- V2: hard-coded colours; zone palettes now go through ThemeTokens, Renderer/CityKit and the CSS still to switch over.
 
 ## Accessibility features (for the game page / App Store labels)
 - Reduce motion (follows the OS setting on first run), also shortens the board load fade

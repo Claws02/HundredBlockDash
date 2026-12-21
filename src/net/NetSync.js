@@ -30,7 +30,7 @@ import { state } from '../core/GameState.js';
 import * as Commands from '../core/Commands.js';
 import * as Session from './NetSession.js';
 import { snapshot, signature, BEAT_OVERLAYS } from './NetProtocol.js';
-import { CONTRACT_POOL } from '../config/ContractPool.js';
+import { CONTRACT_POOL, hintFor } from '../config/ContractPool.js';
 import * as Renderer from '../engine/Renderer.js';
 import * as UIManager from '../ui/UIManager.js';
 import * as ModalManager from '../ui/ModalManager.js';
@@ -38,6 +38,8 @@ import * as NetDice from './NetDice.js';
 import * as NetMinigame from './NetMinigame.js';
 import * as ReadyGate from './ReadyGate.js';
 import { cleanName } from './PlayerName.js';
+import * as BoardEventsUI from '../ui/BoardEventsUI.js';
+import * as BoardEvents from '../core/BoardEvents.js';
 
 const SNAP_HZ = 20;
 
@@ -175,12 +177,20 @@ function _apply(s) {
     state.gateOpen    = s.gate;
     state.cityRounds  = s.rounds;
     state.hbdLength   = s.hbdLen;
+    if (s.hr) state.houseRule = s.hr;
     state.history     = s.hist || [];
     // Where the live Star is standing. A change here repaints the Offices, so
     // it is noted and acted on below with the board tiles rather than here —
     // the empty three and the live one are drawn differently.
     const starMoved = state.starNode !== (s.starNode ?? null);
     state.starNode    = s.starNode ?? null;
+    // Board event: the host picked it; say so on this phone too when it starts.
+    const evKey = e => (e ? `${e.round}:${(e.ids || []).join(',')}` : '');
+    const evStarted = evKey(s.ev) !== evKey(state.boardEvent) && !!s.ev;
+    state.boardEvent = s.ev ? { ...s.ev, ids: (s.ev.ids || []).slice() } : null;
+    if (evStarted) BoardEventsUI.announce(BoardEvents.active());
+    BoardEventsUI.render(BoardEvents.active());
+    state.bonusAwards = Array.isArray(s.awards) ? s.awards.map(a => ({ ...a, winners: (a.winners || []).slice() })) : null;
 
     // Board. Rebuilt in place: the renderer reads `state.board[id].type` and a
     // wholesale replacement would leave any held reference pointing at the old
@@ -210,7 +220,7 @@ function _apply(s) {
     // player reads); the wire only says which cards and how far along each seat is.
     state.activeContracts = (s.bounties || []).map(b => {
         const card = CONTRACT_POOL.find(c => c.id === b.id);
-        return card ? { ...card, _prog: (b.prog || []).slice() } : null;
+        return card ? { ...card, hint: hintFor(card, s.map || state.selectedMap), _prog: (b.prog || []).slice() } : null;
     }).filter(Boolean);
 
     // Players
@@ -333,6 +343,7 @@ function _syncPlayers(list) {
         p.alliesClaimed = np.buddies;
         p.duelsWon = np.duels;
         p.itemsBought = np.bought;
+        if (np.aw) p.awardStats = { ...np.aw };
         p.consecutiveMgWins = np.streak;
         p.cabbieUsedThisRound = np.cab;
         p.stars = np.stars || 0;

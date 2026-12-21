@@ -14,7 +14,13 @@
 // slot — that is QA-001, and qa/verify.js fails loudly if it comes back.
 // Emitters live in GameController (movement/spaces/shops/HQs/gate/items/allies),
 // Economy (block_space) and the minigame result handler.
+//
+// Numbers that a map decides are never typed into a hint. `{gate}` is replaced
+// with the board's own Gate score (`gateThreshold` in maps/<id>.js), so a hint
+// can't say 20+ on a board where 15 opens it again (src/config/MapSchema.md).
 // ============================================================
+
+import { MAPS, DEFAULT_MAP } from './maps/index.js';
 
 // Bounty types whose `param` is a target COUNT rather than a value to match.
 // Progress for these is tracked per player in `contract._prog[playerId]`.
@@ -40,8 +46,41 @@ export const COUNTED_TYPES = new Set([
 // A card with no `maps` is MAP-AGNOSTIC and deals anywhere — coins, shops,
 // minigames, duels, items, the Gate. Fifteen of the thirty-one are, and they
 // carry over free.
+//
+// A card can also say what a board must HAVE rather than which boards it is
+// for: `needs: ['duel']` deals only where the map's bountyTags include 'duel'.
+// A map module may list its own `bountyTags`; without one they come from its
+// feature flags (see mapBountyTags below), so a new board gets the right
+// agnostic cards with no edit to this file.
 export function validOn(card, mapId) {
-    return !card.maps || card.maps.includes(mapId);
+    if (card.maps && !card.maps.includes(mapId)) return false;
+    if (card.needs && mapId) {
+        const tags = mapBountyTags(mapId);
+        if (!card.needs.every(t => tags.has(t))) return false;
+    }
+    return true;
+}
+
+/** What a board offers the bounty deck: explicit `bountyTags`, or derived from its features. */
+export function mapBountyTags(mapId) {
+    const m = MAPS[mapId];
+    if (!m) return new Set();
+    if (Array.isArray(m.bountyTags)) return new Set(m.bountyTags);
+    const f = m.features || {};
+    const tags = new Set(['coins', 'shop', 'minigame', 'item']);
+    if (f.duels)   tags.add('duel');
+    if (f.buddies) tags.add('buddy');
+    if (f.gate)    tags.add('gate');
+    if (f.hqBonus) tags.add('hq');
+    if (f.circuitBonus) tags.add('circuit');
+    if (f.stars)   tags.add('stars');
+    (m.regionKeys || []).forEach(k => tags.add(`region:${k}`));
+    return tags;
+}
+
+/** The score that opens this board's Gate, or the default board's if it has none. */
+export function gateScoreFor(mapId) {
+    return MAPS[mapId]?.gateThreshold ?? MAPS[DEFAULT_MAP].gateThreshold;
 }
 
 // Some agnostic cards give directions that are true on one board and wrong on
@@ -59,7 +98,7 @@ const HINT_OVERRIDES = {
         c28: 'Perdition, the Railyard and Boot Hill have one each.',
         c16: 'Sold at the territory outfitters — every lobe has one.',
         c22: 'The Perdition general stores carry the full rack.',
-        c24: 'Roll 15 or more at the rockslide. It opens a fourth Office.',
+        c24: 'Roll {gate} or more at the rockslide. It opens a fourth Office.',
     },
     // The shared hints name City's districts; the Dash has a full shop every
     // 20 blocks and no Power Plant.
@@ -70,7 +109,8 @@ const HINT_OVERRIDES = {
 };
 
 export function hintFor(card, mapId) {
-    return HINT_OVERRIDES[mapId]?.[card.id] || card.hint;
+    const raw = HINT_OVERRIDES[mapId]?.[card.id] || card.hint || '';
+    return raw.replace(/\{gate\}/g, String(gateScoreFor(mapId)));
 }
 
 export const CONTRACT_POOL = [
@@ -82,7 +122,7 @@ export const CONTRACT_POOL = [
     { id: 'c09', icon: '🗺️',  desc: 'Enter the Financial District',  reward: 12, type: 'enter_district', param: 'fin',  hint: 'Just take that path at the junction — one step in is enough.', maps: ['city_circuit'] },
     { id: 'c10', icon: '🗺️',  desc: 'Enter the Back Alley',         reward: 12, type: 'enter_district', param: 'ba',   hint: 'Just take that path at the junction — one step in is enough.', maps: ['city_circuit'] },
     { id: 'c11', icon: '🗺️',  desc: 'Enter the Shopping Promenade', reward: 12, type: 'enter_district', param: 'shop', hint: 'Just take that path at the junction — one step in is enough.', maps: ['city_circuit'] },
-    { id: 'c12', icon: '🗺️',  desc: 'Enter the Industrial Zone',    reward: 14, type: 'enter_district', param: 'ind',  hint: 'Needs the Gate open. Break it with a 20+ roll first.', maps: ['city_circuit'] },
+    { id: 'c12', icon: '🗺️',  desc: 'Enter the Industrial Zone',    reward: 14, type: 'enter_district', param: 'ind',  hint: 'Needs the Gate open. Break it with a {gate}+ roll first.', maps: ['city_circuit'] },
     { id: 'c15', icon: '🔄',  desc: 'Complete a full circuit',       reward: 22, type: 'complete_circuit', param: null, hint: 'Get all the way back round to the start line.', maps: ['city_circuit'] },
     { id: 'c26', icon: '🏛️',  desc: 'Reach 2 different District HQs', reward: 26, type: 'visit_hq_any',  param: 2,     hint: 'Two districts, two laps — the biggest payout on the board.', maps: ['city_circuit'] },
 
@@ -99,11 +139,11 @@ export const CONTRACT_POOL = [
     // ---- Fights ----------------------------------------------------------
     { id: 'c07', icon: '🏆',  desc: 'Win the next minigame',         reward: 12, type: 'win_minigame',   param: null,  hint: 'One good round is all this asks for.' },
     { id: 'c08', icon: '🏆',  desc: 'Win 2 minigames in a row',      reward: 20, type: 'win_minigames',  param: 2,     hint: 'Back-to-back. A loss resets the streak.' },
-    { id: 'c13', icon: '⚔️',  desc: 'Win a Duel',                   reward: 16, type: 'duel_win',       param: null,  hint: 'Land on a Duel tile and take the bet.' },
-    { id: 'c28', icon: '⚔️',  desc: 'Land on a Duel space',         reward: 11, type: 'land_type',      param: 'duel',       hint: 'Every district has one. You do not have to win it.' },
-    { id: 'c14', icon: '🤝',  desc: 'Claim a Buddy',               reward: 14, type: 'claim_ally',     param: null,  hint: 'Buddies appear on the board — land on one and beat the minigame.' },
-    { id: 'c29', icon: '🥷',  desc: 'Steal a Buddy from your rival', reward: 20, type: 'steal_ally',     param: null,  hint: 'Pass or land on a rival who is holding one — it is yours.' },
-    { id: 'c24', icon: '🔒',  desc: 'Break through the Gate',       reward: 18, type: 'open_gate',      param: null,  hint: 'Roll 20 or more at the Gate. Double Die helps.' },
+    { id: 'c13', icon: '⚔️',  desc: 'Win a Duel',                   reward: 16, type: 'duel_win',       param: null,  hint: 'Land on a Duel tile and take the bet.', needs: ['duel'] },
+    { id: 'c28', icon: '⚔️',  desc: 'Land on a Duel space',         reward: 11, type: 'land_type',      param: 'duel',       hint: 'Every district has one. You do not have to win it.', needs: ['duel'] },
+    { id: 'c14', icon: '🤝',  desc: 'Claim a Buddy',               reward: 14, type: 'claim_ally',     param: null,  hint: 'Buddies appear on the board — land on one and beat the minigame.', needs: ['buddy'] },
+    { id: 'c29', icon: '🥷',  desc: 'Steal a Buddy from your rival', reward: 20, type: 'steal_ally',     param: null,  hint: 'Pass or land on a rival who is holding one — it is yours.', needs: ['buddy'] },
+    { id: 'c24', icon: '🔒',  desc: 'Break through the Gate',       reward: 18, type: 'open_gate',      param: null,  hint: 'Roll {gate} or more at the Gate. Double Die helps.', needs: ['gate'] },
 
     // ---- Economy ---------------------------------------------------------
     { id: 'c16', icon: '🛸',  desc: 'Use a Rocket item',            reward: 13, type: 'use_item',       param: 'rocket',     hint: 'Any full shop, or the Power Plant in the Industrial Zone.' },
@@ -125,7 +165,7 @@ export const CONTRACT_POOL = [
     { id: 'w03', icon: '✨', desc: 'Hold 3 Star Shards at once',    reward: 18, type: 'hold_shards',    param: 3,      maps: ['star_territory'], hint: 'Win round minigames and duels. The fourth redeems them, so claim this on the third.' },
     { id: 'w04', icon: '🏛️', desc: 'Reach a Territory Office',      reward: 14, type: 'visit_plinth',   param: null,   maps: ['star_territory'], hint: 'Any of the four, holding a Star or not. Node 6 of any territory.' },
     { id: 'w05', icon: '🚂', desc: 'Ride into the Ironwood Railyard', reward: 12, type: 'enter_district', param: 'rail',  maps: ['star_territory'], hint: 'Take the territory road at the first junction — one step in is enough.' },
-    { id: 'w06', icon: '⛏️', desc: 'Ride into the Cinder Mine',     reward: 14, type: 'enter_district', param: 'mine',  maps: ['star_territory'], hint: 'Needs the rockslide broken. Roll 15+ at the Gate first.' },
+    { id: 'w06', icon: '⛏️', desc: 'Ride into the Cinder Mine',     reward: 14, type: 'enter_district', param: 'mine',  maps: ['star_territory'], hint: 'Needs the rockslide broken. Roll {gate}+ at the Gate first.' },
     { id: 'w07', icon: '🐎', desc: 'Ride into the Longhorn Ranch',  reward: 12, type: 'enter_district', param: 'ranch', maps: ['star_territory'], hint: 'The safe road — twelve spaces and not one of them red.' },
     { id: 'w08', icon: '🏜️', desc: 'Ride into Boot Hill',           reward: 13, type: 'enter_district', param: 'bad',   maps: ['star_territory'], hint: 'High noon, three magnets and two swaps. Bring something to lose.' },
 ];
@@ -139,7 +179,7 @@ export const CONTRACT_POOL = [
 export function getShuffledPool(mapId) {
     const pool = CONTRACT_POOL
         .filter(c => !mapId || validOn(c, mapId))
-        .map(c => (mapId ? { ...c, hint: hintFor(c, mapId) } : c));
+        .map(c => ({ ...c, hint: hintFor(c, mapId) }));
     for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [pool[i], pool[j]] = [pool[j], pool[i]];

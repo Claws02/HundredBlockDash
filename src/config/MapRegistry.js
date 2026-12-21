@@ -22,7 +22,7 @@ export const MAP_REGISTRY = [
         name:      'Hundred Block Dash',
         icon:      '👑',
         desc:      'Dash through living realms to seize the Crown!',
-        longDesc:  'A breakneck run across living realms — the 🌲 Whispering Woods, 🌋 Ember Wastes, ✨ Fae Glade, and the 🌌 Void where the Crown waits. Each realm has its own dangers, its own shop, and far more fortune than ruin. The Rift seals the final realm until someone rolls 15+ on 5 dice. Pick your length — 50, 75 or 100 blocks. Most coins wins, and reaching the Crown first banks a big +50 bonus!',
+        longDesc:  'A breakneck run across living realms — the 🌲 Whispering Woods, 🌋 Ember Wastes, ✨ Fae Glade, and the 🌌 Void where the Crown waits. Each realm has its own dangers, its own shop, and far more fortune than ruin. The Rift seals the final realm until someone rolls 20+ on 5 dice. Pick your length — 50, 75 or 100 blocks. Most coins wins, and reaching the Crown first banks a big +50 bonus!',
         tags:      ['50 / 75 / 100', 'Themed Realms', 'The Rift', '+50 Finish Bonus'],
         color:     '#f59e0b',
         lengthPicker: 'hbd-length-select',

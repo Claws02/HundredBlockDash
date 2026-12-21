@@ -68,6 +68,7 @@ export function makePlayer(id) {
         consecutiveMgWins: 0,
         cabbieUsedThisRound: false,
         _lastDistrictEntered: null,
+        awardStats: { hazardsHit: 0, spacesMoved: 0, coinsSpent: 0 },
     };
 }
 
@@ -254,7 +255,11 @@ export function resetPlayers() {
         p.consecutiveMgWins = 0;
         p.cabbieUsedThisRound = false;
         p._lastDistrictEntered = null;
+        p.awardStats = { hazardsHit: 0, spacesMoved: 0, coinsSpent: 0 };   // src/core/Awards.js
     });
+    state.matchSeed          = Math.floor(Math.random() * 0x7fffffff) >>> 0;   // src/core/MatchRng.js
+    state.bonusAwards        = null;   // drawn at the end (src/core/Awards.js)
+    state.boardEvent         = null;   // the round's board event (src/core/BoardEvents.js)
     state.gateOpen           = false;
     state.gateRolling        = false;
     state.cursedTarget       = state.players.map(() => false);

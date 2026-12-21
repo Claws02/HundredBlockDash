@@ -10,7 +10,7 @@ Capacitor 8. Online play: Trystero WebRTC through claw-core's `NetTransport`.
 ```
 git submodule update --init          # src/claw-core is a submodule — nothing loads a minigame without it
 npx --yes http-server -p 8129 -s -c-1 .   # probes expect :8129 (QA_BASE overrides)
-bash qa/parsecheck.sh src            # parse + dead _refs + command bus + scene routing (fast, no browser)
+npm run check                        # parsecheck (parse, dead _refs, command bus, scene routing) + scripts/check-maps.mjs + qa/mapcheck.mjs (fast, no browser)
 node qa/ci-smoke.js                  # what CI runs: boot, fonts, first roll
 node qa/<feature>.js                 # 100+ probes, one per feature — run the ones you touched
 node scripts/build-web.js            # www/ for Capacitor
@@ -25,8 +25,11 @@ node scripts/build-web.js            # www/ for Capacitor
 | `src/ui/UIManager.js` | 1.9k | HUD and panels |
 | `src/engine/CityKit.js` | 1.6k | building/prop model toolkit (Elemental's `Kit.js` came from here) |
 | `src/core/Commands.js` | — | **the only door for player decisions** (offline: direct call; online: net dispatcher) |
+| `src/core/Awards.js`, `MatchRng.js` | — | match-end bonus awards (pool in `config/BonusAwards.js`); seeded match draws that survive a resume |
+| `src/core/BoardEvents.js` | — | the round's board event (rows in `config/BoardEvents.js`); the turn engine asks it for coin pay, roll distance, shop rate, fines |
+| `src/config/HouseRules.js` | — | Standard / Classic / Chaos / Bounty Focus presets (row on map select: `ui/HouseRulesUI.js`) |
 | `src/net/` | — | session, sync, protocol, ready gate; depends on the game, never the reverse |
-| `src/config/` | — | GameConfig, maps (`maps/`, `layouts/`), Release |
+| `src/config/` | — | GameConfig, maps (`maps/`, `layouts/`), Release. **New board: read `MapSchema.md`**, build it with `MapDefaults.defineMap()`, zone colours through `ThemeTokens.js` |
 | `src/AppHost.js` | — | HBD's side of the claw-core contract (re-exports real modules) |
 | `src/claw-core/` | — | **submodule, shared with CLAWGames**: all live minigames, stage kit, net transport |
 | `src/minigames/archived/` | — | 40+ retired games kept for reference. Not shipped, not checked. Don't read unless porting one |
@@ -49,8 +52,9 @@ node scripts/build-web.js            # www/ for Capacitor
 | New 3D stage minigame | `docs/MINIGAME_3D_PLAYBOOK.md` (`npm run new:3d` scaffolds) |
 | Turn flow / pacing | `docs/TURN_FLOW.md`, `docs/SCENE_PACING.md` |
 | Online / 4 phones | `docs/MULTIPLAYER_PLAN.md` |
-| Maps, districts, layouts | `docs/DISTRICTS.md`, `docs/LAYOUTS.md`, `docs/STAR_TERRITORY_SPEC.md` |
+| Maps, districts, layouts | `src/config/MapSchema.md` first, then `docs/DISTRICTS.md`, `docs/LAYOUTS.md`, `docs/STAR_TERRITORY_SPEC.md` |
 | Store build | `docs/STORE_RELEASE.md` |
+| Post-launch features (receipt, daily, cosmetics) | `docs/POST_LAUNCH_BACKLOG.md` |
 | Writing a probe | `qa/README.md` |
 
 Dated audits (`*_AUDIT_*`, `QA_REPORT`, `RELEASE_AUDIT_2026-09`, `BOARD_SMOOTHNESS_2026-09`) are history: their findings are fixed or tracked. Don't load them for context.

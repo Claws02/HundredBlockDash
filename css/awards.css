@@ -1,0 +1,37 @@
+/* Bonus award reveal (src/ui/AwardReveal.js) — between the last turn and the win screen. */
+#award-reveal {
+    position: fixed; inset: 0; z-index: 9000; display: none;
+    flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: radial-gradient(circle at 50% 40%, rgba(76, 29, 149, 0.92), rgba(15, 6, 30, 0.96));
+    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    color: #fff; text-align: center; cursor: pointer; user-select: none;
+}
+#award-reveal .ar-half { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#award-reveal.ar-two { justify-content: space-around; }
+#award-reveal .ar-far { transform: rotate(180deg); }
+#award-reveal .ar-head { font-size: calc(30px * var(--ts, 1)); color: var(--gold, #fbbf24); letter-spacing: 2px; }
+#award-reveal .ar-card {
+    width: min(86vw, 340px); padding: 18px 16px 16px; border-radius: 22px;
+    background: linear-gradient(180deg, #fff7d6, #ffe08a); color: #2a1450;
+    border: 3px solid #fff; box-shadow: 0 6px 0 #b8860b, 0 14px 30px rgba(0, 0, 0, 0.45);
+    animation: ar-pop 360ms cubic-bezier(.2, 1.4, .4, 1) both;
+}
+#award-reveal.ar-still .ar-card { animation: none; }
+#award-reveal .ar-icon { font-size: 52px; line-height: 1; }
+#award-reveal .ar-title { font-size: calc(32px * var(--ts, 1)); margin-top: 6px; }
+#award-reveal .ar-desc { font-size: calc(15px * var(--ts, 1)); font-weight: 700; opacity: 0.85; }
+#award-reveal .ar-winners { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; }
+#award-reveal .ar-who {
+    padding: 4px 12px; border-radius: 999px; background: var(--pc, #a855f7); color: #fff;
+    font-weight: 800; font-size: calc(16px * var(--ts, 1)); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+#award-reveal .ar-tie { padding: 4px 10px; border-radius: 999px; background: #2a1450; color: #fbbf24; font-size: calc(16px * var(--ts, 1)); }
+#award-reveal .ar-coins { font-size: calc(26px * var(--ts, 1)); margin-top: 8px; color: #7c2d12; }
+#award-reveal .ar-step { font-size: calc(14px * var(--ts, 1)); opacity: 0.75; }
+#award-reveal .ar-skip {
+    position: absolute; right: 14px; bottom: max(14px, env(safe-area-inset-bottom));
+    min-width: 88px; min-height: 44px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, 0.6);
+    background: rgba(255, 255, 255, 0.12); color: #fff; font-size: calc(18px * var(--ts, 1)); letter-spacing: 1px;
+}
+.ws-tile.ws-award .ws-v { color: #fbbf24; }
+@keyframes ar-pop { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }

@@ -47,6 +47,12 @@ import * as DoubleCoinsUI from '../ui/DoubleCoinsUI.js';
 import * as DiceReach from './DiceReach.js';
 import * as DicePicker from '../ui/DicePicker.js';
 import { setMinigameRewardScale } from '../AppHost.js';
+import * as ThemeTokens from '../config/ThemeTokens.js';
+import * as Awards from './Awards.js';
+import * as BoardEvents from './BoardEvents.js';
+import * as BoardEventsUI from '../ui/BoardEventsUI.js';
+import * as HouseRules from '../config/HouseRules.js';
+import * as HouseRulesUI from '../ui/HouseRulesUI.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
 const _coins = n => `${n} coin${n === 1 ? '' : 's'}`;
@@ -316,6 +322,24 @@ export function selectMap(mapId) {
         const el = document.getElementById(id);
         if (el) el.style.display = (id === map.lengthPicker) ? 'block' : 'none';
     }
+    _renderHouseRules();
+}
+
+// House Rules: the row of presets on this same screen. A preset the new board
+// can't use (Bounty Focus on the Dash) falls back to Standard.
+function _renderHouseRules() {
+    const feats = ActiveMap.def(state.selectedMap).features || {};
+    const shown = HouseRulesUI.render({
+        has: f => !!feats[f],
+        selected: state.houseRule || HouseRules.DEFAULT_HOUSE_RULE,
+        onPick: selectHouseRule,
+    });
+    if (typeof shown === 'string') state.houseRule = shown;
+}
+
+export function selectHouseRule(id) {
+    state.houseRule = HouseRules.houseRule(id).id;
+    _renderHouseRules();
 }
 
 export function selectHbdLength(len) {
@@ -352,6 +376,7 @@ function _savePrefs() {
         map:        state.selectedMap,
         hbdLength:  state.hbdLength,
         cityRounds: state.cityRounds,
+        houseRule:  state.houseRule || HouseRules.DEFAULT_HOUSE_RULE,
         players:    playerCount(),
         chars:      state.players.map(p => p.charType),
         // Which seats the computer was playing. Without this a rematch of a
@@ -370,6 +395,7 @@ export function quickStart(prefs) {
     state.selectedMap   = prefs.map || 'city_circuit';
     state.hbdLength     = prefs.hbdLength || 100;
     state.cityRounds    = prefs.cityRounds || CITY_DEFAULT_ROUNDS;
+    state.houseRule     = HouseRules.houseRule(prefs.houseRule).id;
     // `chars` replaced charP1/charP2 when seats became variable; a prefs blob
     // saved by the two-player build still has the old keys, so read both.
     const savedChars = Array.isArray(prefs.chars)
@@ -431,6 +457,8 @@ export function startGame(resume = null) {
         _stretchAnnounced     = !!m.stretchAnnounced;
     } else {
         MatchSave.clear();     // a new match: the old save is no longer the game in hand
+        // The House Rule's flags go on the match (a resume already has them).
+        HouseRules.apply(state, state.houseRule || HouseRules.DEFAULT_HOUSE_RULE);
     }
     state.gameStarted = true;
     window.CITY_GRAPH_REF = ActiveMap.graph();   // the QA harness boots off this
@@ -752,7 +780,8 @@ export function executeRoll(flickVelocity) {
 
     Physics.onSettle(state.currentRollMode, (result) => {
         sfx('dice_land'); haptic([10]);
-        let finalResult = result;
+        // Tailwind adds a space to every normal roll this round (BoardEvents).
+        let finalResult = BoardEvents.rollDistance(result);
         // URGENT: the number you rolled is the one notification that must be
         // read BEFORE the token moves, not after it stops. The queue that keeps
         // mid-move chatter off the board swallowed this one — gameState is
@@ -813,6 +842,7 @@ function _moveThroughGraphNow(player, stepsTotal) {
                     const gateNode = ActiveMap.gateNode();
                     _pendingStepsAfterGate = stepsLeft - 1;
                     player.pos = gateNode;      // position them at the gate
+                    Awards.bump(player, 'spacesMoved');
                     Renderer.animatePlayerHop(player, gateNode, () => {
                         triggerGateChallenge(player);
                     });
@@ -835,6 +865,7 @@ function _moveThroughGraphNow(player, stepsTotal) {
                 _branchGag(nextId, chosenId);
                 _walkThroughJunction(player, nextId, chosenId, () => {
                     player.pos = chosenId;
+                    Awards.bump(player, 'spacesMoved');
                     _checkPassThroughShop(player, chosenId, stepsLeft, advance);
                 });
             }, stepsLeft);
@@ -845,6 +876,7 @@ function _moveThroughGraphNow(player, stepsTotal) {
         stepsLeft--;
         Renderer.animatePlayerHop(player, nextId, () => {
             player.pos = nextId;
+            Awards.bump(player, 'spacesMoved');
             _checkPassThroughShop(player, nextId, stepsLeft, advance);
         });
     }
@@ -1147,6 +1179,7 @@ function _movePlayerHBDNow(p, steps, isForced = false) {
     function hopNext() {
         if (curr === target) { p.pos = target; _announceRealmChange(p, realmBefore); _resolveHBDSpace(p); return; }
         curr += stepDir;
+        Awards.bump(p, 'spacesMoved');
         // Offer shop pass-through on intermediate shop spaces
         if (curr !== target && cfg.shopSpaces.has(curr) && stepDir > 0) {
             Renderer.animatePlayerHop(p, curr, () => {
@@ -1231,6 +1264,7 @@ export function resolveSpace(p) {
     const tileDesc = lbl ? lbl.desc : (SPACE_DESCS[space.type] || '');
     if (ActiveMap.has('realms')) Renderer.updateBiomeVisuals(typeof p.pos === 'number' ? p.pos : 0);
     else Renderer.updateBiomeVisuals(ActiveMap.graph()[p.pos]?.district || 'ring');
+    _applyZoneTheme(p);
 
     // ARRIVE — name the tile you are standing on, and release anything that was
     // held back while the board was moving. Passing an HQ, claiming a bounty and
@@ -1310,23 +1344,25 @@ export function resolveSpaceEffect(p, spaceType, space) {
         case 'finish':     return 'The Crown!';
         case 'coin': {
             const bonus = _allyPassive(p, 'coin_bonus');
-            earnCoins(p, 3 + bonus);
+            const pay = BoardEvents.coinPay(3 + bonus);   // Coin Rush doubles it
+            earnCoins(p, pay);
             Fx.play('coinPop', { node: p.pos, seat: p.id, big: false });
             _checkContract(p, 'land_coin'); _checkContract(p, 'land_type', 'coin');
-            return `+${3+bonus} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
+            return `+${pay} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
         }
         case 'coin_big': {
             const bonus = _allyPassive(p, 'coin_bonus');
-            earnCoins(p, 8 + bonus);
+            const pay = BoardEvents.coinPay(8 + bonus);
+            earnCoins(p, pay);
             Fx.play('coinPop', { node: p.pos, seat: p.id, big: true });
             _checkContract(p, 'land_coin_big'); _checkContract(p, 'land_type', 'coin_big');
-            return `+${8+bonus} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
+            return `+${pay} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
         }
         // A shield turning a fine into nothing is a good moment too; the seal
         // still stamps, but no coins fall out of it.
-        case 'lose':     { const l = loseCoins(p, FINE_AMOUNT);     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
-        case 'lose_big': { const l = loseCoins(p, BIG_FINE_AMOUNT); Fx.play('finePop', { node: p.pos, seat: p.id, big: true, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
-        case 'trap':     { const l = loseCoins(p, TRAP_AMOUNT);     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'lose':     { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, BoardEvents.penalty(FINE_AMOUNT));     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'lose_big': { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, BoardEvents.penalty(BIG_FINE_AMOUNT)); Fx.play('finePop', { node: p.pos, seat: p.id, big: true, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'trap':     { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, BoardEvents.penalty(TRAP_AMOUNT));     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
         case 'mystery': {
             const ids  = Object.keys(ITEMS);
             const pick = ids[Math.floor(Math.random() * ids.length)];
@@ -2222,7 +2258,13 @@ function _turnMemory() {
 export function proceedTurn() {
     // The top of a turn is the one moment the whole match is plain data: save it
     // here, so closing the app loses at most the turn in progress (RA-04).
+    // A new round may open with a board event (src/core/BoardEvents.js), set
+    // before the save so a resume is in the same event; announced once, and
+    // the HUD pill shows whatever is in play.
+    const startedEvent = BoardEvents.syncRound();
     if (!state.netReplica) MatchSave.save(_turnMemory());
+    if (startedEvent) BoardEventsUI.announce(BoardEvents.active());
+    BoardEventsUI.render(BoardEvents.active());
     UIManager.hideActionRows();
     UIManager.applyOrientation();
     const p = state.players[state.activePlayer];
@@ -2232,6 +2274,7 @@ export function proceedTurn() {
     // and after the device has changed hands.
     if (ActiveMap.has('realms')) Renderer.updateBiomeVisuals(typeof p.pos === 'number' ? p.pos : 0);
     else Renderer.updateBiomeVisuals(ActiveMap.graph()[p.pos]?.district || 'ring');
+    _applyZoneTheme(p);
     if (state.playStyle === 'pass' && state.totalTurns > 0 && !state.rollAgainSamePlayer) {
         state.gameState = 'PASS_PROMPT';
         ModalManager.showPassModal(`Pass the device to ${p.name}.`, false);
@@ -2486,7 +2529,9 @@ export function openShop(district, discount) {
     state.pendingShopDistrict = district || 'ring';
     state.pendingShopDiscount = discount || 1.0;
     if (p.isBot) { _botShop(p); return; }
-    ModalManager.openShop(district, discount);
+    // The board's own discount stays in pendingShopDiscount (this is re-run
+    // after every purchase); a Flash Sale goes on top here, each time.
+    ModalManager.openShop(district, BoardEvents.shopRate(discount || 1.0));
 }
 
 // Counts one shop *entry* and fires the `visit_shops` contract event (c23).
@@ -2506,10 +2551,12 @@ function _noteShopVisit(p) {
 // shop (which then ends the turn) and the pass-through shop (which walks on).
 function _botBuy(p) {
     const distKey = state.pendingShopDistrict || 'ring';
-    const disc    = state.pendingShopDiscount || 1.0;
+    const disc    = BoardEvents.shopRate(state.pendingShopDiscount || 1.0);
     const pick    = Bot.shopBuy(p, distKey, disc);
     if (pick) {
-        p.coins -= Math.ceil(ITEMS[pick].price * disc);
+        const cost = BoardEvents.priceAt(ITEMS[pick].price, disc);
+        p.coins -= cost;
+        Awards.bump(p, 'coinsSpent', cost);
         p.inv.push(pick);
         UIManager.toast(`${p.name} bought ${ITEMS[pick].name}!`, '#a855f7');
         UIManager.updateUI();
@@ -2527,7 +2574,9 @@ function _botShop(p) {
 function _botPassThroughBuy(p) {
     const pick = Bot.passThroughBuy(p);
     if (!pick) return;
-    p.coins -= ITEMS[pick].price;
+    const cost = BoardEvents.priceAt(ITEMS[pick].price, BoardEvents.shopRate(1));
+    p.coins -= cost;
+    Awards.bump(p, 'coinsSpent', cost);
     p.inv.push(pick);
     UIManager.toast(`${p.name} grabbed ${ITEMS[pick].name}!`, '#a855f7');
     UIManager.updateUI();
@@ -2547,6 +2596,7 @@ export function buyItem(itemId, cost) {
         return;
     }
     p.coins -= cost; p.inv.push(itemId);
+    Awards.bump(p, 'coinsSpent', cost);
     p.itemsBought = (p.itemsBought || 0) + 1;
     _checkContract(p, 'buy_item', null, p.itemsBought);
     sfx('buy'); UIManager.toast(`Bought ${ITEMS[itemId].name}!`, '#a855f7');
@@ -2765,7 +2815,8 @@ function _afterDropReturn(p) {
     state.pendingBuyId = null;
     const ret = state.pendingReturnState; state.pendingReturnState = null;
     if (state.pendingShopAfterDrop && state.pendingBuyCost !== null) {
-        p.coins -= state.pendingBuyCost; state.pendingBuyCost = null; state.pendingShopAfterDrop = false;
+        p.coins -= state.pendingBuyCost; Awards.bump(p, 'coinsSpent', state.pendingBuyCost);
+        state.pendingBuyCost = null; state.pendingShopAfterDrop = false;
         // A full-bag purchase completes HERE, not in buyItem — the bounty has to
         // be credited on this path too or buying with three items held never counts.
         p.itemsBought = (p.itemsBought || 0) + 1;
@@ -3574,3 +3625,13 @@ Commands.define({
     gateClose:     closeGate,
     cabbie:        activateCabbie,
 });
+
+// The zone's palette as `--theme-*` CSS variables on <html> (src/config/ThemeTokens.js),
+// alongside the sky the renderer just set. Changes no pixels on its own.
+function _applyZoneTheme(p) {
+    if (typeof document === 'undefined') return;
+    const key = ActiveMap.has('realms')
+        ? getRealmForSpace(typeof p.pos === 'number' ? p.pos : 0)?.key
+        : (ActiveMap.graph()[p.pos]?.district || ActiveMap.hubKey() || 'ring');
+    ThemeTokens.applyTheme(document.documentElement, key || 'ring');
+}
