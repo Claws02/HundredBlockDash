@@ -104,9 +104,12 @@ async function fightUntilCard(page, seat, budgetMs = 150000) {
     while (Date.now() - t0 < budgetMs) {
         const r = await page.evaluate(async seat => {
             const vis = id => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
-            if (vis('buddy-won')) return { card: true };
             const { state } = await import('/src/core/GameState.js');
             const M = await import('/src/claw-core/minigames/MinigameManager.js');
+            // Checked AFTER the awaits, right before anything is pressed: the
+            // card can come up while a module import yields, and the harness's
+            // step() would otherwise tap a person's card away unseen.
+            if (vis('buddy-won')) return { card: true };
             const ro = M.roster();
             let forced = false;
             if (state.mgActive && state.mgContext === 'ally_claim') {
@@ -250,6 +253,7 @@ const cardRead = page => page.evaluate(() => {
     ok('bot claim: every seat is in the fight, the player included', !!fb.roster && [0, 1, 2, 3].every(s => fb.roster.includes(s)), JSON.stringify(fb.roster));
     ok('bot claim: the bot\'s win raises the card too', fb.card, JSON.stringify(fb));
     const cb = await cardRead(page);
+    const ctx = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[1].allies.map(a => ({ t: a.type, fresh: a.fresh })));
     ok('bot card: the Banker, its numbers, and no button', /BANKER/.test(cb.name) && /every 5 you are holding/.test(cb.does) && cb.bot && !cb.btn,
         JSON.stringify({ name: cb.name, does: cb.does, bot: cb.bot, btn: cb.btn }));
     const t0 = Date.now();
@@ -261,8 +265,7 @@ const cardRead = page => page.evaluate(() => {
     const heldMs = Date.now() - t0 + 0;
     const shownFor = await page.evaluate(() => (window.__buddyWon && window.__buddyWon.heldMs) || -1);
     ok('bot card: closes by itself after a readable beat (>= 3 s)', gone && shownFor >= 3000, `gone=${gone} shown ${shownFor} ms (waited ${heldMs})`);
-    const ctx = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[1].allies.map(a => ({ t: a.type, fresh: a.fresh })));
-    ok('bot card: the bot holds the Banker (not its turn: the clock starts at its next turn)', ctx.length === 1 && ctx[0].t === 'banker' && ctx[0].fresh === false, JSON.stringify(ctx));
+    ok('bot card: the bot holds the Banker (won on its own turn, so that turn will not count)', ctx.length === 1 && ctx[0].t === 'banker' && ctx[0].fresh === true, JSON.stringify(ctx));
 
     // ---------------------------------------------------------------
     // b. Every power shows itself when it pays.

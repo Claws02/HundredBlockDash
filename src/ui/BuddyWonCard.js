@@ -314,7 +314,7 @@ function _stage(type) {
         stats.mode = 'emoji';
         return;
     }
-    _t = 0.6;                        // a three-quarter view to start, not a flat front
+    _t = -0.45;                      // just off the front; it turns to face you first
     if (_calm()) { _pose(_t); _render(); stats.mode = 'still'; return; }
     stats.mode = 'live';
     _last = 0;
@@ -338,7 +338,7 @@ function _frame(now) {
     if (_last && now - _last < 1000 / FPS - 2) return;
     const dt = _last ? Math.min(0.1, (now - _last) / 1000) : 0;
     _last = now;
-    _t += dt * 0.9;                  // one turn every ~7 s: slow enough to look at
+    _t += dt * 0.5;                  // one turn every ~12 s: slow enough to look at
     _pose(_t);
     _render();
 }
