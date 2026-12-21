@@ -5,7 +5,7 @@
 // this file. This module is the code half of it: the defaults, so a new board
 // only states what makes it different, and two builders.
 //
-//   import { defineMap } from '../MapDefaults.js';
+//   (in maps/my_board.js, importing defineMap from this file)
 //   export default defineMap({
 //       id: 'my_board', topology: 'graph', start: 'a0', graph: G, pools: POOLS,
 //       regionKeys: ['north', 'south'], hub: 'loop',
