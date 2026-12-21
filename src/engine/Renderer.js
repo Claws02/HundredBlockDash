@@ -1015,7 +1015,9 @@ export function init(container) {
     buildPlayerMeshes();
     _pruneShadowCasters(scene);
     Look.linTree(scene);
-    if (_cityEnvGroup && !/[?&]noopt\b/.test(location.search)) _lastOptimise = _optimiseStatic(_cityEnvGroup);
+    // Tidal Isles merges its own static scenery (IslesScene.js); its animated
+    // and shader parts must not be merged or have their materials swapped.
+    if (_cityEnvGroup && !_isIsles() && !/[?&]noopt\b/.test(location.search)) _lastOptimise = _optimiseStatic(_cityEnvGroup);
     Settings.onChange(_applyBatterySaver);
 
     clock = new THREE.Clock();
@@ -1196,7 +1198,7 @@ export function drawTiles() {
         const baseMat  = _tileMat(tex, emColor);
         const baseMesh = new THREE.Mesh(_hexGeo, baseMat);
         baseMesh.receiveShadow = true; baseMesh.castShadow = true;
-        const pos = getPos(nodeId);
+        const pos = _tileAt(nodeId);
         baseMesh.position.copy(pos);
         baseMesh.scale.set(CITY_TILE_SCALE, 1, CITY_TILE_SCALE);
         // Orient tile to face next node
@@ -1233,7 +1235,7 @@ function _buildTileShadows() {
         _tileShadowMesh = Look.tileShadows(pts, 3.2 * HBD_TILE_SCALE * 1.5);
     } else {
         const y = CITY_GROUND.puddle + 0.04;
-        Object.keys(state.board).forEach(id => { if (ActiveMap.isJunction(id)) return; const p = getPos(id); pts.push([p.x, y, p.z]); });
+        Object.keys(state.board).forEach(id => { if (ActiveMap.isJunction(id)) return; const p = getPos(id); pts.push([p.x, y + _nodeY(id), p.z]); });
         _tileShadowMesh = Look.tileShadows(pts, 3.2 * CITY_TILE_SCALE * 1.6);
     }
     boardGrp.add(_tileShadowMesh);
@@ -1583,8 +1585,15 @@ function _roadDir(node, faceToward) {
 // of the surface. Every placement goes through here.
 export function tokenRestPos(player, node, faceToward) {
     const fwd = _roadDir(node, faceToward);
-    return { pos: restPoint(getPos(node), fwd, player.id, state.players.length, _surfaceAt(node)), fwd };
+    const pos = restPoint(getPos(node), fwd, player.id, state.players.length, _surfaceAt(node));
+    pos.y += _nodeY(node);
+    return { pos, fwd };
 }
+
+// A space's height off the board's plane. Zero everywhere but Tidal Isles,
+// where the sandbar spaces sit low enough for the tide to cover them.
+function _nodeY(node) { return typeof node === 'string' && _isIsles() ? IslesScene.nodeY(node) : 0; }
+function _tileAt(node) { return getPos(node).clone().setY(_nodeY(node)); }
 
 // Snap a token to its seat on a space (its current one by default).
 export function placeToken(player, node = player?.pos) {
@@ -1803,6 +1812,8 @@ export function updateAllyPositions(player) {
 // ---- Biome visuals ----
 
 export function updateBiomeVisuals(districtOrIdx) {
+    // Tidal Isles' sky is the time of day, not the district (IslesScene.js).
+    if (scene && _isIsles()) { IslesScene.applySky(); return; }
     let b;
     if (typeof districtOrIdx === 'number') {
         b = getBiomeForSpace(districtOrIdx);
@@ -2425,6 +2436,8 @@ function _rawHeading(p) {
         const t = Math.max(0.001, Math.min(p.pos / _hbdMax, 0.999));
         return _tmpHead.copy(boardCurve.getTangentAt(t)).setY(0).normalize();
     }
+    // The lighthouse boat steers the camera along its own run (boatRide).
+    if (_rideHead && p === _rideHead.p) return _tmpHead.copy(_rideHead.dir);
     // City: ask the graph where this node points. Resolve through the invisible
     // junction nodes so the heading never aims at a node nobody can stand on.
     const nid = ActiveMap.nextNode(p.pos);
@@ -4839,6 +4852,46 @@ function _isClover() { return ActiveMap.layout()?.kind === 'clover'; }
 function _isIsles()  { return ActiveMap.layout()?.scene === 'isles'; }
 /** The Tidal Isles scene, for the game side (tide, day, treasure). */
 export function isles() { return _isIsles() ? IslesScene : null; }
+
+// THE LIGHTHOUSE BOAT. From Lantern Rock the token steps into the island's
+// boat, rides it across the lagoon between two sandbars to the island's
+// jetty, and hops up onto the dock space. ~2.2 s; Reduce Motion: 1.2 s, no
+// bob. Played through Fx 'boatRide' so every phone sees it; `onDone` (the
+// host's) runs with the token standing on the dock space.
+let _rideHead = null;   // { p, dir }: the follow camera looks along the run
+export function boatRide(player, toNodeId, onDone) {
+    let called = false;
+    const done = () => { if (called) return; called = true; _rideHead = null; try { onDone && onDone(); } catch (e) { console.error(e); } };
+    const m = player && player.mesh;
+    const boat = m && _isIsles() ? IslesScene.rideBegin(toNodeId) : null;
+    if (!boat) { if (m) placeToken(player, toNodeId); done(); return; }
+    const rm = _reduceMotion(), dur = rm ? 1.2 : 2.2, IN = 0.16, OUT = 0.8;
+    const from = m.position.clone(), seat = new THREE.Vector3(), end = new THREE.Vector3(), aim = new THREE.Vector3();
+    const { pos: dest, fwd } = tokenRestPos(player, toNodeId);
+    IslesScene.rideAt(boat, 1, false, end);
+    IslesScene.rideAt(boat, 0, false, seat);
+    const start = seat.clone();
+    _rideHead = { p: player, dir: end.clone().sub(start).setY(0).normalize() };
+    const hop = (a, b, k, h) => { m.position.lerpVectors(a, b, _hopEase(k)); m.position.y += Math.sin(k * Math.PI) * h; aim.copy(b).sub(a).setY(0); if (aim.lengthSq() > 1e-4) m.lookAt(aim.add(m.position)); };
+    activeAnims.push({ dur, onUpdate: p => {
+        if (p < IN) { hop(from, start, p / IN, 1.4); return; }
+        if (p < OUT) {
+            const u = (p - IN) / (OUT - IN);
+            IslesScene.rideAt(boat, u * u * (3 - 2 * u), !rm, seat);
+            m.position.copy(seat);
+            aim.set(Math.sin(boat.rotation.y), 0, Math.cos(boat.rotation.y)).add(seat);
+            m.lookAt(aim);
+            return;
+        }
+        IslesScene.rideAt(boat, 1, !rm, null);
+        hop(end, dest, (p - OUT) / (1 - OUT), 1.6);
+    }, onComplete: () => {
+        m.position.copy(dest);
+        m.lookAt(aim.copy(dest).add(fwd));
+        IslesScene.rideEnd(boat);
+        done();
+    } });
+}
 
 // ---- 4. Light ----
 //
