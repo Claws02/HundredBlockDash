@@ -234,7 +234,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         GC.startPreRoll();
         await new Promise(r => setTimeout(r, 400));
         const b = document.getElementById('final-round');
-        const out = { gs: state.gameState, banner: b && b.offsetParent ? b.textContent.replace(/\s+/g, ' ').trim() : null, tide: R.isles()?.tideLevel(), chip: document.getElementById('tide-chip').textContent };
+        const out = { gs: state.gameState, banner: b && getComputedStyle(b).display !== 'none' ? b.textContent.replace(/\s+/g, ' ').trim() : null, tide: R.isles()?.tideLevel(), chip: document.getElementById('tide-chip').textContent };
         return out;
     });
     await shot(page, 'tide-banner');

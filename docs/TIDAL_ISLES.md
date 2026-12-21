@@ -97,7 +97,9 @@ choice carry over unchanged.
 - **At a fork, a flooded sandbar is shown, not hidden**: its arrow reads
   `FLOODED · open next round` and can't be chosen. The bot never picks it.
 - **The treasure chest:** each low tide, a chest washes up on one sandbar space
-  (a different one each time). The first player to land on it takes 10 coins.
+  (a different one each time, never under a token). The first player to land
+  on it takes 10 coins. The next high tide washes an unclaimed chest away.
+- **Lantern Rock** pays 10 coins for landing on it or passing it.
 
 ## 5. The look, and how it stays small
 

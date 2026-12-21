@@ -728,7 +728,7 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
             <span class="j-head"><i>➤</i></span>
             <span class="j-label">
                 <span class="j-name bfont"><b class="j-mark">${JunctionGuide.markFor(i)}</b> ${opt.short || opt.label}</span>
-                <span class="j-meta">${opt.spaces ? `${opt.spaces} spaces` : ''}</span>
+                <span class="j-meta">${opt.spaces ? `${opt.spaces} ${opt.spaces === 1 ? 'space' : 'spaces'}` : ''}</span>
                 <span class="j-desc">${opt.desc || ''}</span>
                 ${note ? `<span class="j-note">${note}</span>` : ''}
             </span>
