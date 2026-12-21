@@ -21,6 +21,7 @@
 // mid-move. Pure: reads the board and the map, changes nothing.
 
 import { state } from './GameState.js';
+import * as Tide from './Tide.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import { HBD_DEFAULT_CONFIG, ITEMS } from '../config/GameConfig.js';
 
@@ -76,7 +77,8 @@ function _graph(pos, min, max) {
         const nextId = g[cur]?.next?.[0];
         if (!nextId) return;
         if (!ActiveMap.isJunction(nextId)) { walk(nextId, used + 1, route); return; }
-        const roads = (ActiveMap.branches()?.[nextId] || []).map(o => o.nodeId);
+        // A flooded sandbar is not a road this turn (Tide.js).
+        const roads = (ActiveMap.branches()?.[nextId] || []).filter(o => !Tide.isClosed(o)).map(o => o.nodeId);
         (roads.length ? roads : (g[nextId]?.next || [])).forEach(road => {
             const r = route.concat([{ j: nextId, to: road }]);
             if (gateNode && road === gateNode && !state.gateOpen) {

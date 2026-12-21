@@ -1,0 +1,30 @@
+/* Board events (src/ui/BoardEventsUI.js): start banner + round pill. Never blocks the board. */
+#board-event-banner {
+    position: absolute; left: 50%; top: calc(var(--hud-h, 56px) + 44px); z-index: 60;
+    transform: translate(-50%, -12px); opacity: 0; pointer-events: none;
+    width: min(88vw, 360px); padding: 10px 14px; border-radius: 18px;
+    background: linear-gradient(180deg, #fff7d6, #ffe08a); color: #2a1450;
+    border: 2px solid #fff; box-shadow: 0 4px 0 #b8860b, 0 10px 24px rgba(0, 0, 0, 0.35);
+    transition: opacity 220ms ease, transform 260ms cubic-bezier(.2, 1.3, .4, 1);
+    font-size: calc(15px * var(--ts, 1)); font-weight: 700; text-align: left;
+}
+#board-event-banner.beb-on { opacity: 1; transform: translate(-50%, 0); }
+body.reduce-motion #board-event-banner { transition: none; transform: translate(-50%, 0); }
+#board-event-banner .beb-kicker { font-size: calc(13px * var(--ts, 1)); letter-spacing: 1.5px; color: #7c2d12; margin-bottom: 4px; }
+#board-event-banner .beb-line { display: flex; gap: 10px; align-items: center; }
+#board-event-banner .beb-line + .beb-line { margin-top: 6px; }
+#board-event-banner .beb-ic { font-size: 30px; line-height: 1; }
+#board-event-banner b { font-size: calc(20px * var(--ts, 1)); letter-spacing: 1px; font-weight: 400; }
+
+#board-event-pill {
+    position: absolute; left: 50%; top: calc(var(--hud-h, 56px) + 40px); z-index: 55;
+    transform: translateX(-50%); display: none; flex-direction: column; gap: 2px; align-items: center;
+    min-height: 32px; padding: 4px 12px; border-radius: 999px;
+    background: rgba(18, 10, 36, 0.92); color: #fde68a; border: 1.5px solid rgba(253, 230, 138, 0.55);
+    font-size: calc(14px * var(--ts, 1)); letter-spacing: 1.2px; line-height: 1.1;
+}
+#board-event-pill .bep-row { display: flex; gap: 6px; align-items: center; }
+#board-event-pill .bep-ic { font-size: 16px; }
+#board-event-pill .bep-desc { display: none; font-family: inherit; letter-spacing: 0; text-transform: none; font-size: calc(13px * var(--ts, 1)); color: #fff; max-width: 70vw; white-space: normal; text-align: left; }
+#board-event-pill.bep-open { border-radius: 16px; }
+#board-event-pill.bep-open .bep-desc { display: inline; }

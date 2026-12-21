@@ -18,6 +18,7 @@ import { getPos, getTileMeshes, setMapCameraTarget, setMapOverview, setMapFrame,
          showJunctionMarkers, junctionMarkerScreens } from '../engine/Renderer.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as Stars from '../core/Stars.js';
+import * as Tide from '../core/Tide.js';
 import { MAP_REGISTRY } from '../config/MapRegistry.js';
 import * as Storage from '../core/Storage.js';
 import { roundInfo, cityStretchLen, stretchBannerText } from '../core/Rounds.js';
@@ -550,6 +551,34 @@ export function updateRoundCounter(current, total) {
                  : HudLook.roundPillHTML(`ROUND ${displayRound(current, max)}/${max}`, '');
     el.classList.toggle('rc-stretch', stretch);
     el.classList.toggle('rc-final', final);
+    updateTideChip();
+}
+
+// Tidal Isles: "🌊 HIGH TIDE · low next round", under the round pill.
+export function updateTideChip() {
+    const el = document.getElementById('tide-chip');
+    if (!el) return;
+    if (!Tide.active() || !state.gameStarted) {
+        el.style.display = 'none';
+        delete document.body.dataset.tide;
+        return;
+    }
+    el.textContent = Tide.chipText();
+    el.classList.toggle('tc-low', Tide.level() === 'low');
+    el.style.display = '';
+    document.body.dataset.tide = '1';
+}
+
+// The tide turning at a round's start: the round banner in the sea's colours.
+export function showTideBanner(level, chest) {
+    const low = level === 'low';
+    showRoundBanner({
+        tag:  low ? 'THE TIDE GOES OUT' : 'THE TIDE COMES IN',
+        name: low ? 'LOW TIDE' : 'HIGH TIDE',
+        sub:  low ? (chest ? 'The sandbars are open, and a treasure chest washed up!' : 'The sandbars are open to Lantern Rock.')
+                  : 'The sandbars are flooded. Take the island road.',
+        tone: 'tide',
+    });
 }
 
 // ---- Contracts Strip ----
@@ -687,17 +716,19 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
     const colors = _jColors(ordered);
     const infos  = ordered.map(o => JunctionGuide.roadInfo(junctionId, o.nodeId, stepsLeft));
 
-    box.style.setProperty('--jn', String(Math.min(3, ordered.length)));
+    // Four roads (the lighthouse boat) sit two by two; a phone can't fit four across.
+    box.style.setProperty('--jn', String(ordered.length === 4 ? 2 : Math.min(3, ordered.length)));
     box.innerHTML = ordered.map((opt, i) => {
         const locked = /Locked/i.test(opt.desc || '');
+        const flooded = !!opt.closed;
         const col = _hexCss(colors[i]);
         const note = JunctionGuide.notesText(infos[i]);
-        return `<button class="j-arrow j-${opt.district || 'ring'}${locked ? ' j-locked' : ''}" data-node="${opt.nodeId}" style="--jc:${col}"
+        return `<button class="j-arrow j-${opt.district || 'ring'}${locked ? ' j-locked' : ''}${flooded ? ' j-flooded' : ''}" data-node="${opt.nodeId}"${flooded ? ' aria-disabled="true"' : ''} style="--jc:${col}"
                     aria-label="${(opt.short || opt.label || '').replace(/"/g, '')}, ${opt.spaces || ''} spaces. ${(opt.desc || '').replace(/"/g, '')}">
             <span class="j-head"><i>➤</i></span>
             <span class="j-label">
                 <span class="j-name bfont"><b class="j-mark">${JunctionGuide.markFor(i)}</b> ${opt.short || opt.label}</span>
-                <span class="j-meta">${opt.spaces ? `${opt.spaces} spaces` : ''}</span>
+                <span class="j-meta">${opt.spaces ? `${opt.spaces} ${opt.spaces === 1 ? 'space' : 'spaces'}` : ''}</span>
                 <span class="j-desc">${opt.desc || ''}</span>
                 ${note ? `<span class="j-note">${note}</span>` : ''}
             </span>
@@ -777,6 +808,12 @@ function _anchorNode(nodeId) {
 }
 
 function _chooseRoad(nodeId) {
+    // A flooded sandbar is shown, never taken (Tidal Isles).
+    const opt = _junction && _junction.options.find(o => o.nodeId === nodeId);
+    if (opt && opt.closed) {
+        toast('🌊 Flooded: the sandbar opens next round.', '#22d3ee');
+        return;
+    }
     hideJunctionArrows();
     state.cameraState = 'FOLLOW';
     Commands.run('pathChoice', nodeId);
@@ -855,6 +892,7 @@ export function showRoundBanner({ tag = '', name = '', sub = '', tone = 'final' 
         + `<div class="fr-name bfont">${_esc(name)}</div>`
         + `<div class="fr-sub">${_esc(sub)}</div>`);
     el.classList.toggle('fr-warm', tone === 'warm');
+    el.classList.toggle('fr-tide', tone === 'tide');
     el.style.display = 'flex';
     el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     applyOrientation();
@@ -1153,6 +1191,9 @@ export function showCityBriefing(onDone) {
         leadEl.textContent = Stars.enabled()
             ? 'One hub ring, four territories, and one Sheriff\u2019s Star at a time. ' +
               'Coins are what you spend; Stars are what you score.'
+            : Tide.active()
+            ? 'Four islands round a lagoon. The tide turns every round: at low tide the sandbars open to Lantern Rock, ' +
+              'whose boat goes to any island. At high tide, take the island road.'
             : 'One ring road, four districts. At every junction you pick which way to go.';
     }
 

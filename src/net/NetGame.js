@@ -212,6 +212,7 @@ function _beginMatch({ seats, setup, mySeat }) {
     state.selectedMap = setup.map;
     state.hbdLength   = setup.hbdLength;
     state.cityRounds  = setup.cityRounds;
+    state.houseRule   = setup.houseRule || 'standard';   // src/config/HouseRules.js
 
     // The client's turn engine must never be entered. This is the single flag
     // that keeps it out: startGame() checks it instead of opening the first
@@ -228,6 +229,7 @@ export function hostStartMatch() {
         map:       state.selectedMap,
         hbdLength: state.hbdLength,
         cityRounds: state.cityRounds,
+        houseRule: state.houseRule || 'standard',
     });
 }
 

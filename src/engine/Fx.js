@@ -100,6 +100,20 @@ const FX = {
     // The opening map tour. The host names the stops (node ids and space
     // types); each phone flies its own camera and can skip it on its own.
     mapTour:      (a, done) => MapTour.fromFx(a.stops, done),
+    // Tidal Isles. The boat from Lantern Rock to a dock (seat, node id), and
+    // the board's state as a set piece: { tide: 'low'|'high', day: 0..1,
+    // treasure: node id or null, animate }. Any key left out is left alone.
+    boatRide:     (a, done) => Renderer.boatRide(_seat(a.seat), a.to, done || (() => {})),
+    isles:        (a, done) => {
+        const I = Renderer.isles();
+        if (I) {
+            const anim = a.animate !== false;
+            if (a.tide) I.setTide(a.tide, anim);
+            if (typeof a.day === 'number') I.setDayPhase(a.day, anim);
+            if ('treasure' in a) I.showTreasure(a.treasure || null);
+        }
+        done && done();
+    },
     mgResult:     (a, done) => {
         (a.played || []).forEach(s => Renderer.tokenReact(_seat(s), a.tied || s === a.seat ? 'cheer' : 'slump', 0.4));
         done && done();

@@ -140,7 +140,7 @@ const specific = {
 // Engine-side modules whose callbacks are animations: fire them a moment later.
 const AUTO_CB = /src\/(engine|claw-core\/engine)\//;
 // UI functions that take a continuation the player would normally tap through.
-const UI_CB_FN = /^(show(HbdStory|CityBriefing|BuddyReport|.*Then)|play|run|animate|start|after|fade|reveal|celebrate|announce)/;
+const UI_CB_FN = /^(show(HbdStory|CityBriefing|BuddyReport|.*Then)|play|run|animate|start|after|fade|reveal|celebrate|announce|when)/;
 
 export function makeStub(rel) {
     const spec = specific[rel] || {};

@@ -104,7 +104,8 @@ export function branch(player, options) {
     // The road behind a shut gate, on whichever board this is. Naming City's
     // `ind_0` here meant the bot walked cheerfully into Star Territory's
     // rockslide every time it came round.
-    const valid = options.filter(o => !(o.nodeId === ActiveMap.gateNode() && !state.gateOpen));
+    // ...and a sandbar the tide has flooded (Tidal Isles): shown, never taken.
+    const valid = options.filter(o => !o.closed && !(o.nodeId === ActiveMap.gateNode() && !state.gateOpen));
     const pool  = valid.length ? valid : options;
     if (pool.length === 1) return pool[0].nodeId;
     if (!prof.smart || Math.random() < prof.branchNoise) return pool[_rand(pool.length)].nodeId;
@@ -137,6 +138,8 @@ function _branchScore(player, opt) {
     // the route AI had no opinion at all about any other board's roads. It is
     // now a table on the map module.
     s += ActiveMap.botBias()[dist] || 0;
+    // Tidal Isles: a chest washed up on the sandbars is worth the wade.
+    if (opt.tidal && state.tideTreasure) s += 3;
     return s;
 }
 

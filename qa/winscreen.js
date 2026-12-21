@@ -70,6 +70,11 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
     await page.evaluate(async () => {
         const W = await import('/src/core/WinScreen.js');
         W.calculateWinner();
+        // The bonus awards are revealed first (src/ui/AwardReveal.js); tap SKIP.
+        const AR = await import('/src/ui/AwardReveal.js');
+        window.__qaAwards = (await import('/src/core/GameState.js')).state.bonusAwards;
+        window.__qaRevealUp = AR.isUp();
+        AR.finish();
     });
     await page.waitForTimeout(900);
 
@@ -88,9 +93,12 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
             innerW: inner.clientWidth, innerH: inner.clientHeight,
             viewW: window.innerWidth, viewH: window.innerHeight,
             cls: document.getElementById('win-screen').className,
+            awards: (window.__qaAwards || []).length, revealUp: !!window.__qaRevealUp,
+            awardTiles: document.querySelectorAll('#win-cards .ws-award').length,
             cardsText: (document.getElementById('win-cards') || {}).innerText.slice(0, 60),
         };
     });
+    ok('bonus awards drawn and revealed before the win screen', view.awards === 2 && view.revealUp && view.awardTiles >= 2, `awards ${view.awards}, reveal ${view.revealUp}, tiles ${view.awardTiles}`);
     ok('win screen: shows', view.visible);
     // A phone held upright in a 1P match opens UPRIGHT (RELEASE_AUDIT UX-04):
     // it used to open rotated 90° in every mode, which is only right for the

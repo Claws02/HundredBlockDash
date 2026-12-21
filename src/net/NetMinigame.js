@@ -55,9 +55,10 @@ import * as Commands from '../core/Commands.js';
 import * as SoloArena from '../claw-core/minigames/SoloArena.js';
 import * as SoloRound from '../ui/SoloRound.js';
 import * as RoundBoard from '../ui/RoundBoard.js';
-import { MG_INFO, MG_NET, MG_PARALLEL, MG_PAYOUT, soloRoundMs, soloGraceMs } from '../claw-core/config/MinigameRegistry.js';
+import { MG_INFO, MG_NET, MG_PAYOUT, soloRoundMs, soloGraceMs } from '../claw-core/config/MinigameRegistry.js';
 import { placeCoins } from '../claw-core/minigames/MinigameManager.js';
 import { DOUBLE_MULT } from '../core/DoubleCoins.js';
+import { dealtParallel } from '../config/MinigameRoster.js';
 
 // How long the host will keep waiting after the last expected score fails to
 // arrive. Long enough for a phone that is merely slow, short enough that the
@@ -80,10 +81,13 @@ let _localSeats = [];  // every device: the seats this beat is being played by
 export function canPlayOnline(type) { return MG_NET[type] === 'parallel'; }
 
 /** A parallel game, chosen the same way on every device that needs to know. */
+// Only the host calls this; a joined phone plays what the host announces.
+// Hundred Block Dash's cut games are left out (config/MinigameRoster.js).
 export function pickGame(seedish) {
-    if (!MG_PARALLEL.length) return null;
-    const i = Math.abs(Math.floor(seedish)) % MG_PARALLEL.length;
-    return MG_PARALLEL[i];
+    const pool = dealtParallel();
+    if (!pool.length) return null;
+    const i = Math.abs(Math.floor(seedish)) % pool.length;
+    return pool[i];
 }
 
 // ── Host ────────────────────────────────────────────────────────────────────

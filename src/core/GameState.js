@@ -68,6 +68,7 @@ export function makePlayer(id) {
         consecutiveMgWins: 0,
         cabbieUsedThisRound: false,
         _lastDistrictEntered: null,
+        awardStats: { hazardsHit: 0, spacesMoved: 0, coinsSpent: 0 },
     };
 }
 
@@ -193,6 +194,10 @@ export const state = {
 
     // Buddy on map (called "ally" in code; every player-facing string says Buddy)
     allyOnMap:           null,  // { nodeId, allyType, roundsLeft } | null
+    // Tidal Isles (Tide.js): the round whose tide was last shown, and the chest.
+    tideShown:           -1,
+    tideTreasure:        null,
+    tideTreasureLast:    null,
     allySpawnCountdown:  0,     // turns until next buddy spawns (0 = spawn now)
     // Set when a buddy lands on the board at the close of a round; consumed by
     // maybeTriggerMinigame(), which waits for the player to press through the
@@ -254,7 +259,11 @@ export function resetPlayers() {
         p.consecutiveMgWins = 0;
         p.cabbieUsedThisRound = false;
         p._lastDistrictEntered = null;
+        p.awardStats = { hazardsHit: 0, spacesMoved: 0, coinsSpent: 0 };   // src/core/Awards.js
     });
+    state.matchSeed          = Math.floor(Math.random() * 0x7fffffff) >>> 0;   // src/core/MatchRng.js
+    state.bonusAwards        = null;   // drawn at the end (src/core/Awards.js)
+    state.boardEvent         = null;   // the round's board event (src/core/BoardEvents.js)
     state.gateOpen           = false;
     state.gateRolling        = false;
     state.cursedTarget       = state.players.map(() => false);
@@ -270,6 +279,9 @@ export function resetPlayers() {
     state.pendingDropPick    = null;
     state.pendingUnbox       = null;
     state.allyOnMap          = null;
+    state.tideShown          = -1;
+    state.tideTreasure       = null;
+    state.tideTreasureLast   = null;
     state.allySpawnCountdown = 0;
     state.pendingAllyReveal  = null;
     state.pendingBuddyDeparture = null;

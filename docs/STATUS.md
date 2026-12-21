@@ -1,15 +1,25 @@
 # Status: HundredBlockDash
 
-**Updated:** 2026-12-17 · **State:** Active
+**Updated:** 2026-12-21 · **State:** Active
 **One line:** A 2 to 4 player party board game for phones (city board, dice, contracts, Stars) with minigames from claw-core.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
 
-Release push (Dec 2026), one PR per fix, Caleb merges. On Dec 17 the reviewed PRs #132 to #146 were folded into one combined PR (branch `claude/combined-release`) so they merge in one step; the old PRs are closed and point to it.
+**Combined PR (Dec 21, branch `claude/combined-hbd-2026-12-21`):** Caleb asked for one PR to merge instead of six, so #165, #166, #168, #169, #167 and #170 are folded into it as merges (each branch's commits kept). The six originals stay open with a comment pointing to the combined PR; Caleb closes them.
+1. Map pipeline (#165): `src/config/MapSchema.md`, `MapDefaults.js`, `ThemeTokens.js`, `scripts/check-maps.mjs` in `npm run check`, Gate hints from the board.
+2. Match-end bonus awards (#166): `src/config/BonusAwards.js`, `src/core/Awards.js`, `src/core/MatchRng.js`, `src/ui/AwardReveal.js`.
+3. Board events every 3 rounds (#168): `src/config/BoardEvents.js`, `src/core/BoardEvents.js`, `src/ui/BoardEventsUI.js`.
+4. House Rules presets on the map-select screen (#169): `src/config/HouseRules.js`, `src/ui/HouseRulesUI.js`; plus `docs/POST_LAUNCH_BACKLOG.md`.
+5. Matches deal only the faster minigames (#167): no Bowling, Brainrot Tower or Mini Golf in a match; the arcade keeps them.
+6. Tidal Isles, the fourth board (#170): tide turns each round, sandbars, Lantern Rock boat, chest; `docs/TIDAL_ISLES.md`. It passes the map contract from #165 (check-maps: 4 boards).
 
-**In the combined PR:**
+**Owed before or after merging:** phone checks listed in each LOG entry below (House Rules row on a short phone, board-event banner and pill, award reveal, Tidal Isles frame rate on an iPhone, a few matches without the three trimmed games).
+
+**Next after it merges:** switch Renderer/CityKit to `ThemeTokens.theme()` and move the zone colour literals into it (no visual change), then CSS literals to `--theme-*`.
+
+Release push (Dec 2026), one PR per fix, Caleb merges. The Dec 17 combined PR #147 (reviewed PRs #132 to #146) is merged. What it held:
 - City Circuit: props off the road (#132), buildings no longer inside each other and alley neon signs on posts (#134), street props square to the kerb (#135), a gag at the start of every district road (#136), low buildings on the empty blocks (#139), Back Alley thinned (#142).
 - Hundred Block Dash: ground that doesn't fold on bends and landmarks on land (#137), Crown light fades up close (#140), blended realm seams (#141), the crystal landmark's ground joins the island (#144), shop spaces drawn as market stalls (#145).
 - Gate: waiting players queue behind the bars (#133).
@@ -31,6 +41,8 @@ Release push (Dec 2026), one PR per fix, Caleb merges. On Dec 17 the reviewed PR
 5. Minigame quality batches run from claw-core (`minigames/PLAN.md` there); bump the submodule after each batch.
 
 ## Later / ideas
+
+- Post-launch, specced and not built: shareable match receipt, daily seeded solo challenge, cosmetic unlocks (`docs/POST_LAUNCH_BACKLOG.md`).
 
 - Third map (`docs/THIRD_MAP_DESIGN.md`). Store release steps in `docs/STORE_RELEASE.md`.
 

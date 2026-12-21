@@ -102,6 +102,9 @@ export const SCENE = {
     // one moment in a match where the remaining plan changes — nothing left
     // to bank, nothing left to walk to — so it is worth the whole beat.
     FINAL_ROUND:    3000,
+    // Tidal Isles: the tide turning at a round's start. The water moves for
+    // about two seconds; the banner reads in that time.
+    TIDE_TURN:      2600,
 };
 
 // Bot "thinking" pauses. Separate from the beat floors because these are about
