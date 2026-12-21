@@ -25,6 +25,14 @@
 //
 // The ribbon's width is a uniform as well, so the map view (camera far up) can
 // fatten the trails without rebuilding anything.
+//
+// WHERE YOU LAND. The space the roll stops on if the player takes a road gets
+// a ring AND a pin standing on it in the road's colour, so it reads from the
+// overhead fork shot and from the far-off map camera alike. When the road meets
+// another fork before the roll is used up, the spaces it could still end on
+// get fainter, smaller rings instead (no pin: nothing is certain yet). One
+// shared ring geometry and one shared pin geometry for every slot; each slot
+// owns two materials (solid, faint) and its pin's, made once and recoloured.
 // ============================================================
 
 import { TILE_TOP } from './TokenRest.js';
@@ -33,6 +41,8 @@ const _time = { value: 0 };   // shared by every trail material
 const _wide = { value: 1 };   // 1 in play, more in the map view
 const _tex = [];              // chevron patterns (1, 2, 3 marks), drawn once each
 let _ringGeo = null;          // the landing ring, shared by every slot
+let _pinGeo = null;           // the landing pin, shared by every slot
+const MAX_GHOSTS = 6;         // possible landings past a second fork, per road
 const _pool = [];             // trail slots, made on first use and kept
 let _live = 0;                // how many slots the open fork uses
 let _scene = null;
@@ -133,14 +143,41 @@ function _slot(i) {
     if (!_ringGeo) { _ringGeo = new THREE.RingGeometry(1.25, 1.75, 40); _ringGeo.rotateX(-Math.PI / 2); }
     const ring = new THREE.Mesh(_ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
     ring.renderOrder = 7;
-    return (_pool[i] = { mesh, ring, count, nodeId: null, base: 1, halfW: 1 });
+    if (!_pinGeo) _pinGeo = _makePin();
+    const pin = new THREE.Mesh(_pinGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    pin.renderOrder = 7;
+    const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
+    const ghosts = [];
+    for (let g = 0; g < MAX_GHOSTS; g++) {
+        const m = new THREE.Mesh(_ringGeo, ghostMat);
+        m.renderOrder = 7;
+        ghosts.push(m);
+    }
+    return (_pool[i] = { mesh, ring, pin, ghosts, nGhosts: 0, count, nodeId: null, base: 1, halfW: 1, landAt: null });
+}
+
+// A map pin: a ball on a point, standing up, tip at y = 0, about 1 unit tall
+// (scaled per board). One lathe, so one draw per pin.
+function _makePin() {
+    const pts = [];
+    pts.push(new THREE.Vector2(0, 0));
+    for (let k = 0; k <= 10; k++) {
+        // From the point up to the widest part of the ball, then over its top.
+        const a = -Math.PI / 2 + 0.35 + (k / 10) * (Math.PI - 0.35);
+        pts.push(new THREE.Vector2(Math.cos(a) * 0.34, 0.66 + Math.sin(a) * 0.34));
+    }
+    pts[pts.length - 1].x = 0;
+    return new THREE.LatheGeometry(pts, 14);
 }
 
 /**
  * Paint the roads.
  * @param scene  the board scene
- * @param roads  [{ nodeId, color, points: [THREE.Vector3], landAt: THREE.Vector3|null }]
+ * @param roads  [{ nodeId, color, points: [THREE.Vector3], landAt: THREE.Vector3|null,
+ *                  ghosts: [THREE.Vector3] }]
  *               `points` run from the fork down the road; y is ignored.
+ *               `landAt` is the space the roll stops on down this road (ring + pin);
+ *               `ghosts` the spaces it may stop on past another fork (faint rings).
  */
 export function show(scene, roads) {
     clear();
@@ -156,14 +193,30 @@ export function show(scene, roads) {
         S.mesh.userData = { nodeId: r.nodeId, junctionTrail: true };
         scene.add(S.mesh);
         S.hasRing = !!r.landAt;
+        S.base = S.halfW / 1.1;
+        S.landAt = r.landAt ? { x: r.landAt.x, z: r.landAt.z } : null;
         if (r.landAt) {
             S.ring.material.color.set(r.color);
             S.ring.position.set(r.landAt.x, Y + 0.02, r.landAt.z);
-            S.base = S.halfW / 1.1;
             S.ring.scale.setScalar(S.base);
             S.ring.userData = { junctionTrailRing: true, nodeId: r.nodeId };
             scene.add(S.ring);
+            S.pin.material.color.set(r.color);
+            S.pin.position.set(r.landAt.x, Y, r.landAt.z);
+            S.pin.scale.setScalar(S.base * 3.2);
+            S.pin.userData = { junctionTrailPin: true, nodeId: r.nodeId };
+            scene.add(S.pin);
         }
+        S.nGhosts = 0;
+        (r.ghosts || []).slice(0, MAX_GHOSTS).forEach(g => {
+            if (!g) return;
+            const m = S.ghosts[S.nGhosts++];
+            m.material.color.set(r.color);
+            m.position.set(g.x, Y + 0.01, g.z);
+            m.scale.setScalar(S.base * 0.75);
+            m.userData = { junctionTrailGhost: true, nodeId: r.nodeId };
+            scene.add(m);
+        });
         _live = i + 1;
     });
 }
@@ -212,7 +265,9 @@ export function clear() {
         const S = _pool[i];
         if (S.mesh.parent) S.mesh.parent.remove(S.mesh);
         if (S.ring.parent) S.ring.parent.remove(S.ring);
-        S.nodeId = null; S.hasRing = false;
+        if (S.pin.parent) S.pin.parent.remove(S.pin);
+        for (const g of S.ghosts) if (g.parent) g.parent.remove(g);
+        S.nodeId = null; S.hasRing = false; S.nGhosts = 0; S.landAt = null;
     }
     _live = 0;
     _time.value = 0;
@@ -229,10 +284,25 @@ export function tick(dt, time, flow, mapView) {
     _wide.value = mapView ? 2.2 : 1;
     if (flow) _time.value = (_time.value + dt * 1.4) % 1000;
     const k = flow ? 1 + 0.12 * Math.sin(time * 5) : 1;
+    const big = mapView ? 1.6 : 1;
+    const bob = flow ? 0.25 * Math.sin(time * 3) : 0;
     for (let i = 0; i < _live; i++) {
         const S = _pool[i];
-        if (S.hasRing) S.ring.scale.setScalar(S.base * k * (mapView ? 1.6 : 1));
+        if (!S.hasRing) continue;
+        S.ring.scale.setScalar(S.base * k * big);
+        S.pin.scale.setScalar(S.base * 3.2 * big);
+        S.pin.position.y = Y + bob * S.base * big;
     }
+}
+
+/** [{ nodeId, x, z }] — each road's sure landing on the board (for map taps). */
+export function landings() {
+    const out = [];
+    for (let i = 0; i < _live; i++) {
+        const S = _pool[i];
+        if (S.nodeId && S.landAt) out.push({ nodeId: S.nodeId, x: S.landAt.x, z: S.landAt.z });
+    }
+    return out;
 }
 
 /** For probes: what is up, its colours and patterns. */
@@ -242,7 +312,10 @@ export function describe() {
         const S = _pool[i];
         if (!S.nodeId) continue;
         out.push({ nodeId: S.nodeId, id: S.mesh.id, color: S.mesh.material.uniforms.uColor.value.getHex(),
-            visible: S.mesh.visible && !!S.mesh.parent, chevrons: S.count, ring: !!S.hasRing,
+            visible: S.mesh.visible && !!S.mesh.parent, chevrons: S.count, ring: !!S.hasRing && !!S.ring.parent,
+            pin: !!S.pin.parent, ringColor: S.hasRing ? S.ring.material.color.getHex() : null,
+            land: S.landAt ? { x: +S.landAt.x.toFixed(2), z: +S.landAt.z.toFixed(2) } : null,
+            ghosts: S.ghosts.filter(g => !!g.parent).map(g => ({ x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2) })),
             segs: S.mesh.geometry.drawRange.count / 6, time: _time.value, wide: _wide.value });
     }
     return out;

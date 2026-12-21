@@ -63,6 +63,7 @@ jobs:
           if want buddysteal; then node qa/buddysteal.js        || echo "buddysteal failed"; fi
           if want buddy;     then node qa/buddy.js             || echo "buddy failed"; fi
           if want junctionpaths; then node qa/junctionpaths.js || echo "junctionpaths failed"; fi
+          if want forklanding; then node qa/forklanding.js || echo "forklanding failed"; fi
           if want dicepick;  then node qa/dicepick.js          || echo "dicepick failed"; fi
           if want toastlook; then node qa/toastlook.js         || echo "toastlook failed"; fi
           if want mgclips;  then node qa/mgclips.js || echo "mgclips failed"; fi
