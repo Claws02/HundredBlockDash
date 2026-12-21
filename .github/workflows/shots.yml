@@ -54,6 +54,7 @@ jobs:
           if want districts; then node qa/districts.js           || echo "districts failed"; fi
           if want crowd;     then node qa/crowd.js             || echo "crowd failed"; fi
           if want islesscene; then node qa/islesscene.js   || echo "islesscene failed"; fi
+          if want isles;     then node qa/isles.js         || echo "isles failed"; fi
           if want resumepause; then node qa/resumepause.js || echo "resumepause failed"; fi
           if want botduel;   then node qa/botduel.js           || echo "botduel failed"; fi
           if want mapintro;  then node qa/mapintro.js          || echo "mapintro failed"; fi

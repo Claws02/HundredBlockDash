@@ -23,6 +23,7 @@ import * as Renderer from './Renderer.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as Settings from '../core/Settings.js';
 import { state } from '../core/GameState.js';
+import * as Tide from '../core/Tide.js';
 import { cityTotal } from '../core/Rounds.js';
 import { MAP_REGISTRY } from '../config/MapRegistry.js';
 import { SPACE_META, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT, GATE_NUM_DICE, HBD_FINISH_BONUS, HBD_DEFAULT_CONFIG } from '../config/GameConfig.js';
@@ -101,6 +102,10 @@ export function buildStops() {
         if (_type(gp) === 'gate') mid.push(['gate', gp, 'gate']);
     } else if (ActiveMap.has('gate') && ActiveMap.gateNode() && at.has(ActiveMap.gateNode())) {
         mid.push(['gate', ActiveMap.gateNode(), _type(ActiveMap.gateNode()) || 'gate']);
+    } else if (Tide.active()) {
+        // Tidal Isles: the board's one special rule, shown at its heart.
+        const rock = track.find(n => _type(n) === 'lighthouse');
+        if (rock !== undefined) mid.push(['tide', rock, 'lighthouse']);
     }
     mid.sort((a, b) => (a[3] ?? at.get(a[1])) - (b[3] ?? at.get(b[1])));
 
@@ -150,6 +155,8 @@ function _caption([kind, node, type]) {
             const need = ActiveMap.isLinear() ? '' : ` ${ActiveMap.gateThreshold() || 15}+`;
             return { ic: '🔒', title: 'THE GATE', line: `Roll${need} on ${GATE_NUM_DICE} dice to break through.` };
         }
+        case 'tide':
+            return { ic: '🗼', title: 'THE TIDE', line: 'It turns every round. At low tide, wade out to Lantern Rock; its boat goes to any island.' };
         case 'finish':
             if (ActiveMap.isLinear()) return { ic: '👑', title: 'THE CROWN', line: `First here gets +${HBD_FINISH_BONUS}. Most coins wins.` };
             return { ic: '🏆', title: 'THE FINISH', line: `${cityTotal()} rounds. Most ${ActiveMap.has('stars') ? 'Stars' : 'coins'} wins.` };
@@ -182,7 +189,7 @@ function _placeRing(i, node, color) {
     r.visible = true;
 }
 const _RING_COLOR = { start: 0xfbbf24, star: 0xfbbf24, gold: 0xfbbf24, shop: 0xa855f7, junction: 0xffffff,
-                      move: 0x38bdf8, hazard: 0xef4444, gate: 0xf97316, finish: 0xfbbf24 };
+                      move: 0x38bdf8, hazard: 0xef4444, gate: 0xf97316, tide: 0x22d3ee, finish: 0xfbbf24 };
 
 // ---- Caption overlay and SKIP button ---------------------------------------------
 

@@ -348,3 +348,31 @@ body.reduce-motion #ui-layer .hp-fill, body.reduce-motion #ui-layer .hud-bar { t
     #ui-layer .hud-turn-badge { animation: none; }
     #ui-layer .hp-fill, #ui-layer .hud-bar { transition: none; }
 }
+
+/* ---------- Tidal Isles: the tide chip ----------
+   Under the round pill, where the Star line sits on Star Territory: the tide
+   is the one thing that changes this board, so it is always on screen. */
+#tide-chip {
+    position: absolute; top: calc(var(--hud-h) + 50px); left: 50%; transform: translateX(-50%);
+    z-index: 18; pointer-events: none; white-space: nowrap;
+    background: rgba(4,30,44,.9); border: 1px solid rgba(34,211,238,.6);
+    border-radius: 999px; padding: 4px 12px;
+    font-family: 'Nunito', system-ui, sans-serif; font-weight: 800;
+    font-size: calc(13px * var(--ts, 1)); color: #a5f3fc; letter-spacing: .4px;
+    box-shadow: 0 0 14px rgba(34,211,238,.22);
+}
+#tide-chip.tc-low { background: rgba(48,36,8,.9); border-color: rgba(250,204,21,.6); color: #fde68a; box-shadow: 0 0 14px rgba(250,204,21,.22); }
+body[data-hud-mode="solo"] #tide-chip { top: calc(var(--rival-h) + 50px); }
+body[data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 82px); }
+body[data-hud-mode="solo"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 82px); }
+.tabletop-p2-turn #tide-chip { transform: translateX(-50%) rotate(180deg); }
+/* The tide turning: the round banner in the sea's colours. */
+#final-round.fr-tide {
+    background: radial-gradient(ellipse at center, rgba(4,48,70,.55) 0%, rgba(4,3,10,.34) 55%, rgba(4,3,10,0) 80%);
+}
+#final-round.fr-tide .fr-tag { color: #67e8f9; }
+#final-round.fr-tide .fr-name { filter: drop-shadow(0 0 30px rgba(34,211,238,.8)); animation-name: none; }
+/* A sandbar under water at a fork: shown, can't be chosen. */
+.j-arrow.j-flooded { opacity: .55; cursor: not-allowed; border-style: dashed; }
+.j-arrow.j-flooded .j-head { background: #0e7490; box-shadow: none; }
+.j-arrow.j-flooded .j-desc { color: #67e8f9; }
