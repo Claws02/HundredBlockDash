@@ -17,7 +17,12 @@ const AGENT = fs.readFileSync(path.join(__dirname, 'agent.js'), 'utf8');
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8129/index.html';
 const pass = [], fail = [];
 const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
-const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-islesscene-${name}.png`) });
+// The pictures are of the board: the HUD is hidden for them, except the first.
+const shot = async (page, name, hud) => {
+    await page.evaluate(h => { const u = document.getElementById('ui-layer'); if (u) u.style.visibility = h ? '' : 'hidden'; }, !!hud);
+    await page.screenshot({ path: path.join(__dirname, `shot-islesscene-${name}.png`) });
+    await page.evaluate(() => { const u = document.getElementById('ui-layer'); if (u) u.style.visibility = ''; });
+};
 
 (async () => {
     const browser = await chromium.launch({
@@ -124,7 +129,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
         const d = await phase(f, f === 0.85 ? 'high' : 'low');
         if (f === 0) ok('the day phase sets the sky', d.day === 0 && /gradient/.test(d.sky), JSON.stringify(d));
         if (f === 1) ok('night: the stars come out', +d.stars > 0.9, JSON.stringify(d));
-        await shot(page, `sandbar-${name}`);
+        await shot(page, `sandbar-${name}`, f === 0.5);
     }
     await phase(0.3, 'high');
     await place('sb_palm_0', 'sb_palm_1');

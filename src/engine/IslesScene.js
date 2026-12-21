@@ -820,6 +820,9 @@ function _buildLife(group, mat) {
 function _pool(geo, mat, n, name, group) {
     const m = new T.InstancedMesh(geo, mat, n);
     m.name = name; m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.frustumCulled = false;
+    // Every InstancedMesh on a shared material carries instance colours: three
+    // r128 reuses the program across them and would read a missing one.
+    for (let i = 0; i < n; i++) m.setColorAt(i, _c1.setRGB(1, 1, 1));
     group.add(m);
     return m;
 }
