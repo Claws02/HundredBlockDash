@@ -287,6 +287,18 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
         state.players.forEach(p => { p.isBot = true; });
         (await import('/src/core/GameController.js')).startPreRoll();
     });
+    // The card's hold is timed in the page, not by this loop: under software GL
+    // one loop of step() + evaluate can take over a second, so a card first seen
+    // a loop late read as held 2.5 s when the game held it 4 (run 50896247100).
+    await page.evaluate(() => {
+        window.__cardLog = []; let o = null;
+        setInterval(() => {
+            const m = document.getElementById('msg-modal');
+            const up = !!m && getComputedStyle(m).display !== 'none';
+            if (up && !o) o = { title: (document.getElementById('msg-title') || {}).textContent || '', at: performance.now(), bot: !!window.__botTurn };
+            if (!up && o) { window.__cardLog.push({ title: o.title, bot: o.bot, held: +((performance.now() - o.at) / 1000).toFixed(2) }); o = null; }
+        }, 40);
+    });
     const cards = [];
     let open = null, botTurns = 0, lastActive = -1, pictured = false;
     const t0 = Date.now();
@@ -301,11 +313,15 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
         }).catch(() => null);
         if (!s) { await page.waitForTimeout(150); continue; }
         if (s.active !== lastActive) { lastActive = s.active; if (s.bot) botTurns++; }
+        await page.evaluate(b => { window.__botTurn = b; }, s.bot).catch(() => {});
         if (s.mv && s.bot && !open) open = { title: s.title, at: Date.now() };
         if (s.mv && s.bot && open && !pictured && Date.now() - open.at > 1200) { pictured = true; await shot(page, 'bot-result'); }
-        if (!s.mv && open) { cards.push({ title: open.title, held: +((Date.now() - open.at) / 1000).toFixed(2) }); open = null; }
+        if (!s.mv && open) { cards.push(open.title); open = null; }
         await page.waitForTimeout(150);
     }
+    // The in-page record of every bot card that opened and closed.
+    const log = (await page.evaluate(() => window.__cardLog).catch(() => [])).filter(c => c.bot);
+    cards.length = 0; log.forEach(c => cards.push({ title: c.title, held: c.held }));
     ok('d bots take turns', botTurns >= 2 || cards.length >= 2, `${botTurns} bot turns, ${cards.length} cards`);
     ok('d every bot result card holds >= 2.5 s', cards.length >= 2 && cards.every(c => c.held >= 2.5), JSON.stringify(cards));
 
