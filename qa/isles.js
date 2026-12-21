@@ -45,7 +45,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         for (const [j, opts] of Object.entries(B)) for (const o of opts) if (!G[o.nodeId]) out.bad.push(`${j}=>${o.nodeId}`);
         const seen = new Set([M.start]), q = [M.start];
         while (q.length) { const id = q.shift(); for (const t of (G[id].next || [])) if (!seen.has(t)) { seen.add(t); q.push(t); } }
-        const standable = Object.keys(G).filter(id => !(M.junctions || []).includes(id));
+        const JN = new Set(M.junctions || []);
+        const standable = Object.keys(G).filter(id => !JN.has(id));
         out.unreached = standable.filter(id => !seen.has(id));
         out.standable = standable.length;
         const blanks = {};
