@@ -2149,7 +2149,14 @@ function _afterAllyReveal(then) {
     // The camera swoops to the tile under the card, so "near the Back Alley" is
     // backed by actually seeing it. Only for a NEW arrival — flying to the same
     // tile every round for a buddy nobody has claimed is noise.
-    if (reveal) Fx.play('allyArrival', { node: reveal.nodeId }, () => {});
+    // A NEW buddy gets its own beat first: the camera holds on them under a
+    // banner that names them and where they are, long enough to read, and only
+    // then does the report card come up and ask for a press.
+    if (reveal && state.allyOnMap && state.allyOnMap.nodeId === reveal.nodeId) {
+        Fx.play('buddyAppear', { node: reveal.nodeId, type: reveal.allyType }, () => {});
+        Director.hold('BUDDY_ARRIVAL', () => UIManager.showBuddyReport(rep, true, resume));
+        return;
+    }
     UIManager.showBuddyReport(rep, !!reveal, resume);
 }
 

@@ -396,8 +396,27 @@ window.__QA = (function () {
     // screen forbids.
     const SEAT_CHARS = ['slime', 'ghost', 'boxy', 'bunny', 'cabbie', 'vendor', 'banker', 'bodyguard', 'investor'];
 
+    // The opening map tour holds each caption 4-5 s since the Dec 21 pacing
+    // pass (about 45 s on City Circuit, longer on CI's software GL), which
+    // would eat most probes' budgets before the first roll. The harness lets it
+    // start, then ends it the way Renderer.skipFlyover() always has (not the
+    // SKIP button, so the story card and the briefing still come). The probes
+    // that test the tour itself pass `keepTour: true` (mapintro.js, pacepass.js).
+    function _autoSkipTour() {
+        let seenAt = 0;
+        const iv = setInterval(() => {
+            const el = byId('map-tour');
+            if (!el || getComputedStyle(el).display === 'none') { if (seenAt) clearInterval(iv); return; }
+            if (!seenAt) { seenAt = Date.now(); return; }
+            if (Date.now() - seenAt < 2500) return;
+            import('/src/engine/Renderer.js').then(R => R.skipFlyover()).catch(() => {});
+        }, 200);
+        setTimeout(() => clearInterval(iv), 120000);
+    }
+
     function startRun(opts) {
         if (!opts.keepBriefing) _autoDismissBriefing();
+        if (!opts.keepTour) _autoSkipTour();
         const modeBtn = document.querySelector(`[data-mode="${opts.mode}"]`);
         tap(modeBtn, 'mode ' + opts.mode);
         if (opts.mode === '1p' && opts.difficulty) tap(document.querySelector(`[data-diff="${opts.diff || opts.difficulty}"]`), 'diff');
