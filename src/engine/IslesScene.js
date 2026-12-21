@@ -124,7 +124,7 @@ function _height(x, z) {
     _K = 0; _I = -1;
     // The reef ring: breaks the surface at low tide, surf at high. Five channels.
     const gap = _ss(0.8, 0.95, Math.cos(th * 5 + 0.7));
-    const hr = -0.95 + (n - 0.5) * 0.7 - 2.6 * _ss(0.5, 5.5, Math.abs(r - REEF - (n - 0.5) * 4)) - 2.6 * gap;
+    const hr = -0.95 + (n - 0.5) * 0.7 - 2.6 * _ss(0.5, 5.5, Math.abs(r - REEF - (n - 0.5) * 4)) - 2.6 * gap - 10 * _ss(REEF + 3, REEF + 10, r);
     if (hr > h) { h = hr; _K = 4; }
     for (let i = 0; i < SHELF.length; i++) {
         const s = SHELF[i], d = Math.hypot(x - s[0], z - s[1]);
@@ -179,7 +179,7 @@ function _groundColor(x, z, h, out) {
             out.lerp(_c2, grass);
         }
     } else if (_K === 2) {
-        out.set(0xf1dfb0).lerp(_c2.set(0xc7a979), _ss(0.5, -2.5, _S) * 0.85 + 0.15 * _ss(0.6, 1, Math.sin((x + z) * 1.7)));
+        out.set(0xe4cd98).lerp(_c2.set(0xb8996a), _ss(0.5, -2.5, _S) * 0.85 + 0.15 * _ss(0.6, 1, Math.sin((x + z) * 1.7)));
     } else if (_K === 3) {
         out.set(0xb3aca2).lerp(_c2.set(0x8d9a70), _ss(0.55, 0.9, _n2(x * 0.3, z * 0.3)) * 0.5);
         if (_S < 1.4) out.lerp(_c2.set(0xd9c9a4), 0.6 * _ss(1.4, 0, _S));
@@ -190,8 +190,7 @@ function _groundColor(x, z, h, out) {
     } else {
         out.set(0xe6d3a6).lerp(_c2.set(0x5d8a5e), _ss(0.5, 0.85, _n2(x * 0.08, z * 0.08)) * 0.7);
     }
-    const v = 0.93 + _h(x * 3.1, z * 1.7) * 0.12;
-    out.r *= v; out.g *= v; out.b *= v;
+    if (_K !== 3) { const v = 0.93 + _h(x * 3.1, z * 1.7) * 0.12; out.r *= v; out.g *= v; out.b *= v; }
     return out;
 }
 
@@ -288,8 +287,9 @@ void main() {
     // The sun's glint, broken up by the ripples, and sparkle that fades with
     // distance (far off it would only shimmer as a moire).
     float sp = pow(max(dot(N, normalize(uSunDir + V)), 0.0), 320.0) * 0.9;
-    float sk = sin(vW.x * 2.1 + t * 1.3) * sin(vW.z * 2.4 - t * 1.1) * sin((vW.x - vW.z) * 1.3 + t * 0.7);
-    col += uSunCol * (sp + smoothstep(0.7, 0.95, sk) * far * 0.55);
+    float sk = 0.0;
+    if (far > 0.0) sk = smoothstep(0.55, 0.8, vn(vW.xz * 1.7 + vec2(t * 0.4, -t * 0.3)) * vn(vW.xz * 2.9 - vec2(t * 0.25, t * 0.35))) * far;
+    col += uSunCol * (sp + sk * 0.6);
     float fn = vn(vW.xz * 0.9 + t * 0.15);
     float foam = 1.0 - smoothstep(0.0, 0.2 + fn * 0.25, d);
     foam += (1.0 - smoothstep(0.0, 0.85, d)) * smoothstep(0.7, 1.0, sin(d * 9.0 - t * 2.2 + fn * 4.0)) * 0.5;

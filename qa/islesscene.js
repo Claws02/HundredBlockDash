@@ -93,8 +93,7 @@ const shot = async (page, name, hud) => {
         I.setTide('low', true);
         // Measured in steps, not seconds: software GL runs a few frames a second.
         const a = I.tideLevelY(); let b = a;
-        for (let i = 0; i < 100 && b === a; i++) await new Promise(r => setTimeout(r, 50));
-        b = I.tideLevelY();
+        for (let i = 0; i < 100 && b === a; i++) { await new Promise(r => setTimeout(r, 50)); b = I.tideLevelY(); }
         for (let i = 0; i < 160 && I.tideLevelY() !== I.qaInfo().low; i++) await new Promise(r => setTimeout(r, 100));
         return [a, b, I.tideLevelY()];
     });
