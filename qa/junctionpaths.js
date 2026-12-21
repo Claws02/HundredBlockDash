@@ -178,8 +178,9 @@ async function checkFork(page, map, j, tag, opts) {
             const panel = document.querySelector('#map-ui .map-panel').getBoundingClientRect();
             const on = p => p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < panel.top;
             const jp = R.worldToScreen(R.getPos(j)), pp = R.worldToScreen(state.players[0].mesh.position);
-            return { fork: on(jp), you: on(pp), jp, pp, panelTop: panel.top | 0, cam: state.cameraState, waited: (w + 1) * 0.5 };
+            return { fork: on(jp), you: on(pp), jp, pp, panelTop: panel.top | 0, cam: state.cameraState };
         }, j);
+        back.waited = (w + 1) * 0.5;
         if (back.fork && back.you && w >= 3) break;
     }
     await shot(page, `${tag}-recentred`);
