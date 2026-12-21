@@ -81,6 +81,9 @@ const RULES = {
     pancakes:     { win: 'Tallest stack after 40 seconds wins', how: 'Tap to drop the pancake when the ring goes green', ctl: ['tap'] },
     shellgame:    { win: 'First to 3 rounds wins', how: 'Follow the pea, then tap the cup it is under', ctl: ['tap'] },
     brainrot:     { win: 'Whoever knocks something off loses', how: 'Slide to aim the claw, then press DROP', ctl: ['drag', 'tap'] },
+    sweeper:      { win: 'Last one standing wins', how: 'Tap to jump the crane arm as it sweeps past', ctl: ['tap'] },
+    coinrush:     { win: 'Most coins in 20 seconds wins', how: 'Drag to run for coins, tap to dash into a rival', ctl: ['drag', 'tap'] },
+    skyfall:      { win: 'Last one standing wins', how: 'Drag to run out of the shadows before the meteors land', ctl: ['drag'] },
 };
 
 // The across-phones versions that play differently (a time trial, not a race).
