@@ -51,6 +51,8 @@ import * as ThemeTokens from '../config/ThemeTokens.js';
 import * as Awards from './Awards.js';
 import * as BoardEvents from './BoardEvents.js';
 import * as BoardEventsUI from '../ui/BoardEventsUI.js';
+import * as HouseRules from '../config/HouseRules.js';
+import * as HouseRulesUI from '../ui/HouseRulesUI.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
 const _coins = n => `${n} coin${n === 1 ? '' : 's'}`;
@@ -320,6 +322,24 @@ export function selectMap(mapId) {
         const el = document.getElementById(id);
         if (el) el.style.display = (id === map.lengthPicker) ? 'block' : 'none';
     }
+    _renderHouseRules();
+}
+
+// House Rules: the row of presets on this same screen. A preset the new board
+// can't use (Bounty Focus on the Dash) falls back to Standard.
+function _renderHouseRules() {
+    const feats = ActiveMap.def(state.selectedMap).features || {};
+    const shown = HouseRulesUI.render({
+        has: f => !!feats[f],
+        selected: state.houseRule || HouseRules.DEFAULT_HOUSE_RULE,
+        onPick: selectHouseRule,
+    });
+    if (typeof shown === 'string') state.houseRule = shown;
+}
+
+export function selectHouseRule(id) {
+    state.houseRule = HouseRules.houseRule(id).id;
+    _renderHouseRules();
 }
 
 export function selectHbdLength(len) {
@@ -356,6 +376,7 @@ function _savePrefs() {
         map:        state.selectedMap,
         hbdLength:  state.hbdLength,
         cityRounds: state.cityRounds,
+        houseRule:  state.houseRule || HouseRules.DEFAULT_HOUSE_RULE,
         players:    playerCount(),
         chars:      state.players.map(p => p.charType),
         // Which seats the computer was playing. Without this a rematch of a
@@ -374,6 +395,7 @@ export function quickStart(prefs) {
     state.selectedMap   = prefs.map || 'city_circuit';
     state.hbdLength     = prefs.hbdLength || 100;
     state.cityRounds    = prefs.cityRounds || CITY_DEFAULT_ROUNDS;
+    state.houseRule     = HouseRules.houseRule(prefs.houseRule).id;
     // `chars` replaced charP1/charP2 when seats became variable; a prefs blob
     // saved by the two-player build still has the old keys, so read both.
     const savedChars = Array.isArray(prefs.chars)
@@ -435,6 +457,8 @@ export function startGame(resume = null) {
         _stretchAnnounced     = !!m.stretchAnnounced;
     } else {
         MatchSave.clear();     // a new match: the old save is no longer the game in hand
+        // The House Rule's flags go on the match (a resume already has them).
+        HouseRules.apply(state, state.houseRule || HouseRules.DEFAULT_HOUSE_RULE);
     }
     state.gameStarted = true;
     window.CITY_GRAPH_REF = ActiveMap.graph();   // the QA harness boots off this

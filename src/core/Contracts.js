@@ -87,6 +87,8 @@ function _claimContract(player, contractIdx) {
         state.investorUsedThisRound[player.id] = true;
         UIManager.toast(`📈 Investor doubles contract reward!`, '#22c55e');
     }
+    // House Rule "Bounty Focus" pays every Bounty a little more.
+    if (state.bountyRewardMult && state.bountyRewardMult !== 1) reward = Math.round(reward * state.bountyRewardMult);
     // Bounty Surge: the round's first claim pays extra (BoardEvents).
     const surge = BoardEvents.takeBountyBonus();
     if (surge) { reward += surge; UIManager.toast(`🎯 Bounty Surge: +${surge} coins!`, '#fbbf24'); }

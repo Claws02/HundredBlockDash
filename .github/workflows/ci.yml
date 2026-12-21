@@ -30,5 +30,5 @@ jobs:
           npx --yes http-server -p 8129 -s -c-1 . &
           npx --yes wait-on -t 30000 http://127.0.0.1:8129/index.html
           node qa/ci-smoke.js
-      - name: Turn engine (whole bot matches, bonus awards, board events)
-        run: node --no-warnings qa/turnsim.mjs 10 && node --no-warnings qa/awards.mjs && node --no-warnings qa/boardevents.mjs
+      - name: Turn engine (whole bot matches, bonus awards, board events, house rules)
+        run: node --no-warnings qa/turnsim.mjs 10 && node --no-warnings qa/awards.mjs && node --no-warnings qa/boardevents.mjs && node --no-warnings qa/houserules.mjs

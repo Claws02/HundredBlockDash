@@ -177,6 +177,7 @@ function _apply(s) {
     state.gateOpen    = s.gate;
     state.cityRounds  = s.rounds;
     state.hbdLength   = s.hbdLen;
+    if (s.hr) state.houseRule = s.hr;
     state.history     = s.hist || [];
     // Where the live Star is standing. A change here repaints the Offices, so
     // it is noted and acted on below with the board tiles rather than here —

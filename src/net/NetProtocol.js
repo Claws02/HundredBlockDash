@@ -89,6 +89,7 @@ export function snapshot(state) {
         map:   state.selectedMap,
         hbdLen: state.hbdLength,
         rounds: state.cityRounds,
+        hr:    state.houseRule || null,
         // Board
         gate:  state.gateOpen,
         board: _boardOf(state),

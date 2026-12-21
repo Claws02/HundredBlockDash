@@ -22,6 +22,7 @@ Last audit: 2026-12-15, `game_audit.py --profile full`: 0 FAIL / 2 WARN / 2 ACCE
 | `npm run tokens` | Every figure stands on its space on tiles, gates and the Office step |
 | `npm run loadveil` | Board load-in cover and GPU warm-up wiring |
 | `npm run names` | Names from other phones are cleaned before any screen shows them |
+| `npm run awards` / `events` / `houserules` | Bonus awards, board events and House Rules presets, with whole bot matches |
 
 ## Manual checks (record evidence: date + device or screenshot path)
 The device list in `docs/STORE_RELEASE.md` section 4 covers several of these.

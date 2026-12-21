@@ -27,6 +27,7 @@ node scripts/build-web.js            # www/ for Capacitor
 | `src/core/Commands.js` | — | **the only door for player decisions** (offline: direct call; online: net dispatcher) |
 | `src/core/Awards.js`, `MatchRng.js` | — | match-end bonus awards (pool in `config/BonusAwards.js`); seeded match draws that survive a resume |
 | `src/core/BoardEvents.js` | — | the round's board event (rows in `config/BoardEvents.js`); the turn engine asks it for coin pay, roll distance, shop rate, fines |
+| `src/config/HouseRules.js` | — | Standard / Classic / Chaos / Bounty Focus presets (row on map select: `ui/HouseRulesUI.js`) |
 | `src/net/` | — | session, sync, protocol, ready gate; depends on the game, never the reverse |
 | `src/config/` | — | GameConfig, maps (`maps/`, `layouts/`), Release. **New board: read `MapSchema.md`**, build it with `MapDefaults.defineMap()`, zone colours through `ThemeTokens.js` |
 | `src/AppHost.js` | — | HBD's side of the claw-core contract (re-exports real modules) |
@@ -53,6 +54,7 @@ node scripts/build-web.js            # www/ for Capacitor
 | Online / 4 phones | `docs/MULTIPLAYER_PLAN.md` |
 | Maps, districts, layouts | `src/config/MapSchema.md` first, then `docs/DISTRICTS.md`, `docs/LAYOUTS.md`, `docs/STAR_TERRITORY_SPEC.md` |
 | Store build | `docs/STORE_RELEASE.md` |
+| Post-launch features (receipt, daily, cosmetics) | `docs/POST_LAUNCH_BACKLOG.md` |
 | Writing a probe | `qa/README.md` |
 
 Dated audits (`*_AUDIT_*`, `QA_REPORT`, `RELEASE_AUDIT_2026-09`, `BOARD_SMOOTHNESS_2026-09`) are history: their findings are fixed or tracked. Don't load them for context.

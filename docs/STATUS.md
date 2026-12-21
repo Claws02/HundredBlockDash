@@ -11,7 +11,8 @@ Standardization spec (Dec 21, Caleb's Phases 1-4), one PR per phase, Caleb merge
 1. Map pipeline (`claude/map-pipeline`): `src/config/MapSchema.md`, `MapDefaults.js`, `ThemeTokens.js`, `scripts/check-maps.mjs` in `npm run check`, Gate hints from the board. The Renderer/CityKit switch to tokens comes after the Tidal Isles PR lands.
 2. Match-end bonus awards (`claude/bonus-awards`, on top of 1): `src/config/BonusAwards.js`, `src/core/Awards.js`, `src/core/MatchRng.js`, `src/ui/AwardReveal.js`.
 3. Board events every few rounds (`claude/board-events`, on top of 2): `src/config/BoardEvents.js`, `src/core/BoardEvents.js`, `src/ui/BoardEventsUI.js`.
-4. House rules presets on the map-select screen, plus `docs/POST_LAUNCH_BACKLOG.md`: stacked on 3. Merge in order.
+4. House rules presets on the map-select screen (`claude/house-rules`, on top of 3): `src/config/HouseRules.js`, `src/ui/HouseRulesUI.js`; plus `docs/POST_LAUNCH_BACKLOG.md`.
+Merge in order 1, 2, 3, 4. After Tidal Isles lands: switch Renderer/CityKit to `ThemeTokens.theme()` and move the zone colour literals into it (no visual change), then CSS literals to `--theme-*`.
 
 Tidal Isles (third map, `claude/tidal-isles-scene`) is being built in parallel; it owns `Renderer.js`, `IslesScene.js`, `Fx.js`, `maps/tidal_isles.js` and its block in `GameConfig.js`.
 
@@ -39,6 +40,8 @@ Release push (Dec 2026), one PR per fix, Caleb merges. On Dec 17 the reviewed PR
 5. Minigame quality batches run from claw-core (`minigames/PLAN.md` there); bump the submodule after each batch.
 
 ## Later / ideas
+
+- Post-launch, specced and not built: shareable match receipt, daily seeded solo challenge, cosmetic unlocks (`docs/POST_LAUNCH_BACKLOG.md`).
 
 - Third map (`docs/THIRD_MAP_DESIGN.md`). Store release steps in `docs/STORE_RELEASE.md`.
 

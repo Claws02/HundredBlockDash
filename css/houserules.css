@@ -1,0 +1,6 @@
+/* House Rules row on the map-select screen (src/ui/HouseRulesUI.js). One row, no new screen. */
+#house-rules-select { display: none; width: 100%; max-width: 360px; margin: 6px auto 0; }
+#house-rules-select .hr-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; }
+#map-select #house-rules-select .hr-chip { min-height: 44px; padding: 6px 4px; font-size: calc(14px * var(--ts, 1)); line-height: 1.05; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+#house-rules-select .hr-ic { font-size: 18px; line-height: 1; }
+#house-rules-select .hr-desc { margin-top: 5px; font-size: calc(14px * var(--ts, 1)); color: var(--ui-t2, #d8cff0); text-align: center; min-height: 2.4em; }

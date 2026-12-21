@@ -38,6 +38,7 @@
     <link rel="stylesheet" href="css/panels.css">
     <link rel="stylesheet" href="css/awards.css">
     <link rel="stylesheet" href="css/events.css">
+    <link rel="stylesheet" href="css/houserules.css">
 </head>
 <body>
     <div id="bg-gradient"></div>
@@ -297,6 +298,12 @@
                     <button class="diff-chip bfont sel" data-city-rounds="12">12 · STANDARD<br><span class="len-sub">~30 min</span></button>
                     <button class="diff-chip bfont" data-city-rounds="20">20 · MARATHON<br><span class="len-sub">~50 min</span></button>
                 </div>
+            </div>
+            <!-- House Rules: one row of presets on this same screen (src/ui/HouseRulesUI.js). -->
+            <div id="house-rules-select">
+                <div class="len-label">HOUSE RULES</div>
+                <div class="hr-chips" role="group" aria-label="House rules"></div>
+                <div class="hr-desc"></div>
             </div>
             <button class="btn-primary bfont" id="btn-map-confirm" disabled>LET'S GO →</button>
         </div>
