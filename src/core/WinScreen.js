@@ -14,6 +14,10 @@ import * as ModalManager from '../ui/ModalManager.js';
 import { sfx, setMusicMood } from '../claw-core/engine/AudioManager.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as Scenes from '../ui/Scenes.js';
+import * as Awards from './Awards.js';
+import * as MatchRng from './MatchRng.js';
+import * as AwardReveal from '../ui/AwardReveal.js';
+import { awardById } from '../config/BonusAwards.js';
 
 /**
  * Score the match and put the result on screen.
@@ -25,6 +29,24 @@ import * as Scenes from '../ui/Scenes.js';
  * number on the card. Clients pass false and render the host's figures.
  */
 export function calculateWinner(applyBonuses = true) {
+    // BONUS AWARDS first (src/core/Awards.js): drawn and paid by whoever runs
+    // the match, before the score is counted, so they can change the winner.
+    // A client renders the host's, which arrived in the snapshot. The reveal
+    // runs once per match; a second call goes straight to the result.
+    if (applyBonuses) Awards.settle({ rng: MatchRng.stream('awards') });
+    const awards = state.bonusAwards || [];
+    const key = `${state.matchSeed}|${awards.map(a => a.id).join(',')}`;
+    if (awards.length && _revealedFor !== key) {
+        _revealedFor = key;
+        AwardReveal.show(awards, () => _declareWinner(applyBonuses));
+        return;
+    }
+    _declareWinner(applyBonuses);
+}
+
+let _revealedFor = '';
+
+function _declareWinner(applyBonuses) {
     Scenes.emit('winScreen', {});
     const players = state.players;
     const HBD_FIN = state.hbd ? state.hbd.finish : 99;
@@ -140,6 +162,14 @@ export function calculateWinner(applyBonuses = true) {
         return `<div class="ws-districts"><span class="ws-dlabel">${label}</span><span class="ws-chips">${chips}</span></div>`;
     }
     const RANK = ['1ST', '2ND', '3RD', '4TH'];
+    // One tile per award a player took, first in their grid.
+    function awardTiles(p) {
+        return (state.bonusAwards || []).filter(a => a.winners.includes(p.id)).map(a => {
+            const def = awardById(a.id);
+            return def ? `<div class="ws-tile ws-award"><span class="ws-vrow"><span class="ws-ic">${def.icon}</span>` +
+                `<span class="ws-v">+${def.coins}</span></span><span class="ws-l">${def.title}${a.tie ? ' (tie)' : ''}</span></div>` : '';
+        }).join('');
+    }
     function card(p, s, i) {
         const isW = !isTie && p === winner;
         let details;
@@ -171,6 +201,7 @@ export function calculateWinner(applyBonuses = true) {
                 stat('🎯', 'Bounties', p.contractsClaimed)}${
                 stat('⚔️', 'Duels', p.duelsWon)}</div>${districtStrip(p)}`;
         }
+        details = details.replace('<div class="ws-grid">', '<div class="ws-grid">' + awardTiles(p));
         const hex = (PLAYER_SLOTS[p.id] || PLAYER_SLOTS[0]).hex;
         // A tie shares the top place, so both read 1ST.
         const rank = isTie && sameChain(p, winner) ? 0 : i;

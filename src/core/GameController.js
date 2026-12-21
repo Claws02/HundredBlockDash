@@ -48,6 +48,7 @@ import * as DiceReach from './DiceReach.js';
 import * as DicePicker from '../ui/DicePicker.js';
 import { setMinigameRewardScale } from '../AppHost.js';
 import * as ThemeTokens from '../config/ThemeTokens.js';
+import * as Awards from './Awards.js';
 
 // "1 coins" was on screen in every match (RELEASE_AUDIT UX-07).
 const _coins = n => `${n} coin${n === 1 ? '' : 's'}`;
@@ -814,6 +815,7 @@ function _moveThroughGraphNow(player, stepsTotal) {
                     const gateNode = ActiveMap.gateNode();
                     _pendingStepsAfterGate = stepsLeft - 1;
                     player.pos = gateNode;      // position them at the gate
+                    Awards.bump(player, 'spacesMoved');
                     Renderer.animatePlayerHop(player, gateNode, () => {
                         triggerGateChallenge(player);
                     });
@@ -836,6 +838,7 @@ function _moveThroughGraphNow(player, stepsTotal) {
                 _branchGag(nextId, chosenId);
                 _walkThroughJunction(player, nextId, chosenId, () => {
                     player.pos = chosenId;
+                    Awards.bump(player, 'spacesMoved');
                     _checkPassThroughShop(player, chosenId, stepsLeft, advance);
                 });
             }, stepsLeft);
@@ -846,6 +849,7 @@ function _moveThroughGraphNow(player, stepsTotal) {
         stepsLeft--;
         Renderer.animatePlayerHop(player, nextId, () => {
             player.pos = nextId;
+            Awards.bump(player, 'spacesMoved');
             _checkPassThroughShop(player, nextId, stepsLeft, advance);
         });
     }
@@ -1148,6 +1152,7 @@ function _movePlayerHBDNow(p, steps, isForced = false) {
     function hopNext() {
         if (curr === target) { p.pos = target; _announceRealmChange(p, realmBefore); _resolveHBDSpace(p); return; }
         curr += stepDir;
+        Awards.bump(p, 'spacesMoved');
         // Offer shop pass-through on intermediate shop spaces
         if (curr !== target && cfg.shopSpaces.has(curr) && stepDir > 0) {
             Renderer.animatePlayerHop(p, curr, () => {
@@ -1326,9 +1331,9 @@ export function resolveSpaceEffect(p, spaceType, space) {
         }
         // A shield turning a fine into nothing is a good moment too; the seal
         // still stamps, but no coins fall out of it.
-        case 'lose':     { const l = loseCoins(p, FINE_AMOUNT);     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
-        case 'lose_big': { const l = loseCoins(p, BIG_FINE_AMOUNT); Fx.play('finePop', { node: p.pos, seat: p.id, big: true, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
-        case 'trap':     { const l = loseCoins(p, TRAP_AMOUNT);     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'lose':     { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, FINE_AMOUNT);     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'lose_big': { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, BIG_FINE_AMOUNT); Fx.play('finePop', { node: p.pos, seat: p.id, big: true, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
+        case 'trap':     { Awards.bump(p, 'hazardsHit'); const l = loseCoins(p, TRAP_AMOUNT);     Fx.play('finePop', { node: p.pos, seat: p.id, big: false, lost: l > 0 }); return l === 0 ? '🛡️ Shielded!' : `-${l} coins!`; }
         case 'mystery': {
             const ids  = Object.keys(ITEMS);
             const pick = ids[Math.floor(Math.random() * ids.length)];
@@ -2513,6 +2518,7 @@ function _botBuy(p) {
     const pick    = Bot.shopBuy(p, distKey, disc);
     if (pick) {
         p.coins -= Math.ceil(ITEMS[pick].price * disc);
+        Awards.bump(p, 'coinsSpent', Math.ceil(ITEMS[pick].price * disc));
         p.inv.push(pick);
         UIManager.toast(`${p.name} bought ${ITEMS[pick].name}!`, '#a855f7');
         UIManager.updateUI();
@@ -2531,6 +2537,7 @@ function _botPassThroughBuy(p) {
     const pick = Bot.passThroughBuy(p);
     if (!pick) return;
     p.coins -= ITEMS[pick].price;
+    Awards.bump(p, 'coinsSpent', ITEMS[pick].price);
     p.inv.push(pick);
     UIManager.toast(`${p.name} grabbed ${ITEMS[pick].name}!`, '#a855f7');
     UIManager.updateUI();
@@ -2550,6 +2557,7 @@ export function buyItem(itemId, cost) {
         return;
     }
     p.coins -= cost; p.inv.push(itemId);
+    Awards.bump(p, 'coinsSpent', cost);
     p.itemsBought = (p.itemsBought || 0) + 1;
     _checkContract(p, 'buy_item', null, p.itemsBought);
     sfx('buy'); UIManager.toast(`Bought ${ITEMS[itemId].name}!`, '#a855f7');
@@ -2768,7 +2776,8 @@ function _afterDropReturn(p) {
     state.pendingBuyId = null;
     const ret = state.pendingReturnState; state.pendingReturnState = null;
     if (state.pendingShopAfterDrop && state.pendingBuyCost !== null) {
-        p.coins -= state.pendingBuyCost; state.pendingBuyCost = null; state.pendingShopAfterDrop = false;
+        p.coins -= state.pendingBuyCost; Awards.bump(p, 'coinsSpent', state.pendingBuyCost);
+        state.pendingBuyCost = null; state.pendingShopAfterDrop = false;
         // A full-bag purchase completes HERE, not in buyItem — the bounty has to
         // be credited on this path too or buying with three items held never counts.
         p.itemsBought = (p.itemsBought || 0) + 1;

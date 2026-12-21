@@ -104,6 +104,9 @@ export function snapshot(state) {
         // but the effect is a one-off: a client that joined late, or replayed a
         // dropped frame, needs the standing fact as well.
         starNode: state.starNode || null,
+        // Bonus awards (src/core/Awards.js): drawn and paid on the host, so
+        // every phone reveals the same two with the same winners.
+        awards: Array.isArray(state.bonusAwards) ? state.bonusAwards.map(a => ({ ...a, winners: a.winners.slice() })) : null,
     };
 }
 
@@ -132,6 +135,7 @@ function _playerOf(p) {
         shards: p.shards || 0,
         starsBought: p.starsBought || 0,
         shardStars: p.shardStars || 0,
+        aw: p.awardStats ? { ...p.awardStats } : null,
     };
 }
 

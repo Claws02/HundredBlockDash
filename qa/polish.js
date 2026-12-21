@@ -264,6 +264,7 @@ const toPreRoll = async (page, budget = 400) => {
         state.players[0].districtsVisited = { fin: 2, ba: 1, shop: 3, ind: 1 };
         state.players[1].districtsVisited = { fin: 1, ba: 2, shop: 1, ind: 2 };
         WS.calculateWinner();
+        (await import('/src/ui/AwardReveal.js')).finish();   // skip the bonus-award reveal
         return true;
     });
     // The buttons enter on a 1.2s-delayed fadeSlideUp, so they are legitimately
@@ -339,6 +340,7 @@ const toPreRoll = async (page, budget = 400) => {
         state.hbd = { finish: 49 };
         state.players[0].pos = 40; state.players[1].pos = 49;
         WS.calculateWinner();
+        (await import('/src/ui/AwardReveal.js')).finish();   // skip the bonus-award reveal
         const title = (document.querySelector('.win-chart-title') || {}).textContent || '';
         const svg = document.querySelector('#win-chart svg');
         return { title, aria: svg ? svg.getAttribute('aria-label') : '', crown: /CROWN/.test(svg ? svg.innerHTML : '') };

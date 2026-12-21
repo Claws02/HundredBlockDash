@@ -181,6 +181,7 @@ function _apply(s) {
     // the empty three and the live one are drawn differently.
     const starMoved = state.starNode !== (s.starNode ?? null);
     state.starNode    = s.starNode ?? null;
+    state.bonusAwards = Array.isArray(s.awards) ? s.awards.map(a => ({ ...a, winners: (a.winners || []).slice() })) : null;
 
     // Board. Rebuilt in place: the renderer reads `state.board[id].type` and a
     // wholesale replacement would leave any held reference pointing at the old
@@ -333,6 +334,7 @@ function _syncPlayers(list) {
         p.alliesClaimed = np.buddies;
         p.duelsWon = np.duels;
         p.itemsBought = np.bought;
+        if (np.aw) p.awardStats = { ...np.aw };
         p.consecutiveMgWins = np.streak;
         p.cabbieUsedThisRound = np.cab;
         p.stars = np.stars || 0;
