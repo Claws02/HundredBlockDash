@@ -24,29 +24,33 @@ import { SCENE } from '../config/SceneTiming.js';
 const CSS = `
 #buddy-chip {
     position: absolute; top: calc(var(--hud-h) + 50px); left: 50%; transform: translateX(-50%);
-    z-index: 18; pointer-events: none; white-space: nowrap;
-    display: none; align-items: center; gap: 7px;
+    z-index: 18; pointer-events: none;
+    display: none; align-items: center; gap: 8px;
     background: rgba(40,26,2,.9); border: 1.5px solid rgba(251,191,36,.75);
-    border-radius: 999px; padding: 4px 12px 4px 8px;
+    border-radius: 16px; padding: 4px 14px 4px 9px;
     font-family: 'Nunito', system-ui, sans-serif; font-weight: 800;
-    font-size: calc(13px * var(--ts, 1)); color: #fde68a; letter-spacing: .3px;
+    font-size: calc(13px * var(--ts, 1)); color: #fde68a; letter-spacing: .3px; line-height: 1.25;
     box-shadow: 0 0 16px rgba(251,191,36,.28);
-    max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
+    max-width: calc(100vw - 24px);
 }
-#buddy-chip .bc-ic { font-size: calc(17px * var(--ts, 1)); line-height: 1; }
+/* Two short lines rather than one long one: on a phone the single line ran
+   off the edge before it reached the distance, which is the part you need. */
+#buddy-chip .bc-ic { font-size: calc(22px * var(--ts, 1)); line-height: 1; flex: none; }
+#buddy-chip .bc-txt { display: flex; flex-direction: column; min-width: 0; }
+#buddy-chip .bc-l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #buddy-chip .bc-name { color: #fff; }
-#buddy-chip .bc-dist { color: #fbbf24; }
+#buddy-chip .bc-dist { color: #fbbf24; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #buddy-chip .bc-sep { opacity: .5; }
 body[data-hud-mode="solo"] #buddy-chip { top: calc(var(--rival-h) + 50px); }
 body[data-star="1"] #buddy-chip, body[data-tide="1"] #buddy-chip { top: calc(var(--hud-h) + 84px); }
 body[data-hud-mode="solo"][data-star="1"] #buddy-chip,
 body[data-hud-mode="solo"][data-tide="1"] #buddy-chip { top: calc(var(--rival-h) + 84px); }
-body[data-buddy="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 84px); }
-body[data-hud-mode="solo"][data-buddy="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 84px); }
+body[data-buddy="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 98px); }
+body[data-hud-mode="solo"][data-buddy="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 98px); }
 body[data-buddy="1"][data-star="1"] #ui-layer #contracts-strip,
-body[data-buddy="1"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 118px); }
+body[data-buddy="1"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 132px); }
 body[data-hud-mode="solo"][data-buddy="1"][data-star="1"] #ui-layer #contracts-strip,
-body[data-hud-mode="solo"][data-buddy="1"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 118px); }
+body[data-hud-mode="solo"][data-buddy="1"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 132px); }
 .tabletop-p2-turn #buddy-chip { transform: translateX(-50%) rotate(180deg); }
 
 #buddy-arrive {
@@ -138,9 +142,9 @@ export function update() {
         return;
     }
     if (!el) return;
-    const html = `<span class="bc-ic">${i.icon}</span><span class="bc-name">${i.name}</span>`
-        + `<span class="bc-sep">·</span><span>${i.where}</span>`
-        + `<span class="bc-sep">·</span><span class="bc-dist">${_distText(i)}</span>`;
+    const html = `<span class="bc-ic">${i.icon}</span><span class="bc-txt">`
+        + `<span class="bc-l1"><span class="bc-name">${i.name}</span> <span class="bc-sep">·</span> ${i.where}</span>`
+        + `<span class="bc-dist">${_distText(i)}</span></span>`;
     if (html !== _last) { el.innerHTML = html; _last = html; }
     el.style.display = 'flex';
     document.body.dataset.buddy = '1';

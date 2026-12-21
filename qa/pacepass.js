@@ -255,7 +255,8 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
         GC.startPreRoll();
     });
     const upAt = await waitFor(() => page.evaluate(() => window.__arrive.up !== null), 4000, 50);
-    await page.waitForTimeout(1900);
+    await page.waitForTimeout(1000);
+    await shot(page, 'buddy-arrives');
     const mid = await page.evaluate(async () => {
         const { state } = await import('/src/core/GameState.js');
         const { ALLIES } = await import('/src/config/GameConfig.js');
@@ -264,7 +265,6 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
         return { name: ALLIES[b.allyType].name, where: AM.regionName(AM.graph()[b.nodeId].district), text: window.__arrive.text };
     });
     const arriveShot = await buddyInShot(1);
-    await shot(page, 'buddy-arrives');
     ok('c a new buddy: the banner comes up at the start of the round', !!upAt);
     ok('c the banner names the buddy and where they are',
         mid.text.toUpperCase().includes(mid.name.toUpperCase()) && mid.text.includes(mid.where), `"${mid.text}"`);
@@ -283,12 +283,14 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
         window.__QA.setAutoAckResults(false);
         window.__QA.setMinigameFastResolve(3000);
         const { state } = await import('/src/core/GameState.js');
-        state.players[1].isBot = true;
+        // Both seats bots: every turn is a bot turn, nobody taps any card.
+        state.players.forEach(p => { p.isBot = true; });
+        (await import('/src/core/GameController.js')).startPreRoll();
     });
     const cards = [];
     let open = null, botTurns = 0, lastActive = -1, pictured = false;
     const t0 = Date.now();
-    while (Date.now() - t0 < 240000 && cards.length < 3) {
+    while (Date.now() - t0 < 360000 && cards.length < 3) {
         await page.evaluate(() => window.__QA.step()).catch(() => {});
         const s = await page.evaluate(async () => {
             const { state } = await import('/src/core/GameState.js');

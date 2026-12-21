@@ -25,7 +25,7 @@ import { ALLIES } from '../config/GameConfig.js';
 const H = 18;            // pillar height in world units
 const ICON_Y = H + 1.6;  // the icon floats just above it
 const ICON_S = 3.4;      // icon size in the follow view
-const ICON_S_MAP = 8.5;  // and in the map view
+const ICON_S_MAP = 14;   // and in the map view, where the board is small
 
 let _geo = null;         // { pillar, core, ripple }
 let _mat = null;         // { pillar, core, ripple }
