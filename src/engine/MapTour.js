@@ -5,11 +5,16 @@
 // the order a player will meet it: the start, the Star (or the golden spaces),
 // a shop, a junction and its roads, a moving space, a hazard, the gate, and the
 // finish. Each stop gets a highlight ring and a caption that says what the
-// thing means for the player. The camera arrives first, then the caption holds
-// for 4-5 s (longer lines hold longer), so it can actually be read: the first
-// version gave each stop about two seconds and players came out of it not
-// knowing where anything was. A tap moves on one stop; SKIP goes straight to
-// the first turn.
+// thing means for the player. The camera arrives first, then the caption STAYS
+// until the player taps: a tap moves on exactly one stop, SKIP goes straight to
+// the first turn. (Caleb, Dec 21: "if a player taps the screen that's when the
+// thing will move to the next one. I couldn't read all of them that quickly."
+// Timed holds of 4-5 s were still too fast for some captions.) After ~2 s the
+// "Tap for the next stop" hint starts to pulse gently, so nobody sits there
+// wondering whether it is stuck.
+//
+// A match with nobody at this phone to tap — every seat a bot — still runs on
+// timed holds (4-5 s a stop), so a bots-only table never waits on nobody.
 //
 // Built on the live scene: no new geometry beyond three pooled rings, nothing
 // allocated per frame, and the steps ride Renderer's own animation list, so the
@@ -33,13 +38,23 @@ import { MAP_REGISTRY } from '../config/MapRegistry.js';
 import { ALLIES, SPACE_META, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT, GATE_NUM_DICE, HBD_FINISH_BONUS, HBD_DEFAULT_CONFIG } from '../config/GameConfig.js';
 import { TILE_TOP } from './TokenRest.js';
 
-// Seconds. The camera flies (FLY), then the caption holds. A caption holds
-// HOLD_MIN, plus a little per word past the first dozen, up to HOLD_MAX, so a
-// long line gets the time it needs. The overview holds a little longer: it is
-// the first look at the map. Reduce Motion cuts, so its holds carry the flight
-// time too. Every stop is tap-to-advance, so a player who has read it never
-// waits.
-const T = { OVERVIEW: 4.6, FLY: 1.0, HOLD_MIN: 3.9, HOLD_MAX: 5.4, PER_WORD: 0.13, CUT_EXTRA: 0.4 };
+// Seconds. The camera flies (FLY), then the caption holds until a tap. The
+// timed holds below are only for a table of bots (nobody to tap): HOLD_MIN, plus
+// a little per word past the first dozen, up to HOLD_MAX; the overview a little
+// longer. Reduce Motion cuts, so its holds carry the flight time too. RING_IN
+// is how long the rings take to fade in; HINT_PULSE is when the tap hint starts
+// to pulse.
+const T = { OVERVIEW: 4.6, FLY: 1.0, HOLD_MIN: 3.9, HOLD_MAX: 5.4, PER_WORD: 0.13, CUT_EXTRA: 0.4, RING_IN: 1.0, HINT_PULSE: 2.0 };
+// A tap-held stop's animation step never runs out on its own (a tap ends it).
+const TAP_HOLD = 1e9;
+
+// Nobody at this phone can tap: every seat is a bot (a demo table). A phone that
+// joined a match always has its own player on it.
+function _autoAdvance() {
+    if (state.netReplica) return false;
+    const ps = state.players || [];
+    return ps.length > 0 && ps.every(p => p && p.isBot);
+}
 // Overview + up to 10 stops. A board has at most ten kinds to show.
 const MAX_STOPS = 11;
 // What goes first when a board has more to show than that.
@@ -253,20 +268,23 @@ function _overlay() {
 #map-tour .mt-line { font-family: 'Nunito', system-ui, sans-serif; font-weight: 700; font-size: 15px; color: #e8e6f2; line-height: 1.3; }
 #map-tour .mt-cap { flex-wrap: wrap; overflow: hidden; }
 #map-tour .mt-body { flex: 1; min-width: 0; }
-#map-tour .mt-hint { flex-basis: 100%; text-align: right; margin-top: -2px; font-family: 'Nunito', system-ui, sans-serif;
-    font-weight: 800; font-size: 12px; letter-spacing: .5px; color: rgba(245,200,66,.85); }
-#map-tour .mt-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--gold, #f5c842);
-    opacity: .7; transform-origin: left center; transform: scaleX(1); }
+#map-tour .mt-hint { flex-basis: 100%; text-align: right; margin-top: 2px; font-family: 'Nunito', system-ui, sans-serif;
+    font-weight: 900; font-size: 14px; letter-spacing: .5px; color: var(--gold, #f5c842); }
+#map-tour .mt-hint b { display: inline-block; padding: 3px 12px; border-radius: 12px; font-weight: 900;
+    background: rgba(245,200,66,.16); border: 1px solid rgba(245,200,66,.55); }
+#map-tour .mt-hint.mt-pulse b { animation: mt-pulse 1.6s ease-in-out infinite; }
+@keyframes mt-pulse { 0%, 100% { opacity: .78; transform: scale(1); } 50% { opacity: 1; transform: scale(1.06); background: rgba(245,200,66,.3); } }
 #map-tour .mt-dots { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 6px;
     bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
 #map-tour .mt-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); }
 #map-tour .mt-dots i.on { background: var(--gold, #f5c842); }
-body.reduce-motion #map-tour .mt-cap { transition: none; }`;
+body.reduce-motion #map-tour .mt-cap { transition: none; }
+body.reduce-motion #map-tour .mt-hint.mt-pulse b { animation: none; }`;
     document.head.appendChild(css);
     const el = document.createElement('div');
     el.id = 'map-tour';
     el.innerHTML = `<button class="mt-skip" id="btn-map-tour-skip" type="button" aria-label="Skip the map tour">SKIP ▸▸</button>
-        <div class="mt-cap" role="status" aria-live="polite"><span class="mt-ic"></span><span class="mt-body"><div class="mt-title"></div><div class="mt-line"></div></span><div class="mt-hint">Tap for the next stop ▸</div><i class="mt-bar"></i></div>
+        <div class="mt-cap" role="status" aria-live="polite"><span class="mt-ic"></span><span class="mt-body"><div class="mt-title"></div><div class="mt-line"></div></span><div class="mt-hint"><b>Tap for the next stop ▸</b></div></div>
         <div class="mt-dots"></div>`;
     document.body.appendChild(el);
     const skip = el.querySelector('.mt-skip');
@@ -277,29 +295,20 @@ body.reduce-motion #map-tour .mt-cap { transition: none; }`;
     skip.addEventListener('click', onSkip);
     _ui = { el, cap: el.querySelector('.mt-cap'), ic: el.querySelector('.mt-ic'), title: el.querySelector('.mt-title'),
             line: el.querySelector('.mt-line'), dots: el.querySelector('.mt-dots'),
-            hint: el.querySelector('.mt-hint'), bar: el.querySelector('.mt-bar'), barStep: -1 };
+            hint: el.querySelector('.mt-hint') };
     return _ui;
 }
 
 function _showCaption(c, idx, total) {
     const u = _overlay();
     u.ic.textContent = c.ic || ''; u.title.textContent = c.title || ''; u.line.textContent = c.line || '';
-    u.hint.textContent = idx >= total - 1 ? 'Tap to start ▸' : 'Tap for the next stop ▸';
-    _bar(1);
+    u.hint.firstChild.textContent = idx >= total - 1 ? 'Tap to start ▸' : 'Tap for the next stop ▸';
+    u.hint.classList.remove('mt-pulse');
     u.cap.classList.remove('mt-out');
     if (u.dots.childElementCount !== total) u.dots.innerHTML = '<i></i>'.repeat(total);
     for (let i = 0; i < u.dots.children.length; i++) u.dots.children[i].classList.toggle('on', i === idx);
 }
 
-// The time left on a stop, as a draining line under the caption. Written only
-// when it moves a visible step, so a slow phone is not restyling every frame.
-function _bar(left) {
-    if (!_ui) return;
-    const k = Math.max(0, Math.min(40, Math.round(left * 40)));
-    if (k === _ui.barStep) return;
-    _ui.barStep = k;
-    _ui.bar.style.transform = `scaleX(${k / 40})`;
-}
 
 // ---- Camera poses ------------------------------------------------------------------
 
@@ -409,16 +418,22 @@ function _step(run, i) {
         if (!_owns(run)) { _end(run, false); return; }
         cam.position.copy(run.toPos); cam.quaternion.copy(run.toQuat);
         _showCaption(cap, i, run.stops.length);
-        const dur = _holdFor(i, cap, calm);
-        run.holdDur = dur; run.holdAt = performance.now();
-        Renderer.getActiveAnims().push({ obj: { v: 0 }, start: { v: 0 }, to: { v: 1 }, dur, isTour: true, isTourHold: true,
-            onUpdate: (p) => {
+        // Held until a tap, unless nobody here can tap (a table of bots).
+        const timed = _autoAdvance();
+        const dur = timed ? _holdFor(i, cap, calm) : TAP_HOLD;
+        run.holdDur = dur; run.tapOnly = !timed; run.holdAt = performance.now();
+        let pulsed = false;
+        const step = { obj: { v: 0 }, start: { v: 0 }, to: { v: 1 }, dur, isTour: true, isTourHold: true,
+            onUpdate: () => {
                 if (!_owns(run)) return;
-                _bar(1 - p);
+                // Seconds on this stop, from the animation's own clock (it stands
+                // still while the match is paused).
+                const t = step.t || 0;
+                if (!pulsed && !timed && _ui && performance.now() - run.holdAt >= T.HINT_PULSE * 1000) { pulsed = true; _ui.hint.classList.add('mt-pulse'); }
                 // Fade the rings in, then a slow breath (a still ring under Reduce Motion).
-                const a = Math.min(1, p * 4);
+                const a = Math.min(1, t / T.RING_IN);
                 // The junction is shot from further back, so its rings are drawn bigger.
-                const s = (kind === 'junction' ? 1.8 : 1) * (calm ? 1 : 1 + 0.1 * Math.sin(p * Math.PI * 3));
+                const s = (kind === 'junction' ? 1.8 : 1) * (calm ? 1 : 1 + 0.1 * Math.sin(t * 2.2));
                 for (let k = 0; k < _rings.length; k++) {
                     const r = _rings[k];
                     if (!r.visible) continue;
@@ -426,7 +441,8 @@ function _step(run, i) {
                     r.scale.setScalar(s);
                 }
             },
-            onComplete: () => _step(run, i + 1) });
+            onComplete: () => _step(run, i + 1) };
+        Renderer.getActiveAnims().push(step);
     };
     // The first stop is where the camera already is; Reduce Motion cuts.
     if (i === 0 || calm) { hold(); return; }
@@ -513,8 +529,17 @@ export function junctionRoads(jn) { return _roadEnds(jn); }
 /** The stop on screen now, [kind, node, type] (for the probe). */
 export function currentStop() { return _run ? _run.stops[_run.i] : null; }
 
-/** Where the tour is: stop index, stop count, and the caption hold in seconds (for the probe). */
-export function progress() { return _run ? { i: _run.i, n: _run.stops.length, hold: _run.holdDur || 0 } : null; }
+/**
+ * Where the tour is (for the probe): stop index, stop count, whether the stop
+ * waits for a tap (`tapOnly`), the timed hold in seconds when it does not
+ * (0 when it does), and the seconds this stop's caption has been up.
+ */
+export function progress() {
+    if (!_run) return null;
+    const a = Renderer.getActiveAnims().find(x => x.isTourHold);
+    return { i: _run.i, n: _run.stops.length, tapOnly: !!_run.tapOnly,
+             hold: _run.tapOnly ? 0 : (_run.holdDur || 0), up: a ? +(a.t || 0).toFixed(2) : 0 };
+}
 
 /** A stop's caption, as the tour would show it (for the probe). */
 export function captionFor(stop) { return _caption(stop); }

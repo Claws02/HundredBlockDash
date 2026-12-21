@@ -53,6 +53,7 @@ jobs:
           if want cityview;  then node qa/cityview.js            || echo "cityview failed"; fi
           if want districts; then node qa/districts.js           || echo "districts failed"; fi
           if want crowd;     then node qa/crowd.js             || echo "crowd failed"; fi
+          if want flowholds; then node qa/flowholds.js         || echo "flowholds failed"; fi
           if want pacepass;  then node qa/pacepass.js          || echo "pacepass failed"; fi
           if want mgtrim;    then node qa/mgtrim.js            || echo "mgtrim failed"; fi
           if want inventory; then node qa/inventory.js         || echo "inventory failed"; fi

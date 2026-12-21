@@ -33,6 +33,7 @@ import * as Renderer from '../engine/Renderer.js';
 import * as SetPieces from '../engine/SetPieces.js';
 import * as Settings from './Settings.js';
 import * as Fx from '../engine/Fx.js';
+import * as PassHold from './PassHold.js';
 import * as MapTour from '../engine/MapTour.js';
 import * as Physics from '../engine/Physics.js';
 import * as UIManager from '../ui/UIManager.js';
@@ -444,6 +445,7 @@ export function startGame(resume = null) {
     if (state.gameStarted) return;
     _measureShareDevice();
     Director.reset();          // no beat from a previous match may fire into this one
+    Renderer.setFollowSeat(null);   // a tide drag cut short must not keep the camera on its seat
     _gateFromTurnStart = false;
     _pendingStepsAfterGate = 0;
     _forcedRoute = null;
@@ -686,14 +688,27 @@ export function startPreRoll() {
             UIManager.showTideBanner(t.level, !!t.treasure, washed.length);
             sfx(t.level === 'low' ? 'coin_gain' : 'land_bad');
             if (!washed.length) { Director.hold('TIDE_TURN', startPreRoll); return; }
+            // Each drag is WATCHED: the camera goes to the player being washed
+            // back (who need not be the one whose turn is next), settles on
+            // them, follows the drag, holds on where they ended up, and only
+            // then moves on. It used to stay on the active player while the
+            // other token was dragged somewhere off screen.
             const carry = (i) => {
                 if (!state.gameStarted) return;
-                if (i >= washed.length) { UIManager.updateUI(); Director.hold('TIDE_TURN', startPreRoll); return; }
+                if (i >= washed.length) {
+                    Fx.play('follow', { seat: null });     // back to whoever's turn it is, eased
+                    UIManager.updateUI(); Director.hold('TIDE_TURN', startPreRoll); return;
+                }
                 const w = washed[i], wp = state.players[w.seat];
-                wp.pos = w.to;
-                wp._lastDistrictEntered = null;
+                Fx.play('follow', { seat: w.seat });
                 UIManager.toast(`🌊 The tide washed ${wp.name} back to the island.`, '#22d3ee', { urgent: true });
-                Fx.play('forcedTravel', { seat: w.seat, to: w.to, path: w.path, style: 'drag' }, () => carry(i + 1));
+                Director.hold('PASS_RESUME', () => {
+                    if (!state.gameStarted) return;
+                    wp.pos = w.to;
+                    wp._lastDistrictEntered = null;
+                    Fx.play('forcedTravel', { seat: w.seat, to: w.to, path: w.path, style: 'drag' },
+                        () => Director.hold('PASS_RESUME', () => carry(i + 1)));
+                });
             };
             Director.wait(900, () => carry(0));
             return;
@@ -1057,26 +1072,32 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
             // Landing exactly on one of four HQs on a 60-node ring was a coin
             // flip you had no control over; now the reward is for choosing the
             // route that goes through the district.
+            //
+            // The token STOPS here while it pays (PassHold): it used to toast
+            // and walk straight on, and on a first visit the crane shot kept
+            // the camera at the HQ while the token walked out of it.
             const dist   = ActiveMap.regionOf(nodeId);
             const before = player.districtsVisited[dist] || 0;
-            _onDistrictHQReached(player, dist);
-            const bonus = before === 0 ? DISTRICT_HQ_FIRST_BONUS : DISTRICT_HQ_REVISIT_BONUS;
+            const coins0 = player.coins;
+            _onDistrictHQReached(player, dist, { passing: true });
             const info  = HQ_META[dist] || { name: 'HQ', icon: '🏛️' };
-            UIManager.toast(`${info.icon} Passed ${info.name} — +${bonus} coins!`, '#fbbf24');
             UIManager.animateCoinDisplay(player.id, player.coins);
-            sfx('coin_gain');
-            next();
+            UIManager.updateUI();
+            PassHold.hold(player, { kind: 'hq', amount: player.coins - coins0, crane: before === 0,
+                icon: info.icon, title: info.name.toUpperCase(),
+                line: before === 0 ? 'First visit: the big payout.' : 'Passing pays every time.', color: '#fbbf24' }, next);
             return;
         }
 
         if (step === 'light') {
             // Tidal Isles: Lantern Rock pays for passing it, like a Harbour.
-            const n = Tide.lighthouseCoins();
-            earnCoins(player, n);
-            UIManager.toast(`🗼 Lantern Rock: +${n} coins!`, '#22d3ee');
+            // The token stops on the rock while it pays (PassHold).
+            const coins0 = player.coins;
+            earnCoins(player, Tide.lighthouseCoins());
             UIManager.animateCoinDisplay(player.id, player.coins);
-            sfx('coin_gain');
-            next();
+            UIManager.updateUI();
+            PassHold.hold(player, { kind: 'light', amount: player.coins - coins0, icon: '🗼', title: 'LANTERN ROCK',
+                line: 'Passing the lighthouse pays.', color: '#22d3ee' }, next);
             return;
         }
 
@@ -1085,7 +1106,10 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
             // minigame (Caleb: "they should just steal the buddy"). It used to
             // need an exact landing, then an offer and a Buddy Draw; now the
             // walk itself is the steal, for bots and people alike.
-            _stealBuddy(player, mark, next);
+            // The token stays on the square until the buddy has hopped over
+            // and the moment has been up for its beat (PASS_ACTION).
+            Director.begin('PASS_ACTION');
+            _stealBuddy(player, mark, () => Director.after('PASS_ACTION', next));
             return;
         }
 
@@ -1094,7 +1118,16 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
             // BUDDY SPACE is enough to challenge for them.
             if (!state.allyOnMap || state.allyOnMap.nodeId !== nodeId) { next(); return; }
             state.gameState = 'ACKNOWLEDGE';
-            _offerAllyEncounter(player, next);
+            // Back from the encounter (a card, a minigame): the board is
+            // shown again with the token on the buddy's space, and it stands
+            // there while the camera settles before the walk goes on, rather
+            // than already being on its way as the board comes back.
+            const t0 = performance.now();
+            _offerAllyEncounter(player, () => {
+                if (performance.now() - t0 < 400) { next(); return; }   // a bot passed it by: nothing was shown
+                if (state.cameraState === 'CINEMATIC') Renderer.easeBackToFollow();
+                Director.hold('PASS_RESUME', next);
+            });
             return;
         }
 
@@ -1111,8 +1144,12 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
                 // and then the rest of this bot's walk carried on under them —
                 // landing, resolving and ending the turn a second time. One seat
                 // lost its turn every time a bot walked past a City shop.
-                _botBuy(player);
-                Director.wait(BOT_THINK.SHOP, next);
+                // The bot stands at the shop while what it bought is on screen
+                // (PassHold); its line used to wait for the landing.
+                const pick = _botBuy(player, { quiet: true });
+                PassHold.hold(player, { kind: 'shop', icon: '🛍️', title: 'ITEM SHOP',
+                    line: pick ? `${player.name} bought ${ITEMS[pick].name}.` : `${player.name} looked, and bought nothing.`,
+                    color: '#a855f7' }, next);
             });
             return;
         }
@@ -1266,9 +1303,12 @@ function _movePlayerHBDNow(p, steps, isForced = false) {
         if (curr !== target && cfg.shopSpaces.has(curr) && stepDir > 0) {
             Renderer.animatePlayerHop(p, curr, () => {
                 if (p.isBot) {
-                    // Inline buy — must NOT call openShop/finishTurn mid-movement
-                    if (Bot.shopPassThrough()) _botPassThroughBuy(p);
-                    Director.wait(300, hopNext);   // Director, so pause and reset cover it
+                    // Inline buy — must NOT call openShop/finishTurn mid-movement.
+                    // A buy holds the token at the shop with what it bought on
+                    // screen (PassHold); walking past without one is a short beat.
+                    const pick = Bot.shopPassThrough() ? _botPassThroughBuy(p, { quiet: true }) : null;
+                    if (pick) PassHold.hold(p, { kind: 'shop', icon: '🛍️', title: 'SHOP', line: `${p.name} grabbed ${ITEMS[pick].name}.`, color: '#a855f7' }, hopNext);
+                    else Director.wait(300, hopNext);   // Director, so pause and reset cover it
                 } else {
                     _passThroughResumeHop = hopNext;
                     state.pendingShopDistrict = hbdShopKey(curr);
@@ -1406,7 +1446,7 @@ export function resolveSpace(p) {
                 });
             }
         });
-        if (unboxAt) Fx.play('mysteryUnbox', { node: p.pos, seat: p.id }, () => { Renderer.endCinematic(); thenShow(); });
+        if (unboxAt) Fx.play('mysteryUnbox', { node: p.pos, seat: p.id }, () => { Renderer.easeBackToFollow(); thenShow(); });
         // The Boost's speed burst is on the board, and the card's backdrop
         // would hide it: the card comes up once its dash is done.
         else if (boostAt) Fx.play('boostBurst', { seat: p.id, node: p.pos }, thenShow);
@@ -1646,7 +1686,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
             // minigame — the bot-duel card tells it (_startDuel → _botDuel).
             if (_botOnlyDuel(p, foe)) { _startDuel(p, Bot.duelBet(p, foe)); return null; }
             Fx.play('duelFaceoff', { a: p.id, b: foe.id }, () => {
-                Renderer.endCinematic();
+                Renderer.easeBackToFollow();
                 if (state.gameState !== 'ACKNOWLEDGE') return;
                 if (p.isBot) _startDuel(p, Bot.duelBet(p, foe));
                 else Director.hold('DUEL_OPEN', () => _openDuelModal(p));
@@ -1670,7 +1710,7 @@ function _playSetPiece(run, title, message, p, tier) {
         if (finished) return;
         finished = true;
         SetPieces.clearSetPieces();
-        Renderer.endCinematic();
+        Renderer.easeBackToFollow();
         UIManager.updateUI();
         if (state.gameState !== 'ACKNOWLEDGE') return;
         ModalManager.showMessage(title, message, '', { tier: tier || 'owner',
@@ -1699,7 +1739,9 @@ function _playSwap(p, opp, message) {
         // both tokens at y 0, inside the tile, and on top of anyone else there.)
         Renderer.placeToken(p, p.pos);
         Renderer.placeToken(opp, opp.pos);
-        Renderer.snapCameraToActive();
+        // No snap: the follow camera eases from the saucer's last shot to the
+        // mover's new space (endSwapCinematic handed it back).
+        Renderer.easeBackToFollow();
         UIManager.updateUI();
         if (state.gameState !== 'ACKNOWLEDGE') return;
         ModalManager.showMessage('SWAP ZONE', message, '🛸', { tier: 'shared', kind: 'swap_space', coins: 0 });
@@ -2529,8 +2571,10 @@ export function closeGate() {
     const p   = state.players[pid];
     // The gate overlay owned the whole screen; put the camera back on the player
     // before anything moves, or the token walks off-frame while the follow
-    // camera lerps after it at 0.055/frame.
-    Renderer.snapCameraToActive();
+    // camera lerps after it at 0.055/frame. Eased, not cut (Dec 21): the gate
+    // shot is beside the token, and every way on from here holds a beat
+    // (GATE_RESUME, or the card) in which the camera arrives.
+    Renderer.resetCameraSmoothing();
     UIManager.orientTo(p.id);
     state.gameState = 'ACKNOWLEDGE';
 
@@ -2645,7 +2689,8 @@ function _noteShopVisit(p) {
 // A bot's purchase at the shop it is standing in. Buys at most one item and
 // touches nothing else: no state change, no turn end. Shared by the landing
 // shop (which then ends the turn) and the pass-through shop (which walks on).
-function _botBuy(p) {
+// Returns what it bought (or null). `quiet`: the caller shows it instead.
+function _botBuy(p, { quiet = false } = {}) {
     const distKey = state.pendingShopDistrict || 'ring';
     const disc    = BoardEvents.shopRate(state.pendingShopDiscount || 1.0);
     const pick    = Bot.shopBuy(p, distKey, disc);
@@ -2654,9 +2699,10 @@ function _botBuy(p) {
         p.coins -= cost;
         Awards.bump(p, 'coinsSpent', cost);
         p.inv.push(pick);
-        UIManager.toast(`${p.name} bought ${ITEMS[pick].name}!`, '#a855f7');
+        if (!quiet) UIManager.toast(`${p.name} bought ${ITEMS[pick].name}!`, '#a855f7');
         UIManager.updateUI();
     }
+    return pick || null;
 }
 
 // A bot LANDED on a shop: buy, then the turn is over.
@@ -2667,15 +2713,16 @@ function _botShop(p) {
 }
 
 // Used only for HBD bot pass-through shops — does NOT call finishTurn
-function _botPassThroughBuy(p) {
+function _botPassThroughBuy(p, { quiet = false } = {}) {
     const pick = Bot.passThroughBuy(p);
-    if (!pick) return;
+    if (!pick) return null;
     const cost = BoardEvents.priceAt(ITEMS[pick].price, BoardEvents.shopRate(1));
     p.coins -= cost;
     Awards.bump(p, 'coinsSpent', cost);
     p.inv.push(pick);
-    UIManager.toast(`${p.name} grabbed ${ITEMS[pick].name}!`, '#a855f7');
+    if (!quiet) UIManager.toast(`${p.name} grabbed ${ITEMS[pick].name}!`, '#a855f7');
     UIManager.updateUI();
+    return pick;
 }
 
 export function buyItem(itemId, cost) {
@@ -2749,9 +2796,9 @@ function _offerStar(player, nodeId, cont) {
     // softens the only moment on the board with real teeth. It is still SAID,
     // because walking past a Star in silence reads as a bug.
     if (player.coins < price) {
-        UIManager.toast(`⭐ The bond is ${price} — ${player.name} has ${player.coins}.`,
-            '#f59e0b', { urgent: true });
-        Director.hold('PASSTHROUGH', cont);
+        // The token stands at the Office while it is said (PassHold).
+        PassHold.hold(player, { kind: 'star', icon: '⭐', title: 'THE STAR',
+            line: `The bond is ${price} — ${player.name} has ${player.coins}.`, color: '#f59e0b' }, cont);
         return;
     }
 
@@ -2809,14 +2856,16 @@ function _buyStar(player, nodeId, cont) {
 
     const region = ActiveMap.regionName(ActiveMap.regionOf(result.to));
     Fx.play('starClaim', { seat: player.id, node: nodeId, to: result.to, stars: result.stars }, () => {
-        Renderer.endCinematic();
+        // The comet took the camera across the board: ease it back to the
+        // buyer (never a cut) and let it arrive before the walk goes on.
+        Renderer.easeBackToFollow();
         state.cameraState = 'FOLLOW';
         UIManager.toast(
             `⭐ ${player.name} pins on Star ${result.stars}! −${result.price} coins · the next is at the ${region} Office`,
             '#fbbf24', { urgent: true });
         UIManager.updateUI();
         Renderer.drawTiles();
-        cont();
+        Director.hold('PASS_RESUME', cont);
     });
 }
 
@@ -2841,7 +2890,7 @@ function _awardShard(player, reason, then) {
     }
     _checkContract(player, 'buy_star', null, player.starsBought);
     Fx.play('shardFuse', { seat: player.id, stars: r.stars }, () => {
-        Renderer.endCinematic();
+        Renderer.easeBackToFollow();
         state.cameraState = 'FOLLOW';
         UIManager.toast(`⭐ Four Shards fuse — ${player.name} pins on Star ${r.stars}!`, '#fbbf24', { urgent: true });
         UIManager.updateUI();
@@ -2995,7 +3044,7 @@ function _applyItemEffect(p, itemId, isBot, override) {
         Fx.play('swap', { a: p.id, b: opp.id }, () => {
             Renderer.placeToken(p, p.pos);
             Renderer.placeToken(opp, opp.pos);
-            Renderer.snapCameraToActive();
+            Renderer.easeBackToFollow();     // eased to the new space, never a cut
             state.gameState = resume;
             UIManager.updateUI();
             if (resume === 'PRE_ROLL') {
@@ -3111,7 +3160,8 @@ export function confirmCustomDice(num) {
 // DISTRICT TRACKING & SCORING
 // ============================================================
 
-function _onDistrictHQReached(p, district) {
+// `passing`: the walk's pass hold plays the payout (PassHold), so no effect here.
+function _onDistrictHQReached(p, district, { passing = false } = {}) {
     if (!district || !ActiveMap.regionKeys().includes(district)) return;
     p.districtsVisited[district] = (p.districtsVisited[district] || 0) + 1;
     const visits = p.districtsVisited[district];
@@ -3120,7 +3170,8 @@ function _onDistrictHQReached(p, district) {
     // The single biggest coin event in the game. A first visit gets the crane
     // shot; a revisit is worth a third as much and gets a coin spray instead —
     // frequency sets the budget, and you can pass the same HQ every lap.
-    if (visits === 1 && p.mesh) Fx.play('hqPayout', { seat: p.id, amount: bonus }, () => Renderer.endCinematic());
+    if (passing) { /* PassHold plays it, with the token stopped on the HQ */ }
+    else if (visits === 1 && p.mesh) Fx.play('hqPayout', { seat: p.id, amount: bonus }, () => Renderer.easeBackToFollow());
     else if (p.mesh) Fx.play('coinPop', { node: p.pos, seat: p.id, big: true });
     p.districtHQsThisLoop.add(district);
     _checkContract(p, 'visit_hq', district);

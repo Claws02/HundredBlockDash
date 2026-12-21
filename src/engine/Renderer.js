@@ -2170,11 +2170,10 @@ export function endSwapCinematic() {
         p.mesh.scale.setScalar(1);
         placeToken(p);
     });
-    if (state.cameraState === 'CINEMATIC') {
-        state.cameraState = 'FOLLOW';
-        resetCameraSmoothing();
-        snapCameraToActive();
-    }
+    // The saucer finishes over the square the mover LEFT, which can be the far
+    // side of the board from where the mover now stands. The follow camera
+    // carries the view there in its lifted transit rather than cutting to it.
+    easeBackToFollow();
 }
 
 // ============================================================
@@ -2217,6 +2216,30 @@ export function endCinematic() {
     resetCameraSmoothing();
     snapCameraToActive();
 }
+
+// Hand the camera back WITHOUT a cut, for a set piece that ends while play is
+// still going on around the token (the HQ crane mid-walk, the Star's comet, a
+// landing's set piece under its card). The follow camera picks up from wherever
+// the shot left it: an ordinary ease when it is close, its lifted transit when
+// it is far (CAM_CUT). Caleb, Dec 21: "the game should never have random cuts
+// to new areas, it should all flow together."
+export function easeBackToFollow() {
+    if (state.cameraState !== 'CINEMATIC') return;
+    state.cameraState = 'FOLLOW';
+    resetCameraSmoothing();
+}
+
+// Who the follow camera follows. Normally the player whose turn it is; the
+// tide washing ANOTHER player back off a sandbar at the start of a round points
+// it at them for their drag, then hands it back (Fx 'forcedTravel' with
+// follow). Null is the active player.
+let _followSeat = null;
+export function setFollowSeat(seat) {
+    _followSeat = (typeof seat === 'number' && state.players[seat]) ? seat : null;
+    _catchUp = 0;
+}
+export function followSeat() { return _followSeat; }
+function _followed() { return state.players[_followSeat != null ? _followSeat : state.activePlayer]; }
 
 // Total run time, so the caller can size its beat from the animation rather
 // than guessing a number that then drifts out of sync with it.
@@ -3017,7 +3040,7 @@ function _loop(ts) {
 
     const cs = state.cameraState;
     if (cs === 'FOLLOW') {
-        const p = state.players[state.activePlayer];
+        const p = _followed();
         if (p?.mesh?.position && camera) {
             const raw = _rawHeading(p);
             if (raw) {
@@ -6913,6 +6936,7 @@ export function cleanup() {
     _tileIcons.length = 0;
     floatingIcons.length = 0;
     activeAnims.length = 0;
+    _followSeat = null;
     if (renderer) { renderer.dispose(); renderer = null; }
 }
 

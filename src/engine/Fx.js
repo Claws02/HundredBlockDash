@@ -29,6 +29,7 @@ import * as Renderer from './Renderer.js';
 import * as Scenes from '../ui/Scenes.js';
 import * as BotDuelCard from '../ui/BotDuelCard.js';
 import * as MapTour from './MapTour.js';
+import * as PassMoment from './PassMoment.js';
 import { state } from '../core/GameState.js';
 import { ALLIES } from '../config/GameConfig.js';
 import * as UIManager from '../ui/UIManager.js';
@@ -88,6 +89,10 @@ const FX = {
         SetPieces.buddySteal(thief, victim, a.type, done || (() => {}));
     },
     hqPayout:     (a, done) => { _crowd(a.seat, 'slump'); SetPieces.hqPayout(_seat(a.seat), a.amount, done || (() => {})); },
+    // A token stopped mid-walk for something (core/PassHold.js): the payout or
+    // glow on it, and the callout naming it and the amount. Named by seat and
+    // plain values; `done(tookCamera)` is the host's.
+    passHold:     (a, done) => PassMoment.play(a, done),
     duelFaceoff:  (a, done) => SetPieces.duelFaceoff(_seat(a.a), _seat(a.b), done || (() => {})),
     swap:         (a, done) => Renderer.playSwapCinematic(_seat(a.a), _seat(a.b), done || (() => {})),
     // Moving spaces. Named by seat and node ids, so a phone that joined flies
@@ -95,6 +100,9 @@ const FX = {
     // rules (p.pos) only when its own copy lands; a client's copy is the look.
     boostBurst:   (a, done) => SetPieces.boostBurst(_seat(a.seat), done || (() => {})),
     forcedTravel: (a, done) => SetPieces.forcedTravel(_seat(a.seat), a.to, a.path, a.style, done || (() => {})),
+    // Point the follow camera at a seat that is not the one whose turn it is
+    // (the tide washing someone back off a sandbar), or back ({ seat: null }).
+    follow:       (a, done) => { Renderer.setFollowSeat(a.seat); done && done(); },
     // Star Territory. Both are named entirely by DATA a client can resolve on
     // its own — a seat, two node ids — so the comet crosses every device's
     // board, which is the whole point of beat 4: it is how the OTHER player

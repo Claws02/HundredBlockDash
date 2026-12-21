@@ -330,6 +330,34 @@ export function hqPayout(player, amount, onDone) {
 
 
 // ---------------------------------------------------------------------------
+// 🪙 PASS PAYOUT — coins rain onto a token that stopped mid-walk     ~1.5 s
+// ---------------------------------------------------------------------------
+// An HQ revisit, a Harbour, Lantern Rock: the token stands on the space for a
+// beat (core/PassHold.js) and this plays on it — a short shaft of light in the
+// space's colour and coins dropping into the token. No camera: the follow
+// camera is already on the token, which is the point (nothing cuts away while
+// the walk is paused). Reduce motion: the coins without the shaft.
+export function passPayout(player, amount, color) {
+    if (!player?.mesh || !getScene()) return;
+    const at = player.mesh.position.clone().setY(0);
+    const dur = 1.5;
+    if (!_calm()) {
+        const shaft = _add(new THREE.Mesh(
+            new THREE.CylinderGeometry(1.6, 1.0, 12, 18, 1, true),
+            new THREE.MeshBasicMaterial({ color: color || 0xfbbf24, transparent: true, opacity: 0,
+                                          side: THREE.DoubleSide, depthWrite: false,
+                                          blending: THREE.AdditiveBlending })));
+        shaft.position.copy(at).setY(6);
+        _beat(dur, (pr) => {
+            shaft.material.opacity = Math.sin(Math.min(1, pr * 1.3) * Math.PI) * 0.3;
+            shaft.rotation.y = pr * 3;
+        }, () => _drop(shaft));
+    }
+    sfx('coin_gain');
+    _coinArc(at.clone().setY(11), at.clone().setY(1.2), Math.min(9, Math.max(4, Math.round((amount || 5) / 2))), dur * 0.85, null);
+}
+
+// ---------------------------------------------------------------------------
 // ⭐ THE SHERIFF'S STAR — claimed, then dispatched                     ~4.4 s
 // ---------------------------------------------------------------------------
 //
