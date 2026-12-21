@@ -40,6 +40,18 @@ export const MAP_REGISTRY = [
         available: true,
     },
 
+    {
+        id:        'tidal_isles',
+        name:      'Tidal Isles',
+        icon:      '\uD83C\uDFDD\uFE0F',
+        desc:      'Four islands, one lagoon, and a tide that turns every round.',
+        longDesc:  'Hop the island road round \uD83C\uDF34 Palm Cove, \uD83E\uDEB8 Coral Reef, \uD83C\uDFF4\u200D\u2620\uFE0F Shipwreck Bay and \uD83C\uDF0B Smoke Peak. Every round the tide turns: at low tide the sandbars rise out of the lagoon and you can wade out to the lighthouse on Lantern Rock, where the keeper\'s boat drops you at any island. At high tide they flood. Most coins when the sun goes down wins.',
+        tags:      ['4 Islands', 'The Tide Turns', '6 / 12 / 20 Rounds', 'Lighthouse Boat'],
+        color:     '#22d3ee',
+        lengthPicker: 'city-length-select',
+        available: true,
+    },
+
     // ─── Add future maps below this line ───────────────────────
     {
         id:        'star_territory',
