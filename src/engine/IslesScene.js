@@ -209,7 +209,7 @@ function _polar(rings, na) {
     }
     for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < na; j++) {
         const a = i * na + j, b = i * na + (j + 1) % na, c = a + na, d = b + na;
-        idx.push(a, c, b, b, c, d);
+        idx.push(a, b, c, b, d, c);         // wound to face up
     }
     return { pos, idx };
 }
