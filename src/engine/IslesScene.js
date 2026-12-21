@@ -120,11 +120,11 @@ const SHELF = [];   // [x, z, radius, top] shallow water round a landmark; an is
 function _height(x, z) {
     const r = Math.hypot(x, z), th = Math.atan2(z, x);
     const n = _fbm(x * 0.06 + 3, z * 0.06 - 2);
-    let h = FLOOR + (n - 0.5) * 0.9 - 10 * _ss(REEF - 1 + (n - 0.5) * 8, REEF + 9, r);
+    let h = FLOOR + (n - 0.5) * 0.9 - 10 * _ss(REEF + (n - 0.5) * 6, REEF + 7, r);
     _K = 0; _I = -1;
     // The reef ring: breaks the surface at low tide, surf at high. Five channels.
     const gap = _ss(0.8, 0.95, Math.cos(th * 5 + 0.7));
-    const hr = -0.95 + (n - 0.5) * 0.7 - 2.6 * _ss(0.5, 5.5, Math.abs(r - REEF - (n - 0.5) * 4)) - 2.6 * gap - 10 * _ss(REEF + 3, REEF + 10, r);
+    const hr = -0.95 + (n - 0.5) * 0.7 - 2.6 * _ss(0.5, 5.5, Math.abs(r - REEF - (n - 0.5) * 4)) - 2.6 * gap - 10 * _ss(REEF + 2, REEF + 7, r);
     if (hr > h) { h = hr; _K = 4; }
     for (let i = 0; i < SHELF.length; i++) {
         const s = SHELF[i], d = Math.hypot(x - s[0], z - s[1]);
@@ -274,22 +274,26 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 void main() {
     float d = vW.y - vG, r = length(vW.xz), t = uTime;
     vec3 col = mix(uShallow, uMid, smoothstep(0.15, 2.3, d));
-    col = mix(col, uDeep, smoothstep(3.5, 9.0, d));
+    col = mix(col, uDeep, smoothstep(3.0, 6.5, d));
     float amp = mix(0.05, 0.4, smoothstep(92.0, 140.0, r)) * uLive;
-    float gx = amp * (cos(vW.x * 0.21 + t * 1.1) * 0.105 + cos((vW.x + vW.z) * 0.33 + t * 1.7) * 0.0825) + 0.09 * uLive * sin(vW.x * 1.3 + vW.z * 0.4 + t * 2.0);
-    float gz = amp * (-cos(vW.z * 0.17 - t * 0.9) * 0.085 + cos((vW.x + vW.z) * 0.33 + t * 1.7) * 0.0825) + 0.09 * uLive * sin(vW.z * 1.5 - vW.x * 0.5 - t * 1.6);
-    vec3 N = normalize(vec3(-gx, 1.0, -gz));
     vec3 E = cameraPosition - vW;
-    float far = 1.0 - smoothstep(50.0, 150.0, length(E));
-    vec3 V = normalize(E);
+    float dist = length(E), far = 1.0 - smoothstep(50.0, 150.0, dist);
+    // Swell from the vertex waves, and ripples in three directions that fade
+    // with distance (one direction alone would glint in rows).
+    float rip = uLive * (1.0 - smoothstep(30.0, 110.0, dist)) * 0.06;
+    float r1 = sin(vW.x * 1.3 + vW.z * 0.4 + t * 2.0), r2 = sin(vW.z * 1.1 - vW.x * 0.7 - t * 1.7), r3 = sin(vW.x * 0.37 - vW.z * 1.6 + t * 1.3);
+    float gx = amp * (cos(vW.x * 0.21 + t * 1.1) * 0.105 + cos((vW.x + vW.z) * 0.33 + t * 1.7) * 0.0825) + rip * (r1 * 1.3 - r2 * 0.7 + r3 * 0.37);
+    float gz = amp * (-cos(vW.z * 0.17 - t * 0.9) * 0.085 + cos((vW.x + vW.z) * 0.33 + t * 1.7) * 0.0825) + rip * (r1 * 0.4 + r2 * 1.1 - r3 * 1.6);
+    vec3 N = normalize(vec3(-gx, 1.0, -gz));
+    vec3 V = E / dist;
     float fr = pow(1.0 - max(dot(N, V), 0.0), 3.0);
     col = mix(col, uSky, fr * 0.5) * uAmb;
     // The sun's glint, broken up by the ripples, and sparkle that fades with
     // distance (far off it would only shimmer as a moire).
     float sp = pow(max(dot(N, normalize(uSunDir + V)), 0.0), 320.0) * 0.9;
     float sk = 0.0;
-    if (far > 0.0) sk = smoothstep(0.55, 0.8, vn(vW.xz * 1.7 + vec2(t * 0.4, -t * 0.3)) * vn(vW.xz * 2.9 - vec2(t * 0.25, t * 0.35))) * far;
-    col += uSunCol * (sp + sk * 0.6);
+    if (far > 0.0) sk = smoothstep(0.62, 0.85, vn(vW.xz * 1.7 + vec2(t * 0.4, -t * 0.3)) * vn(vW.xz * 2.9 - vec2(t * 0.25, t * 0.35))) * far;
+    col += uSunCol * (sp + sk * 0.45);
     float fn = vn(vW.xz * 0.9 + t * 0.15);
     float foam = 1.0 - smoothstep(0.0, 0.2 + fn * 0.25, d);
     foam += (1.0 - smoothstep(0.0, 0.85, d)) * smoothstep(0.7, 1.0, sin(d * 9.0 - t * 2.2 + fn * 4.0)) * 0.5;
