@@ -570,12 +570,13 @@ export function updateTideChip() {
 }
 
 // The tide turning at a round's start: the round banner in the sea's colours.
-export function showTideBanner(level, chest) {
+export function showTideBanner(level, chest, washed = 0) {
     const low = level === 'low';
     showRoundBanner({
         tag:  low ? 'THE TIDE GOES OUT' : 'THE TIDE COMES IN',
         name: low ? 'LOW TIDE' : 'HIGH TIDE',
         sub:  low ? (chest ? 'The sandbars are open, and a treasure chest washed up!' : 'The sandbars are open to Lantern Rock.')
+                  : washed ? 'The sandbars are flooded, and anyone out on them is washed back to the island.'
                   : 'The sandbars are flooded. Take the island road.',
         tone: 'tide',
     });
@@ -1008,7 +1009,7 @@ export function showBuddyReport(rep, isNew, onDone) {
         const r = rep.onMap.roundsLeft;
         set('aa-clock', r <= 1 ? 'Leaves at the end of this round — last chance.'
                                : `Leaves in ${r} rounds if nobody claims them.`);
-        set('aa-race', 'First one to reach them and win the minigame keeps them.');
+        set('aa-race', 'Reach them and everyone plays a minigame: the winner keeps them.');
         show('aa-icon', true); show('aa-name', true); show('aa-power', true);
         show('aa-where', true); show('aa-clock', true); show('aa-race', true);
     } else {
@@ -1193,7 +1194,7 @@ export function showCityBriefing(onDone) {
               'Coins are what you spend; Stars are what you score.'
             : Tide.active()
             ? 'Four islands round a lagoon. The tide turns every round: at low tide the sandbars open to Lantern Rock, ' +
-              'whose boat goes to any island. At high tide, take the island road.'
+              'whose boat goes to any island. At high tide the sandbars flood and anyone on them is washed back.'
             : 'One ring road, four districts. At every junction you pick which way to go.';
     }
 

@@ -679,9 +679,23 @@ export function startPreRoll() {
         } else {
             state.gameState = 'ACKNOWLEDGE';
             Fx.play('isles', { tide: t.level, day, treasure: t.treasure, animate: true });
-            UIManager.showTideBanner(t.level, !!t.treasure);
+            // High tide: anyone out on a sandbar is carried back to the island
+            // space before its fork (Tide.washBack). The water rises first,
+            // then the tokens are dragged back one at a time.
+            const washed = Tide.washBack();
+            UIManager.showTideBanner(t.level, !!t.treasure, washed.length);
             sfx(t.level === 'low' ? 'coin_gain' : 'land_bad');
-            Director.hold('TIDE_TURN', startPreRoll);
+            if (!washed.length) { Director.hold('TIDE_TURN', startPreRoll); return; }
+            const carry = (i) => {
+                if (!state.gameStarted) return;
+                if (i >= washed.length) { UIManager.updateUI(); Director.hold('TIDE_TURN', startPreRoll); return; }
+                const w = washed[i], wp = state.players[w.seat];
+                wp.pos = w.to;
+                wp._lastDistrictEntered = null;
+                UIManager.toast(`🌊 The tide washed ${wp.name} back to the island.`, '#22d3ee', { urgent: true });
+                Fx.play('forcedTravel', { seat: w.seat, to: w.to, path: w.path, style: 'drag' }, () => carry(i + 1));
+            };
+            Director.wait(900, () => carry(0));
             return;
         }
     }
@@ -3264,10 +3278,14 @@ function _startAllyMinigame(player, allyType, isSteal, stealCtx, onDone) {
     // A steal is against the player being robbed. A claim is a fight for a
     // buddy nobody owns yet, so the challenger takes on whoever is winning —
     // at two seats both rules pick the only other player, as they always did.
-    const foe = isSteal && stealCtx?.target
-        ? stealCtx.target
-        : (Targeting.leadingRival(player) || state.players[(player.id + 1) % playerCount()]);
-    _contest([player.id, foe.id], (winnerId) => {
+    // A steal is between the thief and the player being robbed. A buddy on the
+    // board is EVERYONE's to win (Caleb: "everyone should always compete for
+    // the buddies"): the whole table plays, so a human seat is never left
+    // watching two bots fight over it. Whoever wins keeps the buddy.
+    const seats = isSteal && stealCtx?.target
+        ? [player.id, stealCtx.target.id]
+        : state.players.map(p => p.id);
+    _contest(seats, (winnerId) => {
         state.mgContext = null;
         // endMinigame() hands the camera over in 'FLYOVER' and expects whoever
         // asked for the minigame to put it back. The board-minigame handler does
@@ -3277,7 +3295,8 @@ function _startAllyMinigame(player, allyType, isSteal, stealCtx, onDone) {
         // from here mid-move, so it has to be restored now, not at the next roll.
         state.cameraState = 'FOLLOW';
         Renderer.snapCameraToActive();
-        const won = winnerId === player.id;
+        const winnerP = (!isSteal && winnerId != null && winnerId >= 0) ? state.players[winnerId] : null;
+        const won = isSteal ? winnerId === player.id : !!winnerP;
         if (won) {
             if (isSteal && stealCtx) {
                 // Steal: inherit clock from target.
@@ -3294,12 +3313,13 @@ function _startAllyMinigame(player, allyType, isSteal, stealCtx, onDone) {
                 _checkContract(player, 'steal_ally');
                 UIManager.toast(`${player.name} stole ${ALLIES[allyType]?.icon} ${ALLIES[allyType]?.name}!`, '#ef4444');
             } else {
-                // Claim new ally from map
-                _grantAlly(player, allyType, ALLY_TURNS);
+                // Claim new ally from map: the minigame's winner takes it,
+                // whoever reached it.
+                _grantAlly(winnerP, allyType, ALLY_TURNS);
                 state.allyOnMap = null;
                 Renderer.removeAllyMarker();
                 _scheduleAllySpawn(ALLY_SPAWN_DELAY_TURNS);
-                _checkContract(player, 'claim_ally');
+                _checkContract(winnerP, 'claim_ally');
             }
         } else {
             UIManager.toast(isSteal ? `${ALLIES[allyType]?.icon} Steal failed!` : `${ALLIES[allyType]?.icon} They stayed put — Buddy not claimed.`, '#ef4444');

@@ -101,6 +101,52 @@ export function dayFor(roundsDone, total) {
     return Math.max(0, Math.min(1, (roundsDone | 0) / (t - 1)));
 }
 
+// ---- Washed back ----
+// Caleb: "when the tide rises, if a player is on the sandbar to the middle,
+// they get sent back to before that sandbar. Otherwise the water rising
+// doesn't really matter." So the rule is no longer "wade on": at high tide
+// every token out on a sandbar is carried back to the island space just
+// before that sandbar's fork. Lantern Rock is not a sandbar: it stays dry and
+// its boat always runs.
+let _shoreG = null, _shore = null;
+function _shoreMap() {
+    const g = ActiveMap.graph() || {};
+    if (_shoreG === g && _shore) return _shore;
+    _shoreG = g; _shore = {};
+    const B = ActiveMap.branches() || {};
+    for (const [j, opts] of Object.entries(B)) {
+        for (const o of opts) {
+            if (!o.tidal) continue;
+            // The island space whose road leads into this fork.
+            const shore = Object.keys(g).find(id => !g[id].tidal && (g[id].next || []).includes(j));
+            if (!shore) continue;
+            // Walk the sandbar from the fork outwards; each space remembers
+            // the way back (towards the island) for the drag.
+            const chain = [];
+            for (let id = o.nodeId; id && g[id] && g[id].tidal; id = (g[id].next || [])[0]) chain.push(id);
+            chain.forEach((id, i) => { _shore[id] = { to: shore, path: chain.slice(0, i + 1).reverse().concat([shore]) }; });
+        }
+    }
+    return _shore;
+}
+
+/** Where a token on this space goes when the tide comes in, or null. */
+export function shoreFor(nodeId) { return active() ? (_shoreMap()[nodeId] || null) : null; }
+
+/**
+ * Who the incoming tide carries back, as data: [{ seat, from, to, path }].
+ * Only at high tide. The caller moves the tokens.
+ */
+export function washBack() {
+    if (!active() || level() !== 'high') return [];
+    const out = [];
+    for (const p of state.players) {
+        const s = shoreFor(p.pos);
+        if (s) out.push({ seat: p.id, from: p.pos, to: s.to, path: s.path });
+    }
+    return out;
+}
+
 /** The HUD chip's words. */
 export function chipText() {
     const now = level();
