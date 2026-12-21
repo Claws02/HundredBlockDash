@@ -172,7 +172,7 @@ function _caption([kind, node, type]) {
             return { ic: '🔒', title: 'THE GATE', line: `The road is locked here. Roll${need} on ${GATE_NUM_DICE} dice to break it open.` };
         }
         case 'tide':
-            return { ic: '🗼', title: 'THE TIDE', line: 'The tide turns every round. At low tide the sandbars open to Lantern Rock, whose boat goes to any island. At high tide they flood.' };
+            return { ic: '🗼', title: 'THE TIDE', line: 'The tide turns every round. At low tide the sandbars open to Lantern Rock, whose boat goes to any island. At high tide they flood, and anyone out on them is washed back to the island.' };
         case 'buddy': {
             const a = type ? ALLIES[type] : null;
             if (a && node != null) {
