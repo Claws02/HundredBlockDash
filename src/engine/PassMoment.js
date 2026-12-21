@@ -27,9 +27,11 @@ import { SCENE } from '../config/SceneTiming.js';
 export function play(a, done) {
     const fin = (took) => { if (done) done(!!took); };
     const p = state.players[a.seat];
-    // The crane runs ~1.9 s and the camera eases back after it; the callout
-    // stays up for the whole of it on a phone that is only watching.
-    PassCallout.show(a, SCENE.PASS_ACTION + (a.crane ? SCENE.PASS_RESUME : 0));
+    // The host takes the callout down when its hold ends (PassHold); the long
+    // timer is only a backstop. A phone that is only watching has nobody to
+    // tell it, so it times the hold itself: the crane runs ~1.9 s and the
+    // camera glides back after it.
+    PassCallout.show(a, state.netReplica ? SCENE.PASS_ACTION + (a.crane ? 2600 : 0) : 10000);
     if (!p || !p.mesh) { fin(false); return; }
     const coins = (a.kind === 'hq' || a.kind === 'light') && a.amount > 0;
     if (coins) {
