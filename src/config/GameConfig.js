@@ -197,6 +197,11 @@ export const DISTRICT_SHOPS = {
     ind:  ['rocket', 'custom_dice', 'swap'],
     // Hundred Block Dash realm shops — full inventory, themed title only.
     woods: null, ember: null, fae: null, void: null,
+    // Tidal Isles: the beach hut (everything), the pirate trader (dirty
+    // tricks), and the floating market on the Coral Reef bridge (everything).
+    palm:  null,
+    wreck: ['anchor', 'cursed_die', 'steal'],
+    coast: null,
 };
 
 export const BA_DISCOUNT = 0.75;   // 25% off in Back Alley
@@ -339,6 +344,8 @@ export const SPACE_META = {
     // laps it is empty. Sharing a type would have meant a boolean inside every
     // HQ code path deciding which of two unrelated things it was looking at.
     plinth:      { ic: '⭐', n: 'TERRITORY OFFICE', e: 0x2a2000, c: 0xfbbf24, geo: null      },
+    // Tidal Isles: Lantern Rock, the lighthouse in the middle of the lagoon.
+    lighthouse:  { ic: '🗼', n: 'LANTERN ROCK',   e: 0x0a2a30, c: 0x22d3ee, geo: null         },
 };
 
 export const SPACE_DESCS = {
@@ -362,6 +369,7 @@ export const SPACE_DESCS = {
     shop:        'Browse and buy items with your coins!',
     hq:          'District HQ! First visit: +15 coins. Revisit: +5 coins.',
     duel:        'DUEL! Take 3 coins to ante up, set a bet, then compete in a minigame. Winner takes the pot!',
+    lighthouse:  'Lantern Rock. The keeper pays you for the walk out \u2014 +10 coins \u2014 and the lighthouse boat takes you to any island.',
     plinth:      'A Territory Office. If the Sheriff\u2019s Star is here and you can post the bond, it is yours \u2014 passing is enough, you do not have to land on it.',
     start:       'Back at the start of the City Ring Road.',
     finish:      'The Crown. Reach it for the finish bonus — but the most coins still wins.',
@@ -509,6 +517,77 @@ Object.assign(DISTRICT_BIOMES, {
     },
 });
 
+// ============================================================
+// TIDAL ISLES — four islands and the lagoon between them.
+//
+// One sky for the whole board (the sun crosses it over the match, see
+// src/engine/IslesScene.js), so these differ in light and props rather than in
+// time of day. `props: 'isles'` keeps every City dressing pass off them: the
+// islands are built by IslesScene, not by the city's builders.
+// ============================================================
+Object.assign(DISTRICT_BIOMES, {
+    coast:  {
+        name: 'the Island Road', icon: '\uD83C\uDF0A',
+        tagline: 'Rope bridges and boardwalks between four islands.',
+        lore: 'Planks over clear water, gulls on every post, and the whole lagoon in view.',
+        story: 'THE ISLAND ROAD \u00b7 The road everybody is always on, and the only one the tide never closes.',
+        bgTop: '#3aa0d8', bgBot: '#bfe9f5', fog: '#b8e2ef', floorEdge: 0x22d3ee, pathTint: 0xfde68a,
+        surface: 'sand', props: 'isles',
+        light: { color: 0xfff1d0, intensity: 0.5, height: 22, radius: 60 },
+        motes: { color: 0xffffff, count: 0, rise: 0.2, size: 0.15, spread: 20 },
+    },
+    palm:   {
+        name: 'Palm Cove', icon: '\uD83C\uDF34',
+        tagline: 'White sand, a beach hut, and nothing out to get you.',
+        lore: 'Palms leaning over the water, a hammock nobody uses and a beach hut selling everything.',
+        story: 'PALM COVE \u00b7 The friendly island: not one red space, and the beach hut shop.',
+        bgTop: '#3aa0d8', bgBot: '#c8f0f8', fog: '#bde6f0', floorEdge: 0x4ade80, pathTint: 0xfef3c7,
+        surface: 'sand', props: 'isles',
+        light: { color: 0xfff1d0, intensity: 0.5, height: 22, radius: 60 },
+        motes: { color: 0xffffff, count: 0, rise: 0.2, size: 0.15, spread: 20 },
+    },
+    reef:   {
+        name: 'Coral Reef', icon: '\uD83E\uDEB8',
+        tagline: 'Pink coral, odd fish, and surprises in every pool.',
+        lore: 'Coral arches over the road, rock pools full of things that glow.',
+        story: 'CORAL REEF \u00b7 Mysteries and magnets: the island where anything can turn up.',
+        bgTop: '#3aa0d8', bgBot: '#f5d0e6', fog: '#e8d4ea', floorEdge: 0xf472b6, pathTint: 0xfbcfe8,
+        surface: 'sand', props: 'isles',
+        light: { color: 0xffd6ec, intensity: 0.7, height: 18, radius: 52 },
+        motes: { color: 0xffffff, count: 0, rise: 0.2, size: 0.15, spread: 20 },
+    },
+    wreck:  {
+        name: 'Shipwreck Bay', icon: '\uD83C\uDFF4\u200D\u2620\uFE0F',
+        tagline: 'A broken galleon, and the pirates who never left.',
+        lore: 'A galleon on its side in the shallows, rope and barrels everywhere, a flag that is not anybody\'s.',
+        story: 'SHIPWRECK BAY \u00b7 Pirates pick fights here: a duel, a trap, and the pirate trader.',
+        bgTop: '#3a86c8', bgBot: '#d8c8a8', fog: '#cbbfa5', floorEdge: 0xa16207, pathTint: 0xd6b88a,
+        surface: 'sand', props: 'isles',
+        light: { color: 0xffc98a, intensity: 0.7, height: 18, radius: 52 },
+        motes: { color: 0xffffff, count: 0, rise: 0.2, size: 0.15, spread: 20 },
+    },
+    peak:   {
+        name: 'Smoke Peak', icon: '\uD83C\uDF0B',
+        tagline: 'A small volcano, and the richest rocks on the board.',
+        lore: 'Black rock, warm ground and a plume of smoke that never quite stops.',
+        story: 'SMOKE PEAK \u00b7 Two big coin spaces and a big fine: the island that pays and bites.',
+        bgTop: '#3a86c8', bgBot: '#f0c8a0', fog: '#d9bba0', floorEdge: 0xf97316, pathTint: 0xfdba74,
+        surface: 'rock', props: 'isles',
+        light: { color: 0xffa060, intensity: 0.9, height: 16, radius: 48 },
+        motes: { color: 0xffffff, count: 0, rise: 0.2, size: 0.15, spread: 20 },
+    },
+    lagoon: {
+        name: 'the Sandbars', icon: '\uD83C\uDFDD\uFE0F',
+        tagline: 'Out of the water at low tide, under it at high.',
+        lore: 'Ribbed sand, shells, crabs and the lighthouse on Lantern Rock in the middle of it all.',
+        story: 'THE SANDBARS \u00b7 Shells (big coins), the treasure chest a low tide washes up, and the lighthouse boat to any island.',
+        bgTop: '#3aa0d8', bgBot: '#c8f4f0', fog: '#c0ecec', floorEdge: 0x2dd4bf, pathTint: 0xfef3c7,
+        surface: 'sand', props: 'isles',
+        light: { color: 0xfff1d0, intensity: 0.5, height: 22, radius: 60 },
+        motes: { color: 0xffffff, count: 0, rise: 0.2, size: 0.15, spread: 20 },
+    },
+});
+
 export function getBiomeForDistrict(district) {
     return DISTRICT_BIOMES[district] || DISTRICT_BIOMES.ring;
 }
@@ -634,6 +713,11 @@ export const HQ_META = {
     mine: { name: 'Cinder Office',        icon: '⛏️' },
     ranch:{ name: 'Longhorn Office',      icon: '🐎' },
     bad:  { name: 'Boot Hill Office',     icon: '🏜️' },
+    // Tidal Isles: each island's Harbour is its HQ.
+    palm:  { name: 'Palm Cove Harbour',     icon: '🌴' },
+    reef:  { name: 'Coral Reef Harbour',    icon: '🪸' },
+    wreck: { name: 'Shipwreck Harbour',     icon: '🏴‍☠️' },
+    peak:  { name: 'Smoke Peak Harbour',    icon: '🌋' },
 };
 
 // ============================================================

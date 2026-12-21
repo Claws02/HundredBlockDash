@@ -20,6 +20,7 @@ import { MAP_REGISTRY } from '../config/MapRegistry.js';
 import * as Bot from './Bot.js';
 import { initCityBoard, generateBoard } from './BoardSetup.js';
 import * as Stars from './Stars.js';
+import * as Tide from './Tide.js';
 import { calculateWinner } from './WinScreen.js';
 import { initContracts, checkContract as _checkContract } from './Contracts.js';
 import { earnCoins, loseCoins } from './Economy.js';
@@ -63,6 +64,7 @@ window.CITY_GRAPH_REF  = ActiveMap.graph();
 
 let _passThroughResumeHop = null;
 let _branchChoiceCallback = null;
+let _branchOptions = null;   // the options last offered at a fork (flooded ones marked)
 // A Custom Dice pick walks a route chosen on the map: the junction choices it
 // needs, in order ([{ j, to }], from DiceReach). The walk takes them from here
 // instead of asking. Cleared by every ordinary roll.
@@ -511,6 +513,13 @@ export function startGame(resume = null) {
             // their players, and a buddy waiting on the board.
             state.players.forEach(p => (p.allies || []).forEach((a, i) => { a.mesh = Renderer.attachAllyMesh(p, i, a.type); }));
             if (state.allyOnMap) Renderer.placeAllyMarker(state.allyOnMap.nodeId, state.allyOnMap.allyType);
+            // Tidal Isles: the scene builds at high tide and sunrise; put back
+            // the tide, the sun and the chest the save was played under.
+            if (Tide.active() && state.tideShown >= 0) {
+                Fx.play('isles', { tide: Tide.level(), day: Tide.dayFor(state.currentRound || 0, _cityRounds()),
+                                   treasure: state.tideTreasure || null, animate: false });
+                UIManager.updateTideChip();
+            }
             state.gameState = 'INIT';
             state.cameraState = 'FOLLOW';
             Renderer.snapCameraToActive();
@@ -655,6 +664,24 @@ export function startPreRoll() {
         if (gp && _atClosedGate(gp)) {
             _gateFromTurnStart = true;
             triggerGateChallenge(gp);
+            return;
+        }
+    }
+    // Tidal Isles: the tide turns at the start of every round (Tide.js). The
+    // first round's tide is simply set; every later turn is a set piece with a
+    // banner, and it holds the beat like the round banners below.
+    if (Tide.turnDue()) {
+        const t = Tide.turn();
+        const day = Tide.dayFor(state.currentRound || 0, _cityRounds());
+        UIManager.updateTideChip();
+        if (t.first) {
+            Fx.play('isles', { tide: t.level, day, treasure: t.treasure, animate: false });
+        } else {
+            state.gameState = 'ACKNOWLEDGE';
+            Fx.play('isles', { tide: t.level, day, treasure: t.treasure, animate: true });
+            UIManager.showTideBanner(t.level, !!t.treasure);
+            sfx(t.level === 'low' ? 'coin_gain' : 'land_bad');
+            Director.hold('TIDE_TURN', startPreRoll);
             return;
         }
     }
@@ -906,6 +933,14 @@ function _branchGag(junctionId, chosenId) {
 }
 
 function _walkThroughJunction(player, junctionId, chosenId, onDone) {
+    // Tidal Isles: the lighthouse boat carries the token from Lantern Rock to
+    // the dock it chose. One step, whatever the distance.
+    const opt = (ActiveMap.branches()[junctionId] || []).find(o => o.nodeId === chosenId);
+    if (opt && opt.ride === 'boat') {
+        state.cameraState = 'FOLLOW';
+        Fx.play('boatRide', { seat: player.id, to: chosenId }, onDone);
+        return;
+    }
     // Turn the camera down the chosen road and hand it back to FOLLOW. It eases
     // from the junction's overhead shot to the walking shot during this beat.
     Renderer.aimAlongRoad(junctionId, chosenId);
@@ -961,7 +996,7 @@ function _noteDistrictEntry(player, nodeId) {
 // Now: build the list of interruptions this square owes, in a fixed order, and
 // walk it with an index. One continuation, one place that decides the turn is
 // over, and each step gets the whole screen until it hands back.
-const PASS_STEPS = ['plinth', 'hq', 'steal', 'buddy', 'shop'];
+const PASS_STEPS = ['plinth', 'hq', 'light', 'steal', 'buddy', 'shop'];
 
 function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
     _noteLap(player, nodeId);
@@ -983,6 +1018,7 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
         // match", which on a board scored in Stars would be the whole match.
         if (k === 'plinth') return Stars.isLiveOffice(nodeId);
         if (k === 'hq')    return b?.type === 'hq' && !!ActiveMap.regionOf(nodeId);
+        if (k === 'light') return b?.type === 'lighthouse';
         if (k === 'steal') return hasBuddies && !!mark && !_buddyStolenThisMove;
         if (k === 'buddy') return hasBuddies && state.allyOnMap && state.allyOnMap.nodeId === nodeId;
         if (k === 'shop')  return b?.type === 'shop';
@@ -1013,6 +1049,17 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
             const bonus = before === 0 ? DISTRICT_HQ_FIRST_BONUS : DISTRICT_HQ_REVISIT_BONUS;
             const info  = HQ_META[dist] || { name: 'HQ', icon: '🏛️' };
             UIManager.toast(`${info.icon} Passed ${info.name} — +${bonus} coins!`, '#fbbf24');
+            UIManager.animateCoinDisplay(player.id, player.coins);
+            sfx('coin_gain');
+            next();
+            return;
+        }
+
+        if (step === 'light') {
+            // Tidal Isles: Lantern Rock pays for passing it, like a Harbour.
+            const n = Tide.lighthouseCoins();
+            earnCoins(player, n);
+            UIManager.toast(`🗼 Lantern Rock: +${n} coins!`, '#22d3ee');
             UIManager.animateCoinDisplay(player.id, player.coins);
             sfx('coin_gain');
             next();
@@ -1090,6 +1137,16 @@ function _onLand(player) {
     const mark = ActiveMap.has('buddies') && !_buddyStolenThisMove
         ? Targeting.stealableRivalOn(player, player.pos) : null;
     const afterSteal = () => {
+        // Tidal Isles: the chest washed up on this sandbar.
+        const chest = Tide.claimTreasure(player.pos);
+        if (chest) {
+            earnCoins(player, chest);
+            Fx.play('isles', { treasure: null });
+            Fx.play('coinPop', { node: player.pos, seat: player.id, big: true });
+            UIManager.toast(`🪙 ${player.name} found the treasure chest: +${chest} coins!`, '#fbbf24', { urgent: true });
+            UIManager.animateCoinDisplay(player.id, player.coins);
+            sfx('coin_gain');
+        }
         // Check for a buddy waiting on this node
         if (state.allyOnMap && state.allyOnMap.nodeId === player.pos) {
             _offerAllyEncounter(player, () => resolveSpace(player));
@@ -1125,8 +1182,11 @@ function _offerBranchChoice(junctionId, onChosen, stepsLeft) {
         if (opt.nodeId === 'ind_0' && !state.gateOpen) {
             return { ...opt, label: 'Industrial Zone', desc: 'Locked by The Gate 🔒' };
         }
+        // Tidal Isles: a flooded sandbar is shown, and can't be chosen.
+        if (Tide.isClosed(opt)) return { ...opt, closed: true, desc: 'Flooded · open next round' };
         return opt;
     });
+    _branchOptions = displayOptions;
 
     const p = state.players[state.activePlayer];
     if (p.isBot) {
@@ -1142,6 +1202,13 @@ function _offerBranchChoice(junctionId, onChosen, stepsLeft) {
 }
 
 export function onBranchChosen(nodeId) {
+    // A flooded road can't be taken, from any phone: take the first open one.
+    // (The arrows refuse it already; this covers a command from elsewhere.)
+    if (_branchOptions && _branchOptions.some(o => o.nodeId === nodeId && o.closed)) {
+        const open = _branchOptions.find(o => !o.closed);
+        if (open) nodeId = open.nodeId;
+    }
+    _branchOptions = null;
     UIManager.hideBranchChoice();
     UIManager.hideJunctionArrows();
     // hideJunctionArrows drops the junction focus, so the camera must be handed
@@ -1534,6 +1601,12 @@ export function resolveSpaceEffect(p, spaceType, space) {
             const visits = p.districtsVisited[dist] || 1;
             const bonus  = visits <= 1 ? DISTRICT_HQ_FIRST_BONUS : DISTRICT_HQ_REVISIT_BONUS;
             return `${hqInfo.icon} ${hqInfo.name}! +${bonus} coins${isGM ? ' · Grand Mall opens!' : ''}`;
+        }
+        case 'lighthouse': {
+            const n = Tide.lighthouseCoins();
+            earnCoins(p, n);
+            Fx.play('coinPop', { node: p.pos, seat: p.id, big: true });
+            return `🗼 Lantern Rock! +${n} coins. The boat can take you to any island.`;
         }
         case 'duel': {
             _checkContract(p, 'land_type', 'duel');

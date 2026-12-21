@@ -194,6 +194,10 @@ export const state = {
 
     // Buddy on map (called "ally" in code; every player-facing string says Buddy)
     allyOnMap:           null,  // { nodeId, allyType, roundsLeft } | null
+    // Tidal Isles (Tide.js): the round whose tide was last shown, and the chest.
+    tideShown:           -1,
+    tideTreasure:        null,
+    tideTreasureLast:    null,
     allySpawnCountdown:  0,     // turns until next buddy spawns (0 = spawn now)
     // Set when a buddy lands on the board at the close of a round; consumed by
     // maybeTriggerMinigame(), which waits for the player to press through the
@@ -275,6 +279,9 @@ export function resetPlayers() {
     state.pendingDropPick    = null;
     state.pendingUnbox       = null;
     state.allyOnMap          = null;
+    state.tideShown          = -1;
+    state.tideTreasure       = null;
+    state.tideTreasureLast   = null;
     state.allySpawnCountdown = 0;
     state.pendingAllyReveal  = null;
     state.pendingBuddyDeparture = null;
