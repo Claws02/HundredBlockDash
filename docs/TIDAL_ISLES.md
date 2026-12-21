@@ -32,9 +32,10 @@ one thing: look at the tide.
 
 The earlier third-map brief (`docs/THIRD_MAP_DESIGN.md` §8 C) rejected an
 archipelago of one-way ferries because a closed route can strand a player.
-Tidal Isles keeps the one rule that prevents that: **the tide only ever closes
-the way IN.** The island road never closes, a player already out on a sandbar
-wades on when the tide comes in, and the boat from Lantern Rock always runs.
+Tidal Isles keeps nobody stuck: the island road never closes, the boat from
+Lantern Rock always runs, and **when the tide comes in, anyone out on a
+sandbar is washed back to the island space before its fork** (Caleb, Dec 21:
+otherwise the rising water doesn't matter). Lantern Rock itself stays dry.
 
 ## 3. The board
 

@@ -278,7 +278,9 @@ const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
 
         // The next turn must.
         GC.startPreRoll();
-        await new Promise(r => setTimeout(r, 500));
+        // A NEW buddy first holds the camera on them under the arrival banner
+        // (SCENE.BUDDY_ARRIVAL), then the card comes up.
+        for (let i = 0; i < 30 && !card(); i++) await new Promise(r => setTimeout(r, 200));
         const atTurnStart = card();
         const gsWhileUp = state.gameState;
 

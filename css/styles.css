@@ -1931,6 +1931,28 @@ body.reduce-motion #junction-dock { animation: none; }
 .jt-label.jt-off .jt-edge { display: inline-block; }
 .j-mark { color: inherit; font-size: 1.25em; letter-spacing: -1px; margin-right: 2px; }
 .j-note { font-family: 'Nunito', system-ui, sans-serif; font-size: calc(11px * var(--ts, 1)); font-weight: 800; color: var(--gold); }
+/* Where the roll ends down each road (JunctionGuide.landText): the card's
+   main line; what the walk passes under it (Caleb, Dec 21). */
+.j-land { font-family: 'Nunito', system-ui, sans-serif; font-size: calc(13px * var(--ts, 1)); font-weight: 900; line-height: 1.2; color: #fff; }
+.j-pass { font-family: 'Nunito', system-ui, sans-serif; font-size: calc(11px * var(--ts, 1)); font-weight: 800; line-height: 1.2; color: var(--gold); }
+.j-arrow.j-has-land { align-items: flex-start; }
+.j-arrow.j-has-land .j-head { margin-top: 2px; width: 38px; height: 38px; }
+/* The map view during a fork (ForkMap.js): a chip per road instead of the
+   ring slider, and the button goes back to the choice. */
+#map-fork-roads { display: none; width: 100%; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.map-fork #map-fork-roads { display: grid; }
+body.map-fork #map-ui #map-slider, body.map-fork #map-ui .map-labels { display: none; }
+.mf-road {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px;
+    padding: 6px 8px; border-radius: 12px; text-align: left; cursor: pointer; font: inherit; color: #fff;
+    background: rgba(255,255,255,.06); border: 2px solid color-mix(in srgb, var(--jc, #94a3b8) 75%, transparent);
+}
+.mf-road.mf-on { background: color-mix(in srgb, var(--jc, #94a3b8) 28%, transparent); box-shadow: 0 0 12px -2px var(--jc, #94a3b8); }
+.mf-road.mf-shut { opacity: .55; border-style: dashed; }
+.mf-name { font-size: calc(13px * var(--ts, 1)); letter-spacing: .5px; color: var(--jc, #fff); line-height: 1.1; }
+.mf-mark { letter-spacing: -1px; margin-right: 2px; }
+.mf-land { font-family: 'Nunito', system-ui, sans-serif; font-size: calc(11px * var(--ts, 1)); font-weight: 800; line-height: 1.2; color: rgba(255,255,255,.9); }
+body.map-fork #btn-close-map { background: var(--gold, #fbbf24); color: #1a1208; }
 /* Back to the player and the fork after dragging the map away. */
 .map-actions { display: flex; gap: 8px; width: 100%; }
 .map-actions .btn-close-map { flex: 1 1 auto; }

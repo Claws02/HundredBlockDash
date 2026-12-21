@@ -32,6 +32,7 @@ import * as MapTour from './MapTour.js';
 import { state } from '../core/GameState.js';
 import { ALLIES } from '../config/GameConfig.js';
 import * as UIManager from '../ui/UIManager.js';
+import * as BuddyChip from '../ui/BuddyChip.js';
 
 const _seat = id => state.players[id];
 // The token the effect is about reacts too, when the effect names a seat.
@@ -71,6 +72,11 @@ const FX = {
     anchorSpring: (a, done) => SetPieces.anchorSpring(_pos(a), done || (() => {})),
     gateBreach:   (a, done) => SetPieces.gateBreach(_pos(a), done || (() => {})),
     allyArrival:  (a, done) => SetPieces.allyArrival(_pos(a), done || (() => {})),
+    // A new buddy on the board: the camera goes to them and a banner names them,
+    // where they are and how far the player to move is from them. Named by a
+    // node id and a buddy type. The host's Director holds SCENE.BUDDY_ARRIVAL
+    // before the buddy report goes up; `done` is just the camera's arrival.
+    buddyAppear:  (a, done) => { BuddyChip.showArrival(a.node, a.type); BuddyChip.update(); SetPieces.allyArrival(Renderer.getPos(a.node), done || (() => {})); },
     magnetPull:   (a, done) => { Renderer.tokenReact(_seat(a.thief), 'cheer', 0.2); Renderer.tokenReact(_seat(a.victim), 'slump', 0.2); SetPieces.magnetPull(_seat(a.thief), _seat(a.victim), a.coins, done || (() => {})); },
     // A buddy changes hands by walking past its holder. The line rides in the
     // effect so every phone reads it as it happens — a toast is not mirrored on
