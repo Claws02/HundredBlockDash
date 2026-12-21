@@ -4,7 +4,7 @@ import * as Commands from './Commands.js';
 import * as Scenes from '../ui/Scenes.js';
 import {
     GATE_NUM_DICE, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT, DUEL_STAKE,
-    MAX_INV, MAX_ALLIES, ALLY_TURNS, ALLY_SPAWN_DELAY_TURNS, BUDDY_MAP_ROUNDS,
+    MAX_INV, MAX_ALLIES, ALLY_TURNS, BANKER_PER, ALLY_SPAWN_DELAY_TURNS, BUDDY_MAP_ROUNDS,
     BUDDY_NEAR_STEPS, BUDDY_MAX_STEPS,
     turnsPerRound, ITEMS, SPACE_META, SPACE_DESCS,
     DISTRICT_HQ_FIRST_BONUS, DISTRICT_HQ_REVISIT_BONUS,
@@ -1478,6 +1478,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
             const pay = BoardEvents.coinPay(3 + bonus);   // Coin Rush doubles it
             earnCoins(p, pay);
             Fx.play('coinPop', { node: p.pos, seat: p.id, big: false });
+            if (bonus) Fx.play('buddyPower', { seat: p.id, type: 'vendor', kind: 'coins', amount: bonus });
             _checkContract(p, 'land_coin'); _checkContract(p, 'land_type', 'coin');
             return `+${pay} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
         }
@@ -1486,6 +1487,7 @@ export function resolveSpaceEffect(p, spaceType, space) {
             const pay = BoardEvents.coinPay(8 + bonus);
             earnCoins(p, pay);
             Fx.play('coinPop', { node: p.pos, seat: p.id, big: true });
+            if (bonus) Fx.play('buddyPower', { seat: p.id, type: 'vendor', kind: 'coins', amount: bonus });
             _checkContract(p, 'land_coin_big'); _checkContract(p, 'land_type', 'coin_big');
             return `+${pay} coins!${bonus ? ' (Vendor +'+bonus+')' : ''}`;
         }
@@ -2290,8 +2292,12 @@ function _onRoundEnd() {
     state.players.forEach(p => {
         const bankerIdx = p.allies.findIndex(a => a.type === 'banker');
         if (bankerIdx >= 0) {
-            const interest = Math.floor(p.coins / 10);
-            if (interest > 0) { earnCoins(p, interest); UIManager.toast(`💼 Banker: +${_coins(interest)} interest!`, '#fbbf24'); }
+            const interest = Math.floor(p.coins / BANKER_PER);
+            if (interest > 0) {
+                earnCoins(p, interest);
+                UIManager.toast(`💼 Banker: +${_coins(interest)} interest!`, '#fbbf24');
+                Fx.play('buddyPower', { seat: p.id, type: 'banker', kind: 'interest', amount: interest });
+            }
         }
     });
     // A buddy left waiting on the board runs out of patience. Without this the
@@ -3336,7 +3342,21 @@ function _stealBuddy(thief, victim, onDone) {
         _grantAlly(thief, buddy.type, buddy.turnsRemaining, buddy.shieldCharges, { quiet: true });
         _checkContract(thief, 'steal_ally');
         UIManager.updateUI();
-        onDone();
+        // What the thief just took, on the smaller card, then the walk goes on.
+        _showBuddyWon({ seat: thief.id, type: buddy.type, stolen: true, from: victim.id,
+                        turns: buddy.turnsRemaining }, onDone);
+    });
+}
+
+// The BUDDY WON card (ui/BuddyWonCard.js) on every phone, holding `onDone`
+// until it comes down: a person's tap, or a bot's (or a steal's) own beat.
+function _showBuddyWon(a, onDone) {
+    let done = false;
+    Fx.play('buddyWon', a, () => {
+        if (done) return;
+        done = true;
+        Fx.play('buddyWon', { phase: 'close' });   // ...and off every other phone
+        if (onDone) onDone();
     });
 }
 
@@ -3379,15 +3399,24 @@ function _startAllyMinigame(player, allyType, isSteal, stealCtx, onDone) {
                 _grantAlly(player, stolen.type, stolen.turnsRemaining, stolen.shieldCharges);
                 _checkContract(player, 'steal_ally');
                 UIManager.toast(`${player.name} stole ${ALLIES[allyType]?.icon} ${ALLIES[allyType]?.name}!`, '#ef4444');
-            } else {
-                // Claim new ally from map: the minigame's winner takes it,
-                // whoever reached it.
-                _grantAlly(winnerP, allyType, ALLY_TURNS);
-                state.allyOnMap = null;
-                Renderer.removeAllyMarker();
-                _scheduleAllySpawn(ALLY_SPAWN_DELAY_TURNS);
-                _checkContract(winnerP, 'claim_ally');
+                UIManager.updateUI();
+                _showBuddyWon({ seat: player.id, type: stolen.type, stolen: true,
+                                from: stealCtx.target.id, turns: stolen.turnsRemaining }, onDone);
+                return;
             }
+            // Claim new ally from map: the minigame's winner takes it,
+            // whoever reached it. The card says so (and what it does), so
+            // the toast line is not needed on top of it.
+            _grantAlly(winnerP, allyType, ALLY_TURNS, undefined, { quiet: true });
+            state.allyOnMap = null;
+            Renderer.removeAllyMarker();
+            _scheduleAllySpawn(ALLY_SPAWN_DELAY_TURNS);
+            _checkContract(winnerP, 'claim_ally');
+            UIManager.updateUI();
+            // Caleb: "after a buddy is won, show their 3d model with a screen
+            // that tells you what exactly the buddy does."
+            _showBuddyWon({ seat: winnerP.id, type: allyType }, onDone);
+            return;
         } else {
             UIManager.toast(isSteal ? `${ALLIES[allyType]?.icon} Steal failed!` : `${ALLIES[allyType]?.icon} They stayed put — Buddy not claimed.`, '#ef4444');
         }
@@ -3406,17 +3435,26 @@ function _grantAlly(player, allyType, turnsRemaining, shieldCharges, { quiet = f
     const charges  = shieldCharges !== undefined ? shieldCharges : (allyDef.shieldCharges || 0);
     const slotIdx  = player.allies.length;
     const mesh     = Renderer.attachAllyMesh(player, slotIdx, allyType);
-    player.allies.push({ type: allyType, turnsRemaining: turnsRemaining || ALLY_TURNS, shieldCharges: charges, mesh });
+    // A buddy won during its holder's own turn doesn't spend a turn on the one
+    // it arrived in, so "5 of your turns" is five whole turns with it.
+    player.allies.push({ type: allyType, turnsRemaining: turnsRemaining || ALLY_TURNS, shieldCharges: charges, mesh,
+                         fresh: player.id === state.activePlayer });
     player.alliesClaimed++;
     // A steal announces itself (the buddySteal effect's own line, on every phone).
     if (!quiet) UIManager.toast(`${player.name} gained ${allyDef.icon} ${allyDef.name}!`, '#fbbf24');
     UIManager.updateUI();
 }
 
+// Exported for the same reason as onRoundEnd(): it is a real lifecycle step
+// (one of the holder's turns ending), and qa/buddyreveal.js counts a buddy's
+// five turns down without playing five board turns to do it.
+export function tickAllyTurns(playerIdx) { _tickAllyTurns(playerIdx); }
+
 function _tickAllyTurns(playerIdx) {
     if (!ActiveMap.has('buddies')) return;
     const p = state.players[playerIdx];
     for (let i = p.allies.length - 1; i >= 0; i--) {
+        if (p.allies[i].fresh) { p.allies[i].fresh = false; continue; }
         p.allies[i].turnsRemaining--;
         if (p.allies[i].turnsRemaining <= 0) expireAlly(p, i);
     }
@@ -3452,6 +3490,7 @@ export function activateCabbie(playerIdx) {
             Renderer.animatePlayerHop(p, firstNode, () => UIManager.updateUI());
         }
         UIManager.toast(`🚕 Cabbie: teleported to ${junctionId.replace('bp_','Junction ').toUpperCase()}!`, '#fbbf24');
+        Fx.play('buddyPower', { seat: p.id, type: 'cabbie', kind: 'ride' });
         UIManager.updateUI();
     });
 }
@@ -3462,6 +3501,7 @@ function activateCabbie_bot(p) {
     const firstNode = ActiveMap.graph()[pick]?.next?.find(n => !ActiveMap.isJunction(n));
     if (firstNode) { p.pos = firstNode; Renderer.placeToken(p, firstNode); }
     UIManager.toast(`${p.name}'s Cabbie teleports them!`, '#fbbf24');
+    Fx.play('buddyPower', { seat: p.id, type: 'cabbie', kind: 'ride' });
 }
 
 // Spend one Bodyguard charge, if there is one, and report whether it fired.
@@ -3473,6 +3513,7 @@ function _spendBodyguard(p, whatFor) {
     p.allies[idx].shieldCharges--;
     sfx('shield');
     UIManager.toast(`🦺 Bodyguard blocks the ${whatFor}! (${p.allies[idx].shieldCharges} left)`, '#22c55e');
+    Fx.play('buddyPower', { seat: p.id, type: 'bodyguard', kind: 'blocked', left: p.allies[idx].shieldCharges });
     _checkContract(p, 'block_space');
     if (p.allies[idx].shieldCharges <= 0) expireAlly(p, idx);
     UIManager.updateUI();

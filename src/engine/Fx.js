@@ -34,6 +34,8 @@ import { state } from '../core/GameState.js';
 import { ALLIES } from '../config/GameConfig.js';
 import * as UIManager from '../ui/UIManager.js';
 import * as BuddyChip from '../ui/BuddyChip.js';
+import * as BuddyWonCard from '../ui/BuddyWonCard.js';
+import * as BuddyPower from '../ui/BuddyPower.js';
 
 const _seat = id => state.players[id];
 // The token the effect is about reacts too, when the effect names a seat.
@@ -88,6 +90,18 @@ const FX = {
         if (thief && victim) UIManager.toast(`${ALLIES[a.type]?.icon || '🤝'} ${thief.name} stole ${victim.name}'s buddy!`, '#f97316', { urgent: true });
         SetPieces.buddySteal(thief, victim, a.type, done || (() => {}));
     },
+    // A buddy won (or taken by passing): the card with the buddy's figure and
+    // what it does. Named by a seat and a buddy type. `done` is the host's
+    // continuation and runs when the card comes down; phase 'close' is the host
+    // telling every other phone that it has.
+    buddyWon:     (a, done) => {
+        if (a.phase === 'close') { BuddyWonCard.hideNow(); done && done(); return; }
+        _react(a, 'cheer');
+        BuddyWonCard.show(a, done);
+    },
+    // A buddy's power paying out: "🌮 Vendor +2" over the holder's token.
+    // { seat, type, kind: coins|interest|blocked|double|ride, amount?, left? }
+    buddyPower:   (a, done) => { BuddyPower.show(a); done && done(); },
     hqPayout:     (a, done) => { _crowd(a.seat, 'slump'); SetPieces.hqPayout(_seat(a.seat), a.amount, done || (() => {})); },
     // A token stopped mid-walk for something (core/PassHold.js): the payout or
     // glow on it, and the callout naming it and the amount. Named by seat and

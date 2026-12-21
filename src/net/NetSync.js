@@ -120,6 +120,8 @@ export function applyIntent({ seat, name, args }) {
 // letting the other three move it along.
 const ANY_SEAT = new Set([
     'msgContinue', 'passContinue', 'buddyReportAck', 'mgIntroNext', 'mgLaunch',
+    // The BUDDY WON card (ui/BuddyWonCard.js): the table's news, like the report.
+    'buddyWonAck',
     // A ready vote is not a turn action — it is every seat's to cast, and the
     // whole point is that the beat waits for all of them. Left out of this set
     // it fell through to "it has to be your turn", so only whichever seat won
