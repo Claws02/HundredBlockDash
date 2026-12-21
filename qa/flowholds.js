@@ -30,10 +30,12 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // How far the camera's aim may be from the token. The follow camera looks
-// 7 units ahead of the token (and its ray meets the ground a little past
-// that); the HQ crane looks down onto the token from above. A camera left
-// behind at an HQ while the token walks on is 20+ units off within a step.
-const AIM_MAX = 15;
+// 7 units ahead of the token (its ray meets the ground ~8.5 units ahead), plus
+// a few units of lag mid-hop while it turns a corner; the HQ crane looks down
+// onto the token (~10). A camera left behind at an HQ while the token walks on
+// is 25-40 units off (measured before the fix); the token must also be in
+// the shot at every sample.
+const AIM_MAX = 18;
 
 (async () => {
     const browser = await chromium.launch({
@@ -285,6 +287,48 @@ const AIM_MAX = 15;
             async () => { await page.evaluate(() => document.querySelector('#junction-arrows [data-node="reef_3"]')?.click()); });
         const coins1 = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[0].coins);
         ok('b Isles Lantern Rock: passing it still pays', coins1 >= coins0 + 10, `${coins0} -> ${coins1}`);
+
+        // ── e. High tide washes the OTHER player back: the camera goes with them ──
+        await page.evaluate(async () => {
+            const { state } = await import('/src/core/GameState.js');
+            const GC = await import('/src/core/GameController.js');
+            const R = await import('/src/engine/Renderer.js');
+            (await import('/src/ui/ModalManager.js')).closeAllModals();
+            const b = state.players[1];
+            b.pos = 'sb_reef_1'; R.placeToken(b, 'sb_reef_1');
+            state.currentRound = 2; state.tideShown = 1; state.activePlayer = 0;
+            state.allyOnMap = null; state.pendingBuddyDeparture = null;   // no buddy report in the way
+            state.cameraState = 'FOLLOW'; R.snapCameraToActive();
+            const cam = R.getCamera(), fwd = new THREE.Vector3(), ndc = new THREE.Vector3();
+            const S = { samples: [], t0: performance.now() };
+            window.__fw = S;
+            S.iv = setInterval(() => {
+                const m = b.mesh.position;
+                cam.updateMatrixWorld(); cam.getWorldDirection(fwd);
+                let aim = 999;
+                if (fwd.y < -0.05) { const k = -cam.position.y / fwd.y; aim = Math.hypot(cam.position.x + fwd.x * k - m.x, cam.position.z + fwd.z * k - m.z); }
+                ndc.copy(m).project(cam);
+                S.samples.push({ t: Math.round(performance.now() - S.t0), mx: +m.x.toFixed(2), mz: +m.z.toFixed(2), follow: R.followSeat(), cs: state.cameraState,
+                                 gs: state.gameState, aim: +aim.toFixed(1), nx: +ndc.x.toFixed(2), ny: +ndc.y.toFixed(2), pos: b.pos });
+            }, 100);
+            state.gameState = 'PRE_ROLL';
+            GC.startPreRoll();
+        });
+        let pictured = false;
+        { const t0 = Date.now(); while (Date.now() - t0 < 30000) {
+            const w = await page.evaluate(() => { const S = window.__fw.samples; const a = S[0], z = S[S.length - 1]; return { moving: !!a && !!z && Math.hypot(z.mx - a.mx, z.mz - a.mz) > 1.5, gs: z && z.gs, follow: z && z.follow }; });
+            if (w.moving && !pictured) { await shot(page, 'tide-drag'); pictured = true; }
+            if (w.gs === 'PRE_ROLL' && w.follow === null && pictured) break;
+            await sleep(200);
+        } }
+        const fw = await page.evaluate(() => { clearInterval(window.__fw.iv); return window.__fw.samples; });
+        const a0 = fw[0], zN = fw[fw.length - 1];
+        const moving = fw.filter((s, k) => k > 0 && Math.hypot(s.mx - fw[k - 1].mx, s.mz - fw[k - 1].mz) > 0.05);
+        const off = moving.filter(s => s.follow !== 1 || s.aim > AIM_MAX || Math.abs(s.nx) > 1 || Math.abs(s.ny) > 1);
+        ok('e high tide: the player out on the sandbar is washed back to the island', !!zN && zN.pos !== 'sb_reef_1' && !/^sb_/.test(zN.pos), `${a0 && a0.pos} -> ${zN && zN.pos}`);
+        ok('e the camera follows THEM for the whole drag (aim near their token, token in shot)', moving.length >= 3 && off.length === 0,
+            `${moving.length} moving samples, off: ${JSON.stringify(off.slice(0, 3))}`);
+        ok('e then the camera goes back to the player whose turn it is', !!zN && zN.follow === null && zN.gs === 'PRE_ROLL', JSON.stringify(zN));
     }
 
     ok('d no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
