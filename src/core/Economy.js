@@ -12,6 +12,7 @@ import * as UIManager from '../ui/UIManager.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
 import { expireAlly } from './GameController.js';
 import { checkContract } from './Contracts.js';
+import * as Fx from '../engine/Fx.js';
 
 export function earnCoins(p, amount) {
     p.coins += amount; p.coinsEarned += amount; p.coinsEarnedThisRound += amount;
@@ -24,6 +25,7 @@ export function loseCoins(p, amount) {
     if (bgIdx >= 0) {
         p.allies[bgIdx].shieldCharges--;
         sfx('shield'); UIManager.toast(`🦺 Bodyguard absorbs the hit! (${p.allies[bgIdx].shieldCharges} left)`, '#22c55e');
+        Fx.play('buddyPower', { seat: p.id, type: 'bodyguard', kind: 'blocked', left: p.allies[bgIdx].shieldCharges });
         UIManager.updateUI();
         if (p.allies[bgIdx].shieldCharges <= 0) expireAlly(p, bgIdx);
         checkContract(p, 'block_space');

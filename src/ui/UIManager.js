@@ -6,7 +6,7 @@
 import { state } from '../core/GameState.js';
 import * as Commands from '../core/Commands.js';
 import * as Scenes from './Scenes.js';
-import { ITEMS, ALLIES, SPACE_META, SPACE_DESCS, DISTRICT_BIOMES, HQ_META, CHAR_ICONS,
+import { ITEMS, ALLIES, ALLY_TURNS, SPACE_META, SPACE_DESCS, DISTRICT_BIOMES, HQ_META, CHAR_ICONS,
          getActiveRealms, HBD_FINISH_BONUS, CITY_DEFAULT_ROUNDS,
          hbdSpaceLabel, getRealmForSpace, PLAYER_SLOTS } from '../config/GameConfig.js';
 import { COUNTED_TYPES } from '../config/ContractPool.js';
@@ -487,7 +487,7 @@ function _updateAllySlots(playerIdx, p) {
         const a = p.allies[i];
         if (a) {
             const info = ALLIES[a.type] || {};
-            html += `<div class="ally-slot-badge" title="${info.name || a.type}">${info.icon || '?'}<span class="ally-turns">${a.turnsRemaining}</span></div>`;
+            html += `<div class="ally-slot-badge" title="${info.name || a.type} · ${a.turnsRemaining} turn${a.turnsRemaining === 1 ? '' : 's'} left">${info.icon || '?'}<span class="ally-turns">${a.turnsRemaining}</span></div>`;
         } else {
             html += `<div class="ally-slot-empty"></div>`;
         }
@@ -1020,7 +1020,7 @@ export function showBuddyReport(rep, isNew, onDone) {
         const r = rep.onMap.roundsLeft;
         set('aa-clock', r <= 1 ? 'Leaves at the end of this round — last chance.'
                                : `Leaves in ${r} rounds if nobody claims them.`);
-        set('aa-race', 'Reach them and everyone plays a minigame: the winner keeps them.');
+        set('aa-race', `Reach them and everyone plays a minigame: the winner keeps them for ${ALLY_TURNS} of their turns.`);
         show('aa-icon', true); show('aa-name', true); show('aa-power', true);
         show('aa-where', true); show('aa-clock', true); show('aa-race', true);
     } else {
@@ -1351,7 +1351,13 @@ export function showAllyEncounterModal(ally, playerAllies, callback) {
     const slotsEl  = document.getElementById('ally-enc-slots');
     if (iconEl)  iconEl.textContent  = ally?.icon  || '?';
     if (nameEl)  nameEl.textContent  = ally?.name  || 'Buddy';
-    if (descEl)  descEl.textContent  = ally?.desc  || '';
+    // What you are fighting for, in plain words with the real numbers, and
+    // how long the winner keeps it — the same lines as the BUDDY WON card.
+    if (descEl) {
+        descEl.innerHTML = `<b style="color:#fde68a;">${_esc(ally?.desc || '')}</b>`
+            + (ally?.example ? `<br><span style="font-size:.88em;color:rgba(255,255,255,.75);">${_esc(ally.example)}</span>` : '')
+            + `<br><span style="font-size:.88em;color:#fbbf24;font-weight:800;">The winner keeps them for ${ALLY_TURNS} of their turns.</span>`;
+    }
     if (slotsEl) slotsEl.textContent = slotsLeft > 0
         ? `You have ${slotsLeft} Buddy slot${slotsLeft !== 1 ? 's' : ''} free.`
         : 'Your Buddy slots are full — your oldest Buddy will be replaced.';

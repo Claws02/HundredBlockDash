@@ -22,6 +22,7 @@ import { CONTRACT_COUNT } from '../config/GameConfig.js';
 import { getShuffledPool, COUNTED_TYPES } from '../config/ContractPool.js';
 import { earnCoins } from './Economy.js';
 import * as UIManager from '../ui/UIManager.js';
+import * as Fx from '../engine/Fx.js';
 import { sfx } from '../claw-core/engine/AudioManager.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as BoardEvents from './BoardEvents.js';
@@ -83,9 +84,11 @@ function _claimContract(player, contractIdx) {
     // Investor ally: double first contract per round
     const invIdx = player.allies.findIndex(a => a.type === 'investor');
     if (invIdx >= 0 && !state.investorUsedThisRound[player.id]) {
+        const extra = reward;
         reward *= 2;
         state.investorUsedThisRound[player.id] = true;
-        UIManager.toast(`📈 Investor doubles contract reward!`, '#22c55e');
+        UIManager.toast(`📈 Investor doubles the Bounty: +${extra} more!`, '#22c55e');
+        Fx.play('buddyPower', { seat: player.id, type: 'investor', kind: 'double', amount: extra });
     }
     // House Rule "Bounty Focus" pays every Bounty a little more.
     if (state.bountyRewardMult && state.bountyRewardMult !== 1) reward = Math.round(reward * state.bountyRewardMult);
