@@ -2,6 +2,7 @@ import * as GameController from './core/GameController.js';
 import * as UIManager from './ui/UIManager.js';
 import * as ModalManager from './ui/ModalManager.js';
 import * as MinigameManager from './claw-core/minigames/MinigameManager.js';
+import { isDealt } from './config/MinigameRoster.js';
 import * as Settings from './core/Settings.js';
 import * as Onboarding from './ui/Onboarding.js';
 import * as PauseMenu from './ui/PauseMenu.js';
@@ -137,7 +138,7 @@ function _paintSeatDepth(seats) {
     const w = Math.max(window.innerWidth || 0, 320);
     const h = Math.max(window.innerHeight || 0, 480);
     const big = MinigameLayout.frameFor(MinigameLayout.SHAPES.SPLIT, seats, w, h).ok;
-    const many = MG_TYPES.filter(t => surfacesOf(t).sharedMany);
+    const many = MG_TYPES.filter(t => surfacesOf(t).sharedMany && isDealt(t));   // a match's pool, not the arcade's
     const here = big ? many : many.filter(t => surfacesOf(t).manyDevice !== 'tablet');
     el.innerHTML = big
         ? `<b>${here.length} minigames</b> at ${seats} players on a screen this size.`
