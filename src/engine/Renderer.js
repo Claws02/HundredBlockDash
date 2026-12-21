@@ -2235,15 +2235,17 @@ export function easeBackToFollow(onArrive) {
 // when it is near. The transit re-aims at the token every frame, so the token
 // may already be moving. `onArrive` runs once the camera is there (or after
 // 2.5 s at the most, so nothing can wait on a glide that was cut short).
-export function glideToFollow(onArrive) {
+// `keepHeading`: the heading was just set on purpose (aimAlongRoad at a fork).
+export function glideToFollow(onArrive, { keepHeading = false } = {}) {
     if (!camera) { if (onArrive) onArrive(); return; }
     _arrived();                     // a glide still under way hands over its wait
     state.cameraState = 'FOLLOW';
-    _camFwdInit = false; _catchUp = 0;
+    _catchUp = 0;
+    if (!keepHeading) _camFwdInit = false;
     const p = _followed();
     let far = false;
     if (p && p.mesh) {
-        const raw = _rawHeading(p);
+        const raw = keepHeading ? null : _rawHeading(p);
         if (raw) { _camFwd.copy(raw); _camFwdInit = true; }
         const { pos } = _followPose(p);
         far = !isNaN(pos.x) && camera.position.distanceTo(pos) > CAM_CUT;

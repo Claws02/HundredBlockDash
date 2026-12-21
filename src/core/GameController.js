@@ -977,13 +977,17 @@ function _walkThroughJunction(player, junctionId, chosenId, onDone) {
     }
     // Turn the camera down the chosen road and hand it back to FOLLOW. It eases
     // from the junction's overhead shot to the walking shot during this beat.
+    // The token sets off once the camera is down on it (a glide that reports
+    // its arrival) AND the beat's floor has passed: on a slow phone the fixed
+    // beat alone let the token walk away while the shot was still coming down
+    // from the fork (qa/flowholds.js measured the aim 25 units off).
     Renderer.aimAlongRoad(junctionId, chosenId);
-    state.cameraState = 'FOLLOW';
-    Director.hold('JUNCTION_COMMIT', () => {
+    Director.begin('JUNCTION_COMMIT');
+    Renderer.glideToFollow(() => Director.after('JUNCTION_COMMIT', () => {
         Renderer.animatePlayerHop(player, junctionId, () => {
             Renderer.animatePlayerHop(player, chosenId, onDone, { faceToward: chosenId });
         }, { faceToward: chosenId });
-    });
+    }), { keepHeading: true });
 }
 
 // Fires the `enter_district` contract event the first time a player steps off
