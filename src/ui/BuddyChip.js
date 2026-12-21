@@ -34,7 +34,9 @@ const CSS = `
     max-width: calc(100vw - 24px);
 }
 /* Two short lines rather than one long one: on a phone the single line ran
-   off the edge before it reached the distance, which is the part you need. */
+   off the edge before it reached the distance, which is the part you need.
+   Its height is 11 px of padding and border plus two 1.25-line rows of
+   13 px x --ts, which is what the bounty chip's offsets below make room for. */
 #buddy-chip .bc-ic { font-size: calc(22px * var(--ts, 1)); line-height: 1; flex: none; }
 #buddy-chip .bc-txt { display: flex; flex-direction: column; min-width: 0; }
 #buddy-chip .bc-l1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -45,12 +47,12 @@ body[data-hud-mode="solo"] #buddy-chip { top: calc(var(--rival-h) + 50px); }
 body[data-star="1"] #buddy-chip, body[data-tide="1"] #buddy-chip { top: calc(var(--hud-h) + 84px); }
 body[data-hud-mode="solo"][data-star="1"] #buddy-chip,
 body[data-hud-mode="solo"][data-tide="1"] #buddy-chip { top: calc(var(--rival-h) + 84px); }
-body[data-buddy="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 98px); }
-body[data-hud-mode="solo"][data-buddy="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 98px); }
+body[data-buddy="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 67px + 33px * var(--ts, 1)); }
+body[data-hud-mode="solo"][data-buddy="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 67px + 33px * var(--ts, 1)); }
 body[data-buddy="1"][data-star="1"] #ui-layer #contracts-strip,
-body[data-buddy="1"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 132px); }
+body[data-buddy="1"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--hud-h) + 101px + 33px * var(--ts, 1)); }
 body[data-hud-mode="solo"][data-buddy="1"][data-star="1"] #ui-layer #contracts-strip,
-body[data-hud-mode="solo"][data-buddy="1"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 132px); }
+body[data-hud-mode="solo"][data-buddy="1"][data-tide="1"] #ui-layer #contracts-strip { top: calc(var(--rival-h) + 101px + 33px * var(--ts, 1)); }
 .tabletop-p2-turn #buddy-chip { transform: translateX(-50%) rotate(180deg); }
 
 #buddy-arrive {
