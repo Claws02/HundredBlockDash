@@ -120,7 +120,7 @@ const SHELF = [];   // [x, z, radius, top] shallow water round a landmark; an is
 function _height(x, z) {
     const r = Math.hypot(x, z), th = Math.atan2(z, x);
     const n = _fbm(x * 0.06 + 3, z * 0.06 - 2);
-    let h = FLOOR + (n - 0.5) * 0.9 - 9 * _ss(REEF - 4, REEF + 18, r);
+    let h = FLOOR + (n - 0.5) * 0.9 - 10 * _ss(REEF - 1 + (n - 0.5) * 8, REEF + 9, r);
     _K = 0; _I = -1;
     // The reef ring: breaks the surface at low tide, surf at high. Five channels.
     const gap = _ss(0.8, 0.95, Math.cos(th * 5 + 0.7));
@@ -134,7 +134,7 @@ function _height(x, z) {
     }
     // Lantern Rock, with a lobe to the north-east where the lighthouse stands.
     const sr = Math.max(7.8 - r, 3.9 - Math.hypot(x - 3.3, z + 6.9)) + (n - 0.5) * 1.6;
-    const hk = sr > 0 ? PLATEAU + _ss(3.6, 7.5, r) * (0.25 + n * 1.0) : _mix(FLOOR, PLATEAU - 0.35, _ss(-5, 0, sr));
+    const hk = sr > 0 ? PLATEAU + _ss(4.5, 8, r) * (0.1 + n * 0.5) : _mix(FLOOR, PLATEAU - 0.35, _ss(-5, 0, sr));
     if (hk > h) { h = hk; _K = 3; _S = sr; }
     for (let i = 0; i < 4; i++) {
         const I = ISL[i];
@@ -181,7 +181,7 @@ function _groundColor(x, z, h, out) {
     } else if (_K === 2) {
         out.set(0xf1dfb0).lerp(_c2.set(0xc7a979), _ss(0.5, -2.5, _S) * 0.85 + 0.15 * _ss(0.6, 1, Math.sin((x + z) * 1.7)));
     } else if (_K === 3) {
-        out.set(0x8f8a86).lerp(_c2.set(0x6f7a5a), _n2(x * 0.4, z * 0.4) * 0.6);
+        out.set(0xb3aca2).lerp(_c2.set(0x8d9a70), _ss(0.55, 0.9, _n2(x * 0.3, z * 0.3)) * 0.5);
         if (_S < 1.4) out.lerp(_c2.set(0xd9c9a4), 0.6 * _ss(1.4, 0, _S));
     } else if (_K === 4) {
         out.set(0xd88c7e).lerp(_c2.set(0x8a6b5d), n);
@@ -275,17 +275,21 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 void main() {
     float d = vW.y - vG, r = length(vW.xz), t = uTime;
     vec3 col = mix(uShallow, uMid, smoothstep(0.15, 2.3, d));
-    col = mix(col, uDeep, smoothstep(4.0, 11.0, d));
+    col = mix(col, uDeep, smoothstep(3.5, 9.0, d));
     float amp = mix(0.05, 0.4, smoothstep(92.0, 140.0, r)) * uLive;
-    float gx = amp * (cos(vW.x * 0.21 + t * 1.1) * 0.105 + cos((vW.x + vW.z) * 0.33 + t * 1.7) * 0.0825) + 0.05 * uLive * sin(vW.x * 1.3 + vW.z * 0.4 + t * 2.0);
-    float gz = amp * (-cos(vW.z * 0.17 - t * 0.9) * 0.085 + cos((vW.x + vW.z) * 0.33 + t * 1.7) * 0.0825) + 0.05 * uLive * sin(vW.z * 1.5 - vW.x * 0.5 - t * 1.6);
+    float gx = amp * (cos(vW.x * 0.21 + t * 1.1) * 0.105 + cos((vW.x + vW.z) * 0.33 + t * 1.7) * 0.0825) + 0.09 * uLive * sin(vW.x * 1.3 + vW.z * 0.4 + t * 2.0);
+    float gz = amp * (-cos(vW.z * 0.17 - t * 0.9) * 0.085 + cos((vW.x + vW.z) * 0.33 + t * 1.7) * 0.0825) + 0.09 * uLive * sin(vW.z * 1.5 - vW.x * 0.5 - t * 1.6);
     vec3 N = normalize(vec3(-gx, 1.0, -gz));
-    vec3 V = normalize(cameraPosition - vW);
+    vec3 E = cameraPosition - vW;
+    float far = 1.0 - smoothstep(50.0, 150.0, length(E));
+    vec3 V = normalize(E);
     float fr = pow(1.0 - max(dot(N, V), 0.0), 3.0);
     col = mix(col, uSky, fr * 0.5) * uAmb;
-    float sp = pow(max(dot(N, normalize(uSunDir + V)), 0.0), 140.0) * 1.4;
-    float sk = vn(vW.xz * 1.6 + vec2(t * 0.35, t * 0.2)) * vn(vW.xz * 2.3 - t * 0.3);
-    col += uSunCol * (sp + smoothstep(0.6, 0.78, sk) * (0.35 + 0.65 * fr) * 0.8);
+    // The sun's glint, broken up by the ripples, and sparkle that fades with
+    // distance (far off it would only shimmer as a moire).
+    float sp = pow(max(dot(N, normalize(uSunDir + V)), 0.0), 320.0) * 0.9;
+    float sk = sin(vW.x * 2.1 + t * 1.3) * sin(vW.z * 2.4 - t * 1.1) * sin((vW.x - vW.z) * 1.3 + t * 0.7);
+    col += uSunCol * (sp + smoothstep(0.7, 0.95, sk) * far * 0.55);
     float fn = vn(vW.xz * 0.9 + t * 0.15);
     float foam = 1.0 - smoothstep(0.0, 0.2 + fn * 0.25, d);
     foam += (1.0 - smoothstep(0.0, 0.85, d)) * smoothstep(0.7, 1.0, sin(d * 9.0 - t * 2.2 + fn * 4.0)) * 0.5;
@@ -304,7 +308,7 @@ function _buildWater() {
     const nv = g.pos.length / 3, aG = new Float32Array(nv);
     for (let v = 0; v < nv; v++) {
         const x = g.pos[v * 3], z = g.pos[v * 3 + 2];
-        aG[v] = Math.hypot(x, z) > REEF + 12 ? -14 : _height(x, z);
+        aG[v] = Math.hypot(x, z) > REEF + 12 ? -13.4 : _height(x, z);
     }
     const geo = _own(new T.BufferGeometry());
     geo.setAttribute('position', new T.Float32BufferAttribute(g.pos, 3));
@@ -811,9 +815,9 @@ function _buildLife(group, mat) {
     for (const s of [-0.35, 0.35]) _p(TP, _G.box, 0xfacc15, s, 0.45, 0, 0, 0, 0, 0.1, 0.9, 0.8);
     _p(TP, _G.sph, 0xfde047, 0.05, 0.95, 0.1, 0, 0, 0, 0.28, 0.12, 0.22);
     _chest = new T.Group(); _chest.name = 'isles-chest';
-    const cm = new T.Mesh(_merge(TP), mat); cm.castShadow = true;
-    const glow = new T.Mesh(_G.sph, _own(new T.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.35, depthWrite: false, blending: T.AdditiveBlending })));
-    glow.scale.setScalar(1.15); glow.position.y = 0.55;
+    const cm = new T.Mesh(_merge(TP), mat); cm.castShadow = true; cm.scale.setScalar(1.6);
+    const glow = new T.Mesh(_G.sph, _own(new T.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.35, depthWrite: false, blending: T.AdditiveBlending })));
+    glow.scale.setScalar(1.5); glow.position.y = 0.9;
     _chest.add(cm, glow); _chest.visible = false;
     group.add(_chest);
 }
@@ -1010,7 +1014,7 @@ export function update(time, dt) {
     for (let i = 0; i < _gullDef.length; i++) {
         const g = _gullDef[i], a = t * g.w + g.ph;
         _o.position.set(g.cx + Math.cos(a) * g.r, g.y + Math.sin(t * 0.7 + g.ph) * 1.2, g.cz + Math.sin(a) * g.r);
-        _o.rotation.set(0, -a + (g.w > 0 ? Math.PI : 0), (g.w > 0 ? -1 : 1) * 0.3);
+        _o.rotation.set(0, -a + (g.w > 0 ? 0 : Math.PI), (g.w > 0 ? 1 : -1) * 0.3);
         const flap = Math.sin(t * 7 + g.ph * 3), glide = Math.sin(t * 0.9 + g.ph) > 0.2;
         _o.scale.set(1, glide ? 0.75 : flap, 1);
         _o.updateMatrix(); _gulls.setMatrixAt(i, _o.matrix);

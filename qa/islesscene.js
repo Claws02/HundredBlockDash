@@ -91,9 +91,12 @@ const shot = async (page, name, hud) => {
     const turn = await page.evaluate(async () => {
         const I = (await import('/src/engine/Renderer.js')).isles();
         I.setTide('low', true);
-        const a = I.tideLevelY(); await new Promise(r => setTimeout(r, 900)); const b = I.tideLevelY();
-        await new Promise(r => setTimeout(r, 2200)); const c = I.tideLevelY();
-        return [a, b, c];
+        // Measured in steps, not seconds: software GL runs a few frames a second.
+        const a = I.tideLevelY(); let b = a;
+        for (let i = 0; i < 100 && b === a; i++) await new Promise(r => setTimeout(r, 50));
+        b = I.tideLevelY();
+        for (let i = 0; i < 160 && I.tideLevelY() !== I.qaInfo().low; i++) await new Promise(r => setTimeout(r, 100));
+        return [a, b, I.tideLevelY()];
     });
     ok('an animated tide moves smoothly and arrives', turn[1] < turn[0] && turn[1] > turn[2] && Math.abs(turn[2] - lo.q.low) < 1e-6, JSON.stringify(turn));
 
@@ -166,20 +169,35 @@ const shot = async (page, name, hud) => {
         const p = state.players[state.activePlayer];
         let doneAt = 0; const t0 = performance.now();
         R.boatRide(p, 'reef_3', () => { doneAt = performance.now() - t0; });
-        await new Promise(r => setTimeout(r, 1100));
-        const mid = { x: +p.mesh.position.x.toFixed(1), z: +p.mesh.position.z.toFixed(1) };
-        return { mid };
+        // The furthest out into the lagoon the token gets before the dock.
+        let far = 0, shot = false;
+        for (let i = 0; i < 200 && !doneAt; i++) {
+            await new Promise(r => setTimeout(r, 50));
+            const d = Math.hypot(p.mesh.position.x, p.mesh.position.z);
+            if (d < 46) far = Math.max(far, d);
+            if (!shot && d > 24) { shot = true; window.__islesRideMid = true; }
+        }
+        return { far: +far.toFixed(1), doneAt: Math.round(doneAt) };
     });
-    await shot(page, 'boatride');
     const landed = await page.evaluate(async () => {
         const R = await import('/src/engine/Renderer.js');
         const { state } = await import('/src/core/GameState.js');
         const p = state.players[state.activePlayer];
-        await new Promise(r => setTimeout(r, 2200));
         const want = R.tokenRestPos(p, 'reef_3').pos;
         return { d: +p.mesh.position.distanceTo(want).toFixed(3) };
     });
-    ok('the boat carries the token across the lagoon', Math.hypot(ride.mid.x, ride.mid.z) > 12, JSON.stringify(ride));
+    ok('the boat carries the token across the lagoon', ride.far > 30 && ride.doneAt > 0, JSON.stringify(ride));
+    // A picture mid-ride: start another and catch it halfway.
+    await place('rock', 'jn_boat');
+    await page.evaluate(async () => {
+        const R = await import('/src/engine/Renderer.js');
+        const { state } = await import('/src/core/GameState.js');
+        const p = state.players[state.activePlayer];
+        let done = false; R.boatRide(p, 'wreck_3', () => { done = true; });
+        for (let i = 0; i < 200 && !done && Math.hypot(p.mesh.position.x, p.mesh.position.z) < 26; i++) await new Promise(r => setTimeout(r, 30));
+    });
+    await shot(page, 'boatride');
+    await page.waitForTimeout(4000);
     ok('the boat ride lands the token on the dock space', landed.d < 0.05, JSON.stringify(landed));
 
     // ---- Frame rate (reported) ----
