@@ -163,7 +163,13 @@ const AIM_MAX = 18;
         if (GC.moveThroughGraph) GC.moveThroughGraph(p, n);
         return true;
     }, { seat, from, n, hold, plain });
-    const stopWalk = () => page.evaluate(() => { const S = window.__fh; clearInterval(S.iv); return S.samples; });
+    const stopWalk = () => page.evaluate(async () => {
+        const S = window.__fh; clearInterval(S.iv);
+        const h = (await import('/src/core/PassHold.js')).lastHold();
+        // The hold's own start and end, on the samples' clock.
+        S.samples.hold = h && h.end ? { start: Math.round(h.start - S.t0), end: Math.round(h.end - S.t0), kind: h.kind } : null;
+        return { samples: S.samples, hold: S.samples.hold };
+    });
     const walkState = () => page.evaluate(async () => {
         const { state } = await import('/src/core/GameState.js');
         const PH = await import('/src/core/PassHold.js');
@@ -173,16 +179,15 @@ const AIM_MAX = 18;
     const waitFork = async () => waitFor(() => page.evaluate(() => { const l = document.getElementById('junction-layer'); return !!l && l.style.display !== 'none' && !!document.querySelector('#junction-arrows .j-arrow'); }), 15000, 150);
 
     // Check one walk's samples. `hold`: the space it must stand on.
-    const judge = (tag, samples, hold, land) => {
-        const at = samples.filter(s => s.pos === hold && s.dHold !== null && s.dHold < 1.5 && s.held);
-        let best = 0, run = 0, prev = null;
-        for (const s of samples) {
-            const on = s.pos === hold && s.dHold !== null && s.dHold < 1.5 && s.held;
-            if (on && prev && prev.on) run += s.t - prev.t; else if (!on) run = 0;
-            best = Math.max(best, run);
-            prev = { on, t: s.t };
-        }
-        ok(`${tag}: the token stays on the space >= 1.5 s while the payout plays`, best >= 1500, `${(best / 1000).toFixed(2)} s, ${at.length} samples`);
+    const judge = (tag, samples, hold, land, ht) => {
+        // The hold's own clock (PassHold.lastHold), and every sample inside it
+        // must have the token standing on the space. (Sampling alone was too
+        // sparse on CI's software GL to time a 2 s hold.)
+        const inside = ht ? samples.filter(s => s.t >= ht.start && s.t <= ht.end) : [];
+        const away = inside.filter(s => !(s.pos === hold && s.dHold !== null && s.dHold < 1.5));
+        const dur = ht ? ht.end - ht.start : 0;
+        ok(`${tag}: the token stays on the space >= 1.5 s while the payout plays`, dur >= 1500 && inside.length > 0 && away.length === 0,
+            `${(dur / 1000).toFixed(2)} s, ${inside.length} samples inside, ${away.length} off the space ${JSON.stringify(away.slice(0, 2))}`);
         const shown = samples.filter(s => s.held && s.callout);
         ok(`${tag}: the callout names it and shows the amount`, shown.length > 0 && /\+\d+ coins|bought|looked/.test(shown[0].text), shown.length ? shown[0].text : 'never shown');
         // The camera, over the whole walk. A fork has its own shot (the roads,
@@ -226,8 +231,8 @@ const AIM_MAX = 18;
             await sleep(150);
         }
         await sleep(400);
-        const samples = await stopWalk();
-        judge(tag, samples, hold, land);
+        const { samples, hold: ht } = await stopWalk();
+        judge(tag, samples, hold, land, ht);
         return samples;
     };
 

@@ -33,6 +33,7 @@ import * as PassCallout from '../ui/PassCallout.js';
 
 const TAP_MIN_MS = 600;
 let _live = null;
+let _last = null;    // { kind, start, end } of the latest hold (performance.now ms), for the probe
 
 function _off(run) {
     if (run.onTap) document.removeEventListener('pointerdown', run.onTap, true);
@@ -53,9 +54,12 @@ export function hold(player, args, cont) {
     if (_live) { _off(_live); _live = null; }
     const run = { floor: false, fx: false, took: false, done: false, h: null, onTap: null };
     _live = run;
+    _last = { kind: args.kind, start: performance.now(), end: 0 };
+    const mark = _last;
     const go = () => {
         if (run.done || !run.floor || !run.fx) return;
         run.done = true;
+        mark.end = performance.now();
         if (_live === run) _live = null;
         _off(run);
         PassCallout.hide();
@@ -82,3 +86,6 @@ export function hold(player, args, cont) {
 
 /** Is a pass hold on screen now (for the probe). */
 export function active() { return !!_live; }
+
+/** The latest hold: { kind, start, end } in performance.now ms; end 0 while it runs (for the probe). */
+export function lastHold() { return _last ? { ..._last } : null; }
