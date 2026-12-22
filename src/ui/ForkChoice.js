@@ -166,7 +166,7 @@ export function flash(text) {
     b.textContent = text;
     b.classList.add('jd-flash');
     clearTimeout(_msgTimer);
-    _msgTimer = setTimeout(() => { b.classList.remove('jd-flash'); _line(); }, 1800);
+    _msgTimer = setTimeout(() => { b.classList.remove('jd-flash'); _line(); }, 2600);
 }
 
 // The one line: "Pick a road · 4 spaces left", or the picked road's landing and GO.

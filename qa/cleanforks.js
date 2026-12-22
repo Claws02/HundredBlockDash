@@ -422,6 +422,8 @@ async function isles(browser) {
     await previewRoad(page, 'isles fk_palm', 'sb_palm_0', sbW, true);
 
     // The boat fork, four roads, 1 left: each dock lit.
+    // Plain docks: a swap or a move space would carry the token off the dock.
+    await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); const t = { palm_3: 'coin', reef_3: 'coin_big', wreck_3: 'lose', peak_3: 'mystery' }; for (const k in t) if (state.board[k]) state.board[k].type = t[k]; });
     const f2 = await reachFork(page, 'jn_boat', 1, 'rock');
     ok('isles boat: the fork opens at Lantern Rock with four roads', f2.open && f2.roads.length === 4, JSON.stringify(f2));
     await checkFork(page, 'isles boat', f2, 1);
@@ -441,6 +443,9 @@ async function isles(browser) {
 
     // High tide: the sandbar is shut.
     const hi = await setRound(2);
+    const islR0 = await expectWalk(page, 'reef_3', 3);
+    await noShops(page, islR0.path);
+    await page.evaluate(async id => { const { state } = await import('/src/core/GameState.js'); if (state.board[id]) state.board[id].type = 'coin'; }, islR0.land);
     const f3 = await reachFork(page, 'fk_reef', 3, 'reef_2');
     ok('isles high tide: the fork opens', hi === 'high' && f3.open, JSON.stringify([hi, f3]));
     await checkFork(page, 'isles high tide', f3, 3, ['sb_reef_0']);
@@ -455,7 +460,10 @@ async function isles(browser) {
     await sleep(300);
     const s = await read(page);
     const clicks = await page.evaluate(() => window.__cfClicks);
-    ok('isles high tide: tapping the flooded arrow previews nothing and says why in the line', !s.sel && /Flooded/.test(s.line) && s.pending, JSON.stringify([s.sel, s.line, hit, clicks, at]) + ' LOG ' + (await page.evaluate(() => window.__cfLog.slice(-10).join(' | '))));
+    // The line says it for a moment (CI's slow reads can come after it has
+    // gone back), so read it from the line's own log.
+    const said = await page.evaluate(() => window.__cfLog.some(l => /line "🌊 Flooded/.test(l)));
+    ok('isles high tide: tapping the flooded arrow previews nothing and says why in the line', !s.sel && said && s.pending, JSON.stringify([s.sel, s.line, hit, clicks, at]) + ' LOG ' + (await page.evaluate(() => window.__cfLog.slice(-10).join(' | '))));
     await shot(page, 'isles-high');
     const islR = await expectWalk(page, 'reef_3', 3);
     await previewRoad(page, 'isles high tide', 'reef_3', islR, true);
