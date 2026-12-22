@@ -8,7 +8,7 @@
 // ITEMS, ALLIES) so it can never drift out of sync with the game.
 // ============================================================
 
-import { SPACE_META, SPACE_DESCS, ITEMS, ALLIES } from '../config/GameConfig.js';
+import { SPACE_META, SPACE_DESCS, ITEMS, ALLIES, ALLY_TURNS, MAX_ALLIES } from '../config/GameConfig.js';
 import * as Settings from '../core/Settings.js';
 import * as Storage from '../core/Storage.js';
 import * as Stats from '../core/Stats.js';
@@ -118,7 +118,7 @@ function _buildRules() {
             <div class="ob-scroll">
                 <div class="ob-section bfont">🟦 SPACES</div>${spaceRows}
                 <div class="ob-section bfont">🎒 ITEMS</div>${itemRows}
-                <div class="ob-section bfont">🤝 BUDDIES</div>${allyRows}
+                <div class="ob-section bfont">🤝 BUDDIES</div>${_row('⏳', 'How long', `A buddy you win stays with you for ${ALLY_TURNS} of your turns. Hold up to ${MAX_ALLIES}; pass a rival and you take theirs.`)}${allyRows}
             </div>
         </div>`;
 }

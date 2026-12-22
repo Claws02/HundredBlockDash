@@ -85,7 +85,9 @@ function _style() {
 function _chipEl() {
     let el = document.getElementById('buddy-chip');
     if (el) return el;
-    const host = document.getElementById('ui-layer');
+    // In the status row under the round pill (css/forks.css), beside the
+    // tide and the bounties, not a second line across the board.
+    const host = document.getElementById('status-row') || document.getElementById('ui-layer');
     if (!host) return null;
     _style();
     el = document.createElement('div');
@@ -132,6 +134,13 @@ function _distText(i) {
     return `${i.steps} space${i.steps === 1 ? '' : 's'} from ${i.from}`;
 }
 
+// The chip's own short form: "18 away", "here", "out of reach".
+function _distShort(i) {
+    if (i.steps === null) return 'out of reach';
+    if (i.steps === 0) return 'here';
+    return `${i.steps} away`;
+}
+
 let _last = '';
 /** Repaint. Called from UIManager.updateUI(), which runs on every turn change. */
 export function update() {
@@ -144,10 +153,16 @@ export function update() {
         return;
     }
     if (!el) return;
+    // One short line (Caleb, Dec 21: "pretty free from pop ups"): the buddy
+    // and how far. The whole sentence, with where, is its label and tooltip.
     const html = `<span class="bc-ic">${i.icon}</span><span class="bc-txt">`
-        + `<span class="bc-l1"><span class="bc-name">${i.name}</span> <span class="bc-sep">·</span> ${i.where}</span>`
-        + `<span class="bc-dist">${_distText(i)}</span></span>`;
-    if (html !== _last) { el.innerHTML = html; _last = html; }
+        + `<span class="bc-l1"><span class="bc-name">${i.name.replace(/^The /, '')}</span> <span class="bc-sep">·</span> `
+        + `<span class="bc-dist">${_distShort(i)}</span></span></span>`;
+    if (html !== _last) {
+        el.innerHTML = html; _last = html;
+        const full = `Buddy: ${i.name}, ${i.where}, ${_distText(i)}`;
+        el.setAttribute('aria-label', full); el.title = full;
+    }
     el.style.display = 'flex';
     document.body.dataset.buddy = '1';
 }

@@ -312,10 +312,16 @@ export function hqPayout(player, amount, onDone) {
                                       blending: THREE.AdditiveBlending })));
     shaft.position.copy(at).setY(8);
 
-    // Crane up: the HQ is a building, and you should see it as one.
+    // Crane up: the HQ is a building, and you should see it as one. It rises
+    // and pulls back on the side the camera already is (behind the token), so
+    // the shot never swings round the token and the hand back to the follow
+    // camera afterwards is a short move, not a half orbit.
     const cam = getCamera();
+    const side = new THREE.Vector3(cam.position.x - at.x, 0, cam.position.z - at.z);
+    if (side.lengthSq() < 1) side.set(0, 0, 1);
+    side.normalize();
     const startPose = { pos: cam.position.clone(), look: at.clone().setY(2) };
-    const endPose   = { pos: at.clone().add(new THREE.Vector3(0, 20, 24)), look: at.clone().setY(6) };
+    const endPose   = { pos: at.clone().addScaledVector(side, 24).setY(20), look: at.clone().setY(6) };
     _takeCameraPath(startPose, endPose, 1.9);
 
     sfx('coin_gain');
@@ -328,6 +334,34 @@ export function hqPayout(player, amount, onDone) {
     _coinArc(top, at.clone().setY(1.2), Math.min(10, Math.max(5, Math.round(amount / 2))), 1.9, done);
 }
 
+
+// ---------------------------------------------------------------------------
+// 🪙 PASS PAYOUT — coins rain onto a token that stopped mid-walk     ~1.5 s
+// ---------------------------------------------------------------------------
+// An HQ revisit, a Harbour, Lantern Rock: the token stands on the space for a
+// beat (core/PassHold.js) and this plays on it — a short shaft of light in the
+// space's colour and coins dropping into the token. No camera: the follow
+// camera is already on the token, which is the point (nothing cuts away while
+// the walk is paused). Reduce motion: the coins without the shaft.
+export function passPayout(player, amount, color) {
+    if (!player?.mesh || !getScene()) return;
+    const at = player.mesh.position.clone().setY(0);
+    const dur = 1.5;
+    if (!_calm()) {
+        const shaft = _add(new THREE.Mesh(
+            new THREE.CylinderGeometry(1.6, 1.0, 12, 18, 1, true),
+            new THREE.MeshBasicMaterial({ color: color || 0xfbbf24, transparent: true, opacity: 0,
+                                          side: THREE.DoubleSide, depthWrite: false,
+                                          blending: THREE.AdditiveBlending })));
+        shaft.position.copy(at).setY(6);
+        _beat(dur, (pr) => {
+            shaft.material.opacity = Math.sin(Math.min(1, pr * 1.3) * Math.PI) * 0.3;
+            shaft.rotation.y = pr * 3;
+        }, () => _drop(shaft));
+    }
+    sfx('coin_gain');
+    _coinArc(at.clone().setY(11), at.clone().setY(1.2), Math.min(9, Math.max(4, Math.round((amount || 5) / 2))), dur * 0.85, null);
+}
 
 // ---------------------------------------------------------------------------
 // ⭐ THE SHERIFF'S STAR — claimed, then dispatched                     ~4.4 s

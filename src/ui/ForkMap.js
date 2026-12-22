@@ -52,13 +52,16 @@ export function enter() {
     _on = true;
     _focus = null;
     document.body.classList.add('map-fork');
+    // One slim chip per road: its pattern mark and what it lands on, the
+    // same words as the chip over its lit landing on the board.
     box.innerHTML = roads.map(({ opt, color, info }, i) => {
         const shut = !JunctionGuide.optionOpen(opt);
-        const land = shut ? '\uD83C\uDF0A Flooded \u00b7 open next round' : (JunctionGuide.landText(info) || opt.desc || '');
-        const name = `${opt.icon ? opt.icon + ' ' : ''}${opt.short || opt.label || ''}`;
+        const short = JunctionGuide.chipText(info, i).replace(/^›+\s*/, '');
+        const land = shut ? '\uD83C\uDF0A Flooded' : (short || opt.short || opt.label || '');
+        const full = shut ? 'Flooded, opens next round' : (JunctionGuide.landText(info) || opt.desc || '');
         return `<button class="mf-road${shut ? ' mf-shut' : ''}" data-node="${_esc(opt.nodeId)}" style="--jc:${_hex(color)}"
-                    aria-label="Show ${_esc(opt.short || opt.label || '')} on the map. ${_esc(land)}">
-            <span class="mf-name bfont"><b class="mf-mark">${JunctionGuide.markFor(i)}</b> ${_esc(name)}</span>
+                    aria-label="Show ${_esc(opt.short || opt.label || '')} on the map. ${_esc(full)}">
+            <span class="mf-name bfont"><b class="mf-mark">${JunctionGuide.markFor(i)}</b></span>
             <span class="mf-land">${_esc(land)}</span>
         </button>`;
     }).join('');

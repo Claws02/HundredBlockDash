@@ -29,7 +29,8 @@ function _ensure() {
             const open = _pill.classList.toggle('bep-open');
             _pill.setAttribute('aria-expanded', open ? 'true' : 'false');
         });
-        _host().appendChild(_pill);
+        // In the status row under the round pill (css/forks.css).
+        (document.getElementById('status-row') || _host()).appendChild(_pill);
     }
     if (!_banner || !_banner.isConnected) {
         _banner = document.createElement('div');

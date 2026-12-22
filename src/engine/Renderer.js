@@ -2170,11 +2170,10 @@ export function endSwapCinematic() {
         p.mesh.scale.setScalar(1);
         placeToken(p);
     });
-    if (state.cameraState === 'CINEMATIC') {
-        state.cameraState = 'FOLLOW';
-        resetCameraSmoothing();
-        snapCameraToActive();
-    }
+    // The saucer finishes over the square the mover LEFT, which can be the far
+    // side of the board from where the mover now stands. The follow camera
+    // carries the view there in its lifted transit rather than cutting to it.
+    easeBackToFollow();
 }
 
 // ============================================================
@@ -2217,6 +2216,68 @@ export function endCinematic() {
     resetCameraSmoothing();
     snapCameraToActive();
 }
+
+// Hand the camera back WITHOUT a cut, for a set piece that ends while play is
+// still going on around the token (the HQ crane mid-walk, the Star's comet, a
+// landing's set piece under its card). The follow camera picks up from wherever
+// the shot left it: an ordinary ease when it is close, its lifted transit when
+// it is far (CAM_CUT). Caleb, Dec 21: "the game should never have random cuts
+// to new areas, it should all flow together."
+export function easeBackToFollow(onArrive) {
+    if (state.cameraState !== 'CINEMATIC') { if (onArrive) onArrive(); return; }
+    glideToFollow(onArrive);
+}
+
+// Take the camera from wherever it is to the follow shot in one eased move:
+// position and aim travel together (the follow lerp moves them at different
+// rates, and on a slow phone a crane coming down swung the aim 30 units off
+// the token on the way). Lifted over the city when it is far (CAM_CUT), flat
+// when it is near. The transit re-aims at the token every frame, so the token
+// may already be moving. `onArrive` runs once the camera is there (or after
+// 2.5 s at the most, so nothing can wait on a glide that was cut short).
+// `keepHeading`: the heading was just set on purpose (aimAlongRoad at a fork).
+export function glideToFollow(onArrive, { keepHeading = false } = {}) {
+    if (!camera) { if (onArrive) onArrive(); return; }
+    _arrived();                     // a glide still under way hands over its wait
+    state.cameraState = 'FOLLOW';
+    _catchUp = 0;
+    if (!keepHeading) _camFwdInit = false;
+    const p = _followed();
+    let far = false;
+    if (p && p.mesh) {
+        const raw = keepHeading ? null : _rawHeading(p);
+        if (raw) { _camFwd.copy(raw); _camFwdInit = true; }
+        const { pos } = _followPose(p);
+        far = !isNaN(pos.x) && camera.position.distanceTo(pos) > CAM_CUT;
+    }
+    const rm = _reduceMotion();
+    _camTransit = { t: 0, dur: rm ? (far ? 0.22 : 0.3) : (far ? 0.6 : 0.7), lift: rm || !far ? 0 : 12,
+                    fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone() };
+    if (onArrive) {
+        let called = false;
+        const once = () => { if (called) return; called = true; clearTimeout(timer); onArrive(); };
+        const timer = setTimeout(once, 2500);
+        _camTransit.onArrive = once;
+    }
+}
+// Run (once) whatever is waiting on the current transit.
+function _arrived() {
+    const cb = _camTransit && _camTransit.onArrive;
+    if (_camTransit) _camTransit.onArrive = null;
+    if (cb) cb();
+}
+
+// Who the follow camera follows. Normally the player whose turn it is; the
+// tide washing ANOTHER player back off a sandbar at the start of a round points
+// it at them for their drag, then hands it back (Fx 'forcedTravel' with
+// follow). Null is the active player.
+let _followSeat = null;
+export function setFollowSeat(seat) {
+    _followSeat = (typeof seat === 'number' && state.players[seat]) ? seat : null;
+    _catchUp = 0;
+}
+export function followSeat() { return _followSeat; }
+function _followed() { return state.players[_followSeat != null ? _followSeat : state.activePlayer]; }
 
 // Total run time, so the caller can size its beat from the animation rather
 // than guessing a number that then drifts out of sync with it.
@@ -2438,7 +2499,7 @@ let   _camFwdInit = false;
 const _tmpGround  = new THREE.Vector3();
 const _tmpHead    = new THREE.Vector3();
 
-export function resetCameraSmoothing() { _camFwdInit = false; _camTransit = null; _catchUp = 0; }
+export function resetCameraSmoothing() { _arrived(); _camFwdInit = false; _camTransit = null; _catchUp = 0; }
 
 // Which way is this player facing, per the board itself?
 function _rawHeading(p) {
@@ -2525,7 +2586,34 @@ export function focusJunction(junctionId, fromNodeId, anchorIds = []) {
     junctionCam.look.copy(c).addScaledVector(fwd, -r * 0.35);
     junctionCam.pos.copy(c).addScaledVector(fwd, -(r * 1.05 + 12));
     junctionCam.pos.y = r * 2.1 + 18;
+    _fitJunction(pts);
     junctionCam.active = true;
+}
+
+// Pull the fork shot back until every point it frames is on the visible board
+// (a phone held upright sees little across; the fork's lit landings must all
+// be in shot, under the top HUD and over the fork's one line). Done once per
+// shot with a scratch camera, never per frame.
+let _fitCam = null;
+function _fitJunction(pts) {
+    if (!camera || !pts.length) return;
+    if (!_fitCam) _fitCam = new THREE.PerspectiveCamera();
+    _fitCam.fov = camera.fov; _fitCam.aspect = camera.aspect; _fitCam.near = 0.5; _fitCam.far = 5000;
+    _fitCam.updateProjectionMatrix();
+    const off = junctionCam.pos.clone().sub(junctionCam.look);
+    for (let k = 0; k < 10; k++) {
+        _fitCam.position.copy(junctionCam.look).add(off);
+        _fitCam.lookAt(junctionCam.look);
+        _fitCam.updateMatrixWorld();
+        let worst = 0;
+        for (const p of pts) {
+            _tmpNdc.copy(p).project(_fitCam);
+            worst = Math.max(worst, Math.abs(_tmpNdc.x) / 0.82, _tmpNdc.y > 0 ? _tmpNdc.y / 0.6 : -_tmpNdc.y / 0.55);
+        }
+        if (worst <= 1) break;
+        off.multiplyScalar(Math.min(1.6, 1.05 + (worst - 1) * 0.8));
+    }
+    junctionCam.pos.copy(junctionCam.look).add(off);
 }
 
 // ---- Fork markers -------------------------------------------------------------
@@ -2575,6 +2663,8 @@ export function showJunctionTrails(roads) {
     })));
 }
 export function junctionTrailInfo() { return JunctionTrails.describe(); }
+/** One road previewed at the fork: it stays bright, the others dim (null: none). */
+export function junctionTrailFocus(nodeId) { JunctionTrails.focus(nodeId); }
 /** [{ nodeId, x, y }] — each road's landing pin on screen (map-view taps). */
 export function junctionLandingScreens() {
     return JunctionTrails.landings().map(l => {
@@ -3017,7 +3107,7 @@ function _loop(ts) {
 
     const cs = state.cameraState;
     if (cs === 'FOLLOW') {
-        const p = state.players[state.activePlayer];
+        const p = _followed();
         if (p?.mesh?.position && camera) {
             const raw = _rawHeading(p);
             if (raw) {
@@ -3055,7 +3145,7 @@ function _loop(ts) {
                 _camHelper.position.copy(to.pos);
                 _camHelper.lookAt(to.look);
                 camera.quaternion.slerpQuaternions(tr.fromQuat, _camHelper.quaternion, e);
-                if (k >= 1) _camTransit = null;
+                if (k >= 1) { _arrived(); _camTransit = null; }
             } else {
                 // The token must be in the shot. A landing once framed a bare
                 // ground plane and a tower with nobody in it (RELEASE_AUDIT
@@ -6913,6 +7003,7 @@ export function cleanup() {
     _tileIcons.length = 0;
     floatingIcons.length = 0;
     activeAnims.length = 0;
+    _followSeat = null;
     if (renderer) { renderer.dispose(); renderer = null; }
 }
 

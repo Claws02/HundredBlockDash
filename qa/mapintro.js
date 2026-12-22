@@ -1,9 +1,9 @@
 // ============================================================
 // MAPINTRO — every new match opens with a captioned tour of the board.
 //   A City Circuit match plays the whole tour (start, gold, shop, junction and
-//   its roads, gate, buddies, how to win), each caption held 3.5-6 s (the
-//   Dec 21 pacing pass: qa/pacing.js covers the holds and the tap), then the
-//   first turn.
+//   its roads, gate, buddies, how to win), each caption held until a tap
+//   (Dec 21: no timer; qa/flowholds.js and qa/pacepass.js time the wait and
+//   the tap), then the first turn.
 //   SKIP (>= 44 px, on screen) on a Hundred Block Dash match goes straight to
 //   the first turn: no story card.
 //   Resuming that saved match does NOT replay the tour.
@@ -19,9 +19,6 @@ const pass = [], fail = [];
 const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
 const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-mapintro-${name}.png`) });
 
-// The tour's own schedule: each stop's caption hold (MapTour.progress().hold),
-// plus a 1 s flight between stops (Reduce Motion cuts instead).
-const scheduled = (holds, calm) => holds.reduce((a, b) => a + b, 0) + Math.max(0, holds.length - 1) * (calm ? 0 : 1.0);
 
 (async () => {
     const browser = await chromium.launch({
@@ -75,7 +72,7 @@ const scheduled = (holds, calm) => holds.reduce((a, b) => a + b, 0) + Math.max(0
                     const R = await import('/src/engine/Renderer.js');
                     for (let k = 0; k < 80; k++) {
                         const a = R.getActiveAnims().find(x => x.isTour);
-                        if (!a || (a.t || 0) / a.dur >= 0.3) break;
+                        if (!a || (a.isTourHold && (a.t || 0) >= 1.2)) break;
                         await new Promise(r => setTimeout(r, 40));
                     }
                     R.setGamePaused(true);
@@ -88,23 +85,21 @@ const scheduled = (holds, calm) => holds.reduce((a, b) => a + b, 0) + Math.max(0
                     const AM = await import('/src/config/ActiveMap.js');
                     const st = MT.currentStop();
                     if (!st) return null;
-                    const hold = MT.progress() ? MT.progress().hold : 0;
+                    const tapOnly = MT.progress() ? MT.progress().tapOnly : false;
                     const node = st[1] == null ? AM.startPos() : st[1];
                     const cam = R.getCamera(); cam.updateMatrixWorld(); // frames are slow here: the last render may predate the cut
                     const ids = st[0] === 'junction' ? [node, ...MT.junctionRoads(node)] : [node];
                     const vs = ids.map(id => R.getPos(id).clone().project(cam));
                     const v = vs[0];
-                    return { kind: st[0], node, hold, x: +v.x.toFixed(2), y: +v.y.toFixed(2), roads: vs.length - 1,
+                    return { kind: st[0], node, tapOnly, x: +v.x.toFixed(2), y: +v.y.toFixed(2), roads: vs.length - 1,
                              in: vs.every(p => Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1) };
                 });
                 seen.push({ title: c.title, line: c.line, at: Date.now() - t0, vis });
                 const want = pics.find(p => p.match.test(c.title) && !p.done);
                 if (want) { want.done = true; await page.waitForTimeout(400); await shot(page, want.name); }
                 await page.evaluate(async () => (await import('/src/engine/Renderer.js')).setGamePaused(false));
-                // Measured and pictured: move on, as a tap would. The holds
-                // are read from the schedule above (CI's software GL draws a
-                // few frames a second, so letting each 4-5 s hold run out
-                // would take minutes); qa/pacing.js times them for real.
+                // Measured and pictured: move on, as a tap would. Each stop
+                // waits for a tap now; qa/flowholds.js checks the wait.
                 await page.evaluate(async () => (await import('/src/engine/MapTour.js')).nextStop());
             }
             if (calm) {
@@ -135,10 +130,7 @@ const scheduled = (holds, calm) => holds.reduce((a, b) => a + b, 0) + Math.max(0
     ok('1 every stop has a caption line', city.seen.every(s => s.line.length > 4), JSON.stringify(city.seen.map(s => s.line)));
     const off = city.seen.filter(s => !s.vis || !s.vis.in);
     ok('1 every stop puts its space in the shot (a junction: both roads too)', off.length === 0, JSON.stringify(off.map(s => s.vis)));
-    const holds = city.seen.map(s => (s.vis && s.vis.hold) || 0);
-    const sched = scheduled(holds, false);
-    ok('1 every caption holds 3.5-6 s by its schedule', holds.every(h => h >= 3.5 && h <= 6), JSON.stringify(holds));
-    ok('1 the tour runs 30-70 s by its schedule', sched >= 30 && sched <= 70, `${city.seen.length} stops = ${sched.toFixed(1)} s scheduled, ${city.wall.toFixed(1)} s wall`);
+    ok('1 every stop waits for a tap (no timer)', city.seen.length >= 6 && city.seen.every(s => s.vis && s.vis.tapOnly), JSON.stringify(city.seen.map(s => s.vis && s.vis.tapOnly)));
     // The harness's own briefing dismisser gives up after 90 s, and a slow CI
     // tour can outlast it, so the briefing is dismissed here too.
     let st = ''; { const t0 = Date.now(); while (Date.now() - t0 < 30000) {
@@ -152,8 +144,11 @@ const scheduled = (holds, calm) => holds.reduce((a, b) => a + b, 0) + Math.max(0
     await boot();
     await page.evaluate(() => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: 'hundred_block_dash', players: 2, keepTour: true }));
     ok('2 a new Hundred Block Dash match opens with the map tour', await waitTour());
-    // Let it reach a stop or two, and picture one.
-    { const t0 = Date.now(); while (Date.now() - t0 < 9000) { const c = await caption(); if (c && !c.out && c.title === 'START') break; await page.waitForTimeout(120); } }
+    // Tap on to the START stop (stops wait for a tap now), and picture it.
+    { let tapped = false; const t0 = Date.now(); while (Date.now() - t0 < 15000) { const c = await caption();
+        if (c && !c.out && c.title === 'START') break;
+        if (c && !c.out && !tapped) { await page.waitForTimeout(600); await page.touchscreen.tap(195, 330); tapped = true; }
+        await page.waitForTimeout(120); } }
     await page.waitForTimeout(500);
     await shot(page, 'hbd-start');
     const hbdCap = await caption();
@@ -191,9 +186,8 @@ const scheduled = (holds, calm) => holds.reduce((a, b) => a + b, 0) + Math.max(0
     await page.evaluate(() => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: 'city_circuit', players: 2, keepTour: true }));
     ok('4 Reduce Motion still plays the tour', await waitTour());
     const calm = await watchTour([], true);
-    const csched = scheduled(calm.seen.map(s => (s.vis && s.vis.hold) || 0), true);
     ok('4 Reduce Motion cuts between stops (one camera move per stop)', calm.seen.length >= 5 && calm.cams <= calm.seen.length + 2, `${calm.cams} camera positions for ${calm.seen.length} stops`);
-    ok('4 Reduce Motion tour runs 30-70 s by its schedule', csched >= 30 && csched <= 70, `${csched.toFixed(1)} s`);
+    ok('4 Reduce Motion stops wait for a tap too', calm.seen.every(s => s.vis && s.vis.tapOnly), JSON.stringify(calm.seen.map(s => s.vis && s.vis.tapOnly)));
 
     ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
     console.log(pass.map(p => 'PASS ' + p).join('\n'));
