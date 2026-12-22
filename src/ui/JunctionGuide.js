@@ -22,6 +22,7 @@
 
 import { state } from '../core/GameState.js';
 import * as ActiveMap from '../config/ActiveMap.js';
+import * as Landmarks from '../core/Landmarks.js';
 import * as Stars from '../core/Stars.js';
 import * as Tide from '../core/Tide.js';
 import * as BoardEvents from '../core/BoardEvents.js';
@@ -59,6 +60,7 @@ function _noteFor(id) {
     if (n.isGrandMall)          return { icon: '🏬', name: 'Mall', rank: 2 };
     if (n.type === 'shop')      return { icon: '🛒', name: 'Shop', rank: 3 };
     if (n.isHQ)                 return { icon: '🏢', name: 'HQ',   rank: 4 };
+    if (n.isLandmark)           return Landmarks.noteFor(id, state.players[state.activePlayer]);
     if (n.type === 'plinth')    return { icon: '🏛️', name: 'Office', rank: 5 };
     return null;
 }

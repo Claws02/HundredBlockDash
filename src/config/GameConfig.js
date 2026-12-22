@@ -356,6 +356,8 @@ export const SPACE_META = {
     plinth:      { ic: '⭐', n: 'TERRITORY OFFICE', e: 0x2a2000, c: 0xfbbf24, geo: null      },
     // Tidal Isles: Lantern Rock, the lighthouse in the middle of the lagoon.
     lighthouse:  { ic: '🗼', n: 'LANTERN ROCK',   e: 0x0a2a30, c: 0x22d3ee, geo: null         },
+    // Tidal Isles: an island's landmark, claimed by passing it (core/Landmarks.js).
+    landmark:    { ic: '🚩', n: 'LANDMARK',       e: 0x2a1a08, c: 0xfbbf24, geo: null         },
 };
 
 export const SPACE_DESCS = {
@@ -380,6 +382,9 @@ export const SPACE_DESCS = {
     hq:          'District HQ! First visit: +15 coins. Revisit: +5 coins.',
     duel:        'DUEL! Take 3 coins to ante up, set a bet, then compete in a minigame. Winner takes the pot!',
     lighthouse:  'Lantern Rock. The keeper pays you for the walk out \u2014 +10 coins \u2014 and the lighthouse boat takes you to any island.',
+    // The numbers live with the map (maps/tidal_isles.js LANDMARKS); the
+    // landing card says them through Landmarks.describe().
+    landmark:    'A landmark. Pass it first to plant your flag. Rivals pay you a toll to pass or land on it, and it pays you every round.',
     plinth:      'A Territory Office. If the Sheriff\u2019s Star is here and you can post the bond, it is yours \u2014 passing is enough, you do not have to land on it.',
     start:       'Back at the start of the City Ring Road.',
     finish:      'The Crown. Reach it for the finish bonus — but the most coins still wins.',
@@ -723,7 +728,8 @@ export const HQ_META = {
     mine: { name: 'Cinder Office',        icon: '⛏️' },
     ranch:{ name: 'Longhorn Office',      icon: '🐎' },
     bad:  { name: 'Boot Hill Office',     icon: '🏜️' },
-    // Tidal Isles: each island's Harbour is its HQ.
+    // Tidal Isles has no HQs (its landmarks replaced them, core/Landmarks.js);
+    // these names are only for a map view or win chip that asks by region.
     palm:  { name: 'Palm Cove Harbour',     icon: '🌴' },
     reef:  { name: 'Coral Reef Harbour',    icon: '🪸' },
     wreck: { name: 'Shipwreck Harbour',     icon: '🏴‍☠️' },

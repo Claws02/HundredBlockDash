@@ -12,6 +12,7 @@ import { toneFor, applyTone, amountText } from './CardTone.js';
 import * as DualRead from './DualRead.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as Stars from '../core/Stars.js';
+import * as Landmarks from '../core/Landmarks.js';
 
 let _controller    = null;
 let _wired         = false;
@@ -487,6 +488,19 @@ export function showShopOffer() {
  * — because the dispatch is the consequence of the decision and a player should
  * be able to weigh it before they press, not learn it from the cinematic.
  */
+// Tidal Isles: landed on a rival's landmark with the price in hand.
+export function showLandmarkOffer(player, nodeId, price) {
+    state.gameState = 'ACKNOWLEDGE';
+    const I = Landmarks.info(nodeId);
+    const owner = state.players[Landmarks.ownerOf(nodeId)];
+    const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
+    set('lm-offer-icon', I.icon);
+    set('lm-offer-title', `BUY THE ${I.name.toUpperCase()}?`);
+    set('lm-offer-desc', `Pay ${owner ? owner.name : 'its owner'} ${price} coins and your flag goes up. Rivals then pay you to pass it, and it pays you every round. You would have ${player.coins - price} left.`);
+    set('btn-lm-buy', `BUY FOR ${price}`);
+    showModal('landmark-offer-modal');
+}
+
 export function showStarOffer(player, nodeId, price) {
     state.gameState = 'ACKNOWLEDGE';
     const region = ActiveMap.regionName(ActiveMap.regionOf(nodeId));
@@ -526,6 +540,8 @@ function _wireStaticButtons() {
     document.getElementById('btn-shop-offer-skip').addEventListener('click',  () => Commands.run('shopSkip'));
     document.getElementById('btn-star-buy').addEventListener('click',  () => Commands.run('starBuy'));
     document.getElementById('btn-star-skip').addEventListener('click', () => Commands.run('starSkip'));
+    document.getElementById('btn-lm-buy')?.addEventListener('click',  () => Commands.run('landmarkBuy'));
+    document.getElementById('btn-lm-skip')?.addEventListener('click', () => Commands.run('landmarkSkip'));
 
     // Custom dice
     document.getElementById('custom-dice-modal').addEventListener('click', e => {

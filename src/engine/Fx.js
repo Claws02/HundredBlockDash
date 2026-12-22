@@ -133,6 +133,8 @@ const FX = {
     // the board's state as a set piece: { tide: 'low'|'high', day: 0..1,
     // treasure: node id or null, animate }. Any key left out is left alone.
     boatRide:     (a, done) => Renderer.boatRide(_seat(a.seat), a.to, done || (() => {})),
+    // A landmark changes hands: { node, seat (or null), animate }.
+    landmarkFlag: (a, done) => { Renderer.landmarkFlag(a.node, typeof a.seat === 'number' ? a.seat : null, a.animate !== false); done && done(); },
     isles:        (a, done) => {
         const I = Renderer.isles();
         if (I) {

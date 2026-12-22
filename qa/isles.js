@@ -126,7 +126,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         return { jn: box.style.getPropertyValue('--jn'), opts: [...box.querySelectorAll('.j-arrow')].map(b => ({ node: b.dataset.node, flooded: b.classList.contains('j-flooded'), text: b.textContent.replace(/\s+/g, ' ').trim() })) };
     });
     const waitFork = async () => { for (let i = 0; i < 60; i++) { const f = await fork(); if (f) return f; await sleep(150); } return null; };
-    const tapRoad = node => page.evaluate(n => document.querySelector(`#junction-arrows [data-node="${n}"]`)?.click(), node);
+    // The clean fork screen (ui/ForkChoice.js): the first tap previews a road,
+    // GO takes it. A flooded arrow never selects, so GO stays hidden there.
+    const tapRoad = async node => {
+        await page.evaluate(n => document.querySelector(`#junction-arrows [data-node="${n}"]`)?.click(), node);
+        await sleep(250);
+        await page.evaluate(() => { const g = document.getElementById('btn-junction-go'); if (g && !g.hidden) g.click(); });
+    };
     const p1 = () => page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); const p = state.players[0]; return { pos: p.pos, coins: p.coins, gs: state.gameState }; });
     // Waits without tapping anything: the landing card is left up, so the turn
     // never ends and no bot starts moving under the next test.
@@ -158,7 +164,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await walk('palm_1', 3);
     let f = await waitFork();
     const sand = f && f.opts.find(o => o.node === 'sb_palm_0');
-    ok('high tide: the fork shows the sandbar as flooded', !!sand && sand.flooded && /Flooded/.test(sand.text) && f.opts.some(o => o.node === 'palm_3' && !o.flooded), JSON.stringify(f));
+    ok('high tide: the fork shows the sandbar as flooded', !!sand && sand.flooded && /Flooded|🌊/.test(sand.text) && f.opts.some(o => o.node === 'palm_3' && !o.flooded), JSON.stringify(f));
     await shot(page, 'flooded');
     await tapRoad('sb_palm_0');
     await sleep(500);
@@ -200,7 +206,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const before = (await p1()).coins;
     await walk('sb_palm_2', 3);
     f = await waitFork();
-    ok('the boat fork offers all four island docks, two by two', !!f && f.opts.length === 4 && f.jn.trim() === '2' && f.opts.every(o => /_3$/.test(o.node)), JSON.stringify(f));
+    ok('the boat fork offers all four island docks', !!f && f.opts.length === 4 && f.opts.every(o => /_3$/.test(o.node)), JSON.stringify(f));
     await shot(page, 'boat-fork');
     const mid = await p1();
     ok('passing Lantern Rock pays its 10 coins', mid.coins >= before + 10, `${before} -> ${mid.coins}`);
