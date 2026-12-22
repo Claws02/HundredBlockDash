@@ -12,6 +12,7 @@ import * as ThemeTokens from '../config/ThemeTokens.js';
 import * as Stars from '../core/Stars.js';
 import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
+import { marketStall } from './StallKit.js';
 import { buildRealmLife } from './RealmLife.js';
 import * as ShadowFit from './ShadowFit.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
@@ -1287,56 +1288,11 @@ function _buildHBDGateMesh(idx, pos) {
     boardGrp.add(gateGrp); tileMeshes.push(gateGrp);
 }
 
-// A market stall, shared by both boards' shop spaces; the caller adds the sign.
-// `seed` varies the fruit from one stall to the next.
+// A market stall, shared by every board's shop spaces; the caller adds the sign.
+// `seed` varies the fruit from one stall to the next. The model is one CityKit
+// mesh (src/engine/StallKit.js): one draw call where the old one was 29.
 function _addMarketStall(shopGrp, awningColor, seed) {
-    // A market stall, not a table: a counter with a front panel in the
-    // district's colour, four posts, a striped awning tipped toward the road
-    // and a few goods on the top. The group's local -x faces the road (it
-    // stands on the road's right, +x), so the counter runs along local z and
-    // the shopper side is -x. It used to be a slab on four legs with the
-    // awning lying flat on top, which from the play camera read as a pink table.
-    const wood   = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.85 });
-    const top    = new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.7 });
-    const panel  = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.6, emissive: awningColor, emissiveIntensity: 0.12 });
-    const post   = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.5, metalness: 0.5 });
-    const white  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
-    const stripe = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.6, emissive: awningColor, emissiveIntensity: 0.18 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 2.8), wood);
-    body.position.set(0, 0.5, 0); body.castShadow = true; shopGrp.add(body);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 2.5), panel);
-    face.position.set(-0.58, 0.55, 0); shopGrp.add(face);
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.1, 3.0), top);
-    slab.position.set(-0.08, 1.05, 0); slab.castShadow = true; shopGrp.add(slab);
-    const postGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8);
-    [[-0.62, -1.42], [-0.62, 1.42], [0.55, -1.42], [0.55, 1.42]].forEach(([x, z]) => {
-        const p = new THREE.Mesh(postGeo, post);
-        // The road-side posts are shorter, so the awning tips toward the shopper.
-        const h = x < 0 ? 2.2 : 2.6;
-        p.scale.y = h / 2.5; p.position.set(x, h / 2, z); shopGrp.add(p);
-    });
-    // Awning: six bands across the stall, district colour and white in turn.
-    const awning = new THREE.Group();
-    awning.position.set(-0.05, 2.42, 0); awning.rotation.z = Math.atan2(0.4, 1.3);
-    for (let i = 0; i < 6; i++) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.07, 3.2 / 6), i % 2 ? white : stripe);
-        band.position.z = -1.6 + (i + 0.5) * (3.2 / 6); band.castShadow = true; awning.add(band);
-    }
-    // A scalloped valance along the road edge.
-    for (let i = 0; i < 8; i++) {
-        const v = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 3.2 / 8 - 0.04), i % 2 ? white : stripe);
-        v.position.set(-0.86, -0.12, -1.6 + (i + 0.5) * (3.2 / 8)); awning.add(v);
-    }
-    shopGrp.add(awning);
-    // Goods on the counter: crates of fruit and a couple of jars.
-    const GOODS = [0xef4444, 0xf59e0b, 0x22c55e, 0xa855f7];
-    for (let i = 0; i < 4; i++) {
-        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.55), wood);
-        crate.position.set(-0.15, 1.19, -1.05 + i * 0.7); shopGrp.add(crate);
-        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8),
-            new THREE.MeshStandardMaterial({ color: GOODS[(i + (seed % 4)) % 4], roughness: 0.55 }));
-        fruit.scale.set(1.1, 0.55, 1.2); fruit.position.set(-0.15, 1.33, -1.05 + i * 0.7); shopGrp.add(fruit);
-    }
+    shopGrp.add(marketStall(awningColor, seed));
 }
 
 function _buildHBDShopMesh(idx, pos) {
