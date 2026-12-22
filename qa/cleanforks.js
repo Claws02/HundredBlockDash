@@ -432,10 +432,18 @@ async function isles(browser) {
     const f3 = await reachFork(page, 'fk_reef', 3, 'reef_2');
     ok('isles high tide: the fork opens', hi === 'high' && f3.open, JSON.stringify([hi, f3]));
     await checkFork(page, 'isles high tide', f3, 3, ['sb_reef_0']);
+    const at = (await read(page)).arrows.find(a => a.nodeId === 'sb_reef_0');
+    const hit = await page.evaluate(([x, y]) => {
+        const e = document.elementFromPoint(x, y);
+        window.__cfClicks = 0;
+        document.getElementById('junction-layer').addEventListener('click', () => { window.__cfClicks++; }, { once: true });
+        return e ? (e.closest('[data-node]') ? 'arrow:' + e.closest('[data-node]').dataset.node : (e.id || e.className || e.tagName)) : null;
+    }, [at.x, at.y]);
     await tapArrow(page, 'sb_reef_0');
-    await sleep(500);
+    await sleep(300);
     const s = await read(page);
-    ok('isles high tide: tapping the flooded arrow previews nothing and says why in the line', !s.sel && /Flooded/.test(s.line) && s.pending, JSON.stringify([s.sel, s.line]));
+    const clicks = await page.evaluate(() => window.__cfClicks);
+    ok('isles high tide: tapping the flooded arrow previews nothing and says why in the line', !s.sel && /Flooded/.test(s.line) && s.pending, JSON.stringify([s.sel, s.line, hit, clicks, at]));
     await shot(page, 'isles-high');
     const islR = await expectWalk(page, 'reef_3', 3);
     await previewRoad(page, 'isles high tide', 'reef_3', islR, true);
