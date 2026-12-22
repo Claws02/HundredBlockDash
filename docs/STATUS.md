@@ -1,11 +1,13 @@
 # Status: HundredBlockDash
 
-**Updated:** 2026-12-21 · **State:** Active
+**Updated:** 2026-12-22 · **State:** Active
 **One line:** A 2 to 4 player party board game for phones (city board, dice, contracts, Stars) with minigames from claw-core.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
+
+**Market stall as one CityKit model (`claude/stall-kit`, Dec 22):** `src/engine/StallKit.js`; 1 draw call a stall instead of 29. Waits on CI and a phone look at a shop space. First piece of model batch 2 (`docs/MODEL_UPGRADE.md`).
 
 **Combined PR #171 (Dec 21, merged):** Caleb asked for one PR to merge instead of six, so #165, #166, #168, #169, #167 and #170 are folded into it as merges (each branch's commits kept). The six originals stay open with a comment pointing to the combined PR; Caleb closes them.
 1. Map pipeline (#165): `src/config/MapSchema.md`, `MapDefaults.js`, `ThemeTokens.js`, `scripts/check-maps.mjs` in `npm run check`, Gate hints from the board.
