@@ -109,7 +109,9 @@ body.reduce-motion #junction-arrows .j-arrow { transition: none; }
 #junction-dock #btn-junction-go[hidden] { display: none; }
 #junction-dock #btn-junction-go:active { transform: scale(.95); }
 
-/* ---------- 1c. The chip over each lit landing ---------- */
+/* ---------- 1c. The chip over each lit landing ----------
+   Over the arrows (a chip never takes a tap: one on an arrow goes through). */
+#junction-trail-labels { z-index: 61; }
 #junction-trail-labels .jt-label {
     max-width: 60vw; gap: 4px; padding: 3px 10px 2px; border-radius: 999px;
     background: var(--jc, #94a3b8); border: 2px solid #fff; color: #0b0913;

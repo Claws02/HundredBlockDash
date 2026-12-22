@@ -146,8 +146,13 @@ const overlays = page => page.evaluate(sels => {
 
 const tap = (page, x, y) => page.touchscreen.tap(x, y);
 async function tapArrow(page, node) {
-    const s = await read(page);
-    const a = s.arrows.find(x => x.nodeId === node);
+    // Wait for the arrow to stand still (the camera may still be easing in).
+    let a = null;
+    for (let i = 0; i < 20; i++) {
+        const b = (await read(page)).arrows.find(x => x.nodeId === node);
+        if (b && a && Math.abs(b.x - a.x) < 2 && Math.abs(b.y - a.y) < 2) { a = b; break; }
+        a = b; await sleep(250);
+    }
     if (!a) return false;
     await tap(page, a.x, a.y);
     return true;

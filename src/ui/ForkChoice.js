@@ -51,14 +51,21 @@ function _esc(t) {
 }
 const _hex = n => '#' + (n >>> 0).toString(16).padStart(6, '0');
 
-// The arrow's chevrons, drawn (a font's › is a speck at this size): `n` of
-// them side by side pointing right, turned down the road by position().
+// The arrow's chevrons, drawn (a font's › is a speck at this size): `n`
+// solid arrowheads side by side pointing right, the same notched shape as the
+// chevrons painted on the road's trail, turned down the road by position().
 function _chevrons(n) {
-    const w = 12 + 9 * (n - 1), x0 = 24 - w / 2 + 1;
+    const w = n === 1 ? 20 : 15, step = n <= 2 ? 12 : 9;
+    const h = n === 1 ? 30 : 26, y0 = 24 - h / 2, notch = w * 0.38;
+    const x0 = 24 - (w + step * (n - 1)) / 2;
     let d = '';
-    for (let k = 0; k < n; k++) { const x = x0 + k * 9; d += `M${x} 13L${x + 11} 24L${x} 35`; }
-    return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    for (let k = 0; k < n; k++) {
+        const x = x0 + k * step;
+        d += `M${x} ${y0}L${x + w} 24L${x} ${y0 + h}L${x + notch} 24Z`;
+    }
+    return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${d}" fill="currentColor" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
+
 const _shut = opt => !JunctionGuide.optionOpen(opt);
 
 /** What the road ends on, for the line and the arrow's label. */
