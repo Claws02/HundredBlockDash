@@ -14,8 +14,7 @@ import { SCENE } from '../config/SceneTiming.js';
 import * as DualRead from './DualRead.js';
 import { toneFor, applyTone } from './CardTone.js';
 import { getPos, getTileMeshes, setMapCameraTarget, setMapOverview, setMapFrame, mapCamera, onResize, getCamera,
-         clampMapTarget, worldToScreen, focusJunction, clearJunctionFocus,
-         showJunctionMarkers, junctionMarkerScreens } from '../engine/Renderer.js';
+         clampMapTarget, focusJunction, clearJunctionFocus } from '../engine/Renderer.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as Stars from '../core/Stars.js';
 import * as Tide from '../core/Tide.js';
@@ -26,6 +25,7 @@ import * as Settings from '../core/Settings.js';
 import * as HudLook from './HudLook.js';
 import * as JunctionGuide from './JunctionGuide.js';
 import * as ForkMap from './ForkMap.js';
+import * as ForkChoice from './ForkChoice.js';
 import * as MapGestures from './MapGestures.js';
 import * as Toasts from './Toasts.js';
 import * as BuddyChip from './BuddyChip.js';
@@ -661,15 +661,14 @@ function _wireBranchChoiceEvents() {
 
 // ---- Junction arrows -------------------------------------------------------
 //
-// The old junction was a full-screen card listing two options — which covered
-// the board at the exact moment the board's shape is the thing you need to
-// look at. The choice now happens ON the map: an arrow sits over each road
-// leaving the fork, pointing the way that road actually goes, with the district
-// name and its length on it. The camera lifts to put both roads in shot
-// (Renderer.focusJunction), and SCOUT THE MAP hands the player the full map
-// view and brings them straight back here afterwards.
+// The fork is said by the board itself (ForkChoice.js, docs/FORK_UI.md): a
+// round arrow per road on the board just past the fork, the space each road
+// lands on lit in the road's colour with a small chip saying what it does, and
+// one line at the bottom. A tap previews a road (the camera frames its path
+// and landing, the others dim); GO, or a deliberate second tap, takes it. The
+// map icon hands the player the full map view and brings them back here.
 
-let _junction = null;   // { junctionId, fromNodeId, options, frame }
+let _junction = null;   // { junctionId, fromNodeId, options, roads, frame }
 
 // District colours for the fork: the card's border and arrow, and the marker
 // painted on the road, are the same colour so they read as one thing. Regions
@@ -681,7 +680,6 @@ function _jColor(district) {
     let h = 0; for (const ch of String(district || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     return _J_FALLBACK[h % _J_FALLBACK.length];
 }
-const _hexCss = n => '#' + n.toString(16).padStart(6, '0');
 // One colour per road at a fork, never two the same: a region without a fixed
 // colour is hashed onto the palette, and at Star Territory's Boot Hill fork the
 // hub and the Badlands hashed onto the same yellow — two cards and two trails
@@ -702,7 +700,7 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
     const box   = document.getElementById('junction-arrows');
     if (!layer || !box) return;
 
-    // Cards left to right as the roads leave the junction on screen: seen from
+    // Roads left to right as they leave the junction on screen: seen from
     // behind the player, a road to the left of travel is on the left.
     const j = getPos(junctionId), from = getPos(fromNodeId);
     const fx = j && from ? j.x - from.x : 0, fz = j && from ? j.z - from.z : -1;
@@ -713,63 +711,42 @@ export function showJunctionArrows(junctionId, fromNodeId, options, stepsLeft) {
     }).sort((p, q) => p.right - q.right).map(o => o.opt);
 
     _junction = { junctionId, fromNodeId, options: ordered, frame: null };
-    // Where each road goes and what is down it, for its card, its trail on
-    // the board and the label over that trail (JunctionGuide).
+    // Where each road goes and where it lands (JunctionGuide): its arrow on
+    // the board (ForkChoice), its trail and lit landing (JunctionTrails) and
+    // the small chip over that landing.
     const colors = _jColors(ordered);
     const infos  = ordered.map(o => JunctionGuide.roadInfo(junctionId, o.nodeId, stepsLeft, o));
-
-    // Four roads (the lighthouse boat) sit two by two; a phone can't fit four across.
-    box.style.setProperty('--jn', String(ordered.length === 4 ? 2 : Math.min(3, ordered.length)));
-    box.innerHTML = ordered.map((opt, i) => {
-        const locked = /Locked/i.test(opt.desc || '');
-        const flooded = !!opt.closed;
-        const col = _hexCss(colors[i]);
-        // The main line is where the roll ends down this road (JunctionGuide);
-        // the road's own blurb steps back to a hint, except when it says the
-        // road is shut (flooded, locked), which is the one thing to know then.
-        const land = flooded ? '' : JunctionGuide.landText(infos[i]);
-        const pass = flooded ? '' : JunctionGuide.passText(infos[i]);
-        const note = land ? '' : JunctionGuide.notesText(infos[i]);
-        const aria = [(opt.short || opt.label || ''), land, pass, flooded || !land ? (opt.desc || '') : '']
-            .filter(Boolean).join('. ').replace(/"/g, '');
-        return `<button class="j-arrow j-${opt.district || 'ring'}${locked ? ' j-locked' : ''}${flooded ? ' j-flooded' : ''}${land ? ' j-has-land' : ''}" data-node="${opt.nodeId}"${flooded ? ' aria-disabled="true"' : ''} style="--jc:${col}"
-                    aria-label="${aria}">
-            <span class="j-head"><i>➤</i></span>
-            <span class="j-label">
-                <span class="j-name bfont"><b class="j-mark">${JunctionGuide.markFor(i)}</b> ${opt.short || opt.label}</span>
-                ${land ? `<span class="j-land">${_esc(land)}</span>` : ''}
-                ${pass ? `<span class="j-pass">${_esc(pass)}</span>` : ''}
-                ${land ? '' : `<span class="j-meta">${opt.spaces ? `${opt.spaces} ${opt.spaces === 1 ? 'space' : 'spaces'}` : ''}</span>`}
-                ${land ? '' : `<span class="j-desc">${opt.desc || ''}</span>`}
-                ${note ? `<span class="j-note">${note}</span>` : ''}
-            </span>
-        </button>`;
-    }).join('');
-
-    document.getElementById('junction-banner').textContent =
-        `${state.players[state.activePlayer].name.toUpperCase()} · CHOOSE YOUR ROAD`;
-
-    // How far the roll still carries you: the number the choice is made against.
-    const stepsEl = document.getElementById('junction-steps');
-    if (stepsEl) {
-        const n = Number(stepsLeft);
-        if (Number.isFinite(n) && n > 0) {
-            document.getElementById('junction-steps-num').textContent = String(n);
-            document.getElementById('junction-steps-cap').textContent = n === 1 ? 'SPACE LEFT' : 'SPACES LEFT';
-            stepsEl.style.display = '';
-        } else {
-            stepsEl.style.display = 'none';
-        }
-    }
+    const roads  = ordered.map((opt, i) => ({ opt, color: colors[i], info: infos[i], anchorId: _anchorNode(opt.nodeId) }));
+    _junction.roads = roads;
+    ForkChoice.open(junctionId, roads, stepsLeft);
 
     state.cameraState = 'JUNCTION';
-    focusJunction(junctionId, fromNodeId, ordered.map(o => _anchorNode(o.nodeId)));
-    showJunctionMarkers(junctionId, ordered.map((o, i) => ({ nodeId: o.nodeId, anchorId: _anchorNode(o.nodeId), color: colors[i] })));
-    JunctionGuide.show(ordered.map((opt, i) => ({ opt, color: colors[i], info: infos[i] })));
+    // The opening shot frames the fork AND every road's landing, so the lit
+    // spaces are on screen before anything is tapped.
+    focusJunction(junctionId, fromNodeId, _forkFrame(roads));
+    JunctionGuide.show(roads.map(({ opt, color, info }) => ({ opt, color, info })));
     layer.style.display = 'block';
     document.body.classList.add('junction-open');
     applyOrientation();
     _positionJunctionArrows();
+}
+
+// The spaces the fork's opening shot frames: a few spaces down each road and
+// each open road's landing (or the next fork it meets), when not far off.
+function _forkFrame(roads, only) {
+    const j = getPos(_junction ? _junction.junctionId : null);
+    const ids = [];
+    roads.forEach(r => {
+        if (only && r.opt.nodeId !== only) return;
+        ids.push(r.anchorId);
+        if (only) ids.push(...r.info.trail.slice(1));
+        const L = r.info.land;
+        const end = L ? (L.kind === 'fork' ? L.forkId : L.landId) : null;
+        const p = end && getPos(end);
+        if (p && (only || !j || p.distanceTo(j) < 70)) ids.push(end);
+        if (only) ids.push(...(r.info.ghostIds || []));
+    });
+    return ids;
 }
 
 export function hideJunctionArrows() {
@@ -778,6 +755,7 @@ export function hideJunctionArrows() {
     document.body.classList.remove('junction-open');
     if (_junction && _junction.frame) cancelAnimationFrame(_junction.frame);
     _junction = null;
+    ForkChoice.close();
     JunctionGuide.hide();
     clearJunctionFocus();
 }
@@ -786,23 +764,15 @@ export function hideJunctionArrows() {
 // has to come back here instead of returning to the roll screen.
 export function junctionPending() { return !!_junction; }
 
-// Each card's arrow points down its road as the camera sees it. The dock turns
-// with the board in tabletop, so the angle is taken in the canvas's own frame.
+// The arrows and the landing chips follow the board once a frame.
 function _positionJunctionArrows() {
     if (!_junction) return;
     _junction.frame = requestAnimationFrame(_positionJunctionArrows);
-    // The road labels stay up in the map view too, where the dock is hidden.
+    // The landing chips stay up in the map view too, where the arrows are hidden.
     JunctionGuide.position();
     const layer = document.getElementById('junction-layer');
     if (!layer || layer.style.display === 'none') return;
-    const jScreen = worldToScreen(getPos(_junction.junctionId));
-    _junction.options.forEach(opt => {
-        const btn = layer.querySelector(`[data-node="${opt.nodeId}"]`);
-        const pt = worldToScreen(getPos(_anchorNode(opt.nodeId)));
-        if (!btn || !pt || !jScreen) return;
-        const ang = Math.atan2(pt.y - jScreen.y, pt.x - jScreen.x) * 180 / Math.PI;
-        btn.querySelector('.j-head i').style.transform = `rotate(${ang.toFixed(1)}deg)`;
-    });
+    ForkChoice.position();
 }
 
 // Where to aim at a road: a few nodes in, not the very first one. Next to the
@@ -821,8 +791,8 @@ function _anchorNode(nodeId) {
 function _chooseRoad(nodeId) {
     // A flooded sandbar is shown, never taken (Tidal Isles).
     const opt = _junction && _junction.options.find(o => o.nodeId === nodeId);
-    if (opt && opt.closed) {
-        toast('🌊 Flooded: the sandbar opens next round.', '#22d3ee');
+    if (!opt || !JunctionGuide.optionOpen(opt)) {
+        ForkChoice.flash('\uD83C\uDF0A Flooded \u00b7 this sandbar opens next round');
         return;
     }
     hideJunctionArrows();
@@ -830,30 +800,45 @@ function _chooseRoad(nodeId) {
     Commands.run('pathChoice', nodeId);
 }
 
+// Preview a road: its arrow lit, the others dimmed, the camera framing its
+// path and landing. Nothing is committed.
+function _previewRoad(nodeId) {
+    if (!_junction || !ForkChoice.select(nodeId)) return;
+    JunctionGuide.focus(nodeId);
+    focusJunction(_junction.junctionId, _junction.fromNodeId, _forkFrame(_junction.roads, nodeId));
+}
+
+// A tap on a road's arrow or its lit landing: the first picks it, a
+// deliberate second (ForkChoice's guard) takes it.
+function _tapRoad(nodeId) {
+    const r = ForkChoice.tap(nodeId);
+    if (r === 'select') _previewRoad(nodeId);
+    else if (r === 'confirm') _chooseRoad(nodeId);
+}
+
 function _wireJunctionEvents() {
     const layer = document.getElementById('junction-layer');
     if (!layer) return;
-    // Tapping a road's arrow on the board picks that road, like its card.
-    // Only taps near a marker, and never one meant for a button or a panel:
-    // anywhere else on the board does nothing.
+    // A tap on the board near a road's lit landing space picks that road,
+    // like its arrow. Never one meant for a button or a panel.
     document.addEventListener('pointerup', e => {
         if (!_junction || layer.style.display === 'none') return;
-        // Anything but a control: the board shows through transparent HUD
-        // layers, so the target is often one of those rather than the canvas.
         if (e.target && e.target.closest && e.target.closest('button, a, input, #junction-dock, #map-ui, #modal-overlay.act, [role="dialog"]')) return;
-        let best = null, bd = 80;
-        junctionMarkerScreens().forEach(m => {
-            // The board canvas is turned a half turn for P2 in tabletop.
-            const x = _boardFlipped() ? (window.innerWidth - m.x) : m.x;
-            const y = _boardFlipped() ? (window.innerHeight - m.y) : m.y;
-            const d = Math.hypot(e.clientX - x, e.clientY - y);
+        let best = null, bd = 48;
+        JunctionGuide.landingScreens().forEach(m => {
+            const d = Math.hypot(e.clientX - m.x, e.clientY - m.y);
             if (d < bd) { bd = d; best = m.nodeId; }
         });
-        if (best) _chooseRoad(best);
+        if (best) _tapRoad(best);
     });
     layer.addEventListener('click', e => {
-        const btn = e.target.closest('[data-node]');
-        if (btn) { _chooseRoad(btn.dataset.node); return; }
+        const btn = e.target.closest('#junction-arrows [data-node]');
+        if (btn) { _tapRoad(btn.dataset.node); return; }
+        if (e.target.closest('#btn-junction-go')) {
+            const sel = ForkChoice.selected();
+            if (sel) _chooseRoad(sel);
+            return;
+        }
         if (e.target.closest('#btn-junction-map')) {
             // Keep the choice alive: the map is a look, not an answer.
             layer.style.display = 'none';
@@ -1787,6 +1772,8 @@ export function recenterMap() {
 export function closeMap() {
     mapCamera.dragging = false;
     MapGestures.reset();
+    // A road looked at on the map comes back previewed (never taken).
+    const looked = ForkMap.active() ? ForkMap.focused() : null;
     ForkMap.exit();
     document.getElementById('map-ui').style.display    = 'none';
     document.getElementById('map-tooltip').style.display = 'none';
@@ -1798,8 +1785,12 @@ export function closeMap() {
     // an unanswered junction still pending behind it.
     if (_junction) {
         document.getElementById('junction-layer').style.display = 'block';
+        // The top HUD (whose turn, coins) comes back with the choice: the map
+        // hid it, and nothing else brought it back until the next turn.
+        document.getElementById('ui-layer').style.display = 'block';
         state.gameState   = 'MOVING';
         state.cameraState = 'JUNCTION';
+        if (looked && looked !== ForkChoice.selected()) _previewRoad(looked);
         applyOrientation();
         return;
     }

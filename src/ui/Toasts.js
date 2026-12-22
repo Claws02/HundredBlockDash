@@ -264,7 +264,7 @@ function _dismiss(v) {
 // or comes down — a handful of rects, no per-frame work.
 const AVOID = [
     '#ui-layer .hud-bar', '#hud-rivals', '#round-counter', '#board-event-pill', '#contracts-strip', '#star-strip',
-    '#ui-layer .hud-icon', '#ui-layer .action-row', '.bounty-chip', '#junction-dock',
+    '#ui-layer .hud-icon', '#ui-layer .action-row', '.bounty-chip', '#junction-dock', '#status-row',
     '#roll-callout .rc-card', '#turn-banner .tb-card.tb-active', '#space-info-card',
     '#modal-overlay.act .modal-box',
 ];

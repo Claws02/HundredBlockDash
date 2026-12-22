@@ -1,19 +1,22 @@
 // ============================================================
 // FORK LANDING — at a fork, every road says where the roll ends, and the map
-// can be looked around while the choice waits.
+// can be looked around while the choice waits. (Dec 21: the clean fork UI —
+// arrows on the board, lit landings with a chip each, one line and GO.)
 //   City Circuit and Tidal Isles, with real rolls into real forks:
-//   a. Each road's card names the space the token will stop on and what it
-//      does, and that is where the token really ends up once the road is
-//      tapped (two roads, two different roll lengths, and a road that meets a
-//      second fork: "another fork in N", with the possible landings).
-//   b. A ring and a pin on each road's landing space, in the road's colour,
-//      gone once the road is chosen.
-//   c. Tidal Isles' boat fork: four cards, each landing on its own dock; at
-//      high tide the flooded sandbar has no live landing marker.
+//   a. Each road's chip over its lit landing names what the space does, the
+//      line names the space once the road is previewed, and that is where the
+//      token really ends up once the road is taken (two roads, two different
+//      roll lengths, and a road that meets a second fork: "🔀 N more" over
+//      that fork, with the possible landings marked faintly).
+//   b. A ring, a glow disc and a column of light on each road's landing space,
+//      in the road's colour, gone once the road is chosen.
+//   c. Tidal Isles' boat fork: four arrows, each landing on its own dock; at
+//      high tide the flooded sandbar has no live landing marker and no chip.
 //   d. The map view during a choice: one finger drags, two fingers pinch-zoom
 //      (within bounds), the road chips and the landing pins show each road,
 //      BACK TO CHOOSING returns with the choice still open (nothing picks for
-//      the player meanwhile), and a tap on a card then walks that road.
+//      the player meanwhile; the road looked at comes back previewed, not
+//      taken), and a tap on an arrow and GO then walks that road.
 // Writes qa/shot-forklanding-*.png.
 // usage: node forklanding.js
 // ============================================================
@@ -108,17 +111,19 @@ async function reachFork(page, j, steps, from) {
 const read = page => page.evaluate(async () => {
     const R = await import('/src/engine/Renderer.js');
     const JG = await import('/src/ui/JunctionGuide.js');
+    const FC = await import('/src/ui/ForkChoice.js');
     const { state } = await import('/src/core/GameState.js');
     const { SPACE_META } = await import('/src/config/GameConfig.js');
     const trails = R.junctionTrailInfo().map(t => t);
+    const labels = JG.describe();
     return {
         cam: state.cameraState, W: innerWidth, H: innerHeight,
-        trails, labels: JG.describe(),
-        cards: [...document.querySelectorAll('#junction-arrows .j-arrow')].map(b => {
-            const r = b.getBoundingClientRect();
-            const q = s => (b.querySelector(s) || {}).textContent || '';
-            return { node: b.dataset.node, land: q('.j-land'), pass: q('.j-pass'), flooded: b.classList.contains('j-flooded'),
-                     col: b.style.getPropertyValue('--jc').trim(), x: (r.left + r.right) / 2 | 0, y: (r.top + r.bottom) / 2 | 0 };
+        trails, labels, line: (document.getElementById('junction-banner') || {}).textContent || '',
+        // One entry per road: its arrow, and the chip over its lit landing.
+        cards: FC.describe().map(a => {
+            const l = labels.find(x => x.nodeId === a.nodeId);
+            return { node: a.nodeId, chip: l ? l.text : '', landId: l ? l.landId : null, flooded: a.shut,
+                     col: a.color, x: a.x, y: a.y, on: a.on };
         }),
         meta: Object.fromEntries(Object.entries(SPACE_META).map(([k, v]) => [k, [v.ic, v.n]])),
     };
@@ -147,17 +152,31 @@ async function settle(page, want, tries = 120) {
 const title = n => n.split(' ').map(w => w.length <= 2 ? w : w[0] + w.slice(1).toLowerCase()).join(' ');
 const near = (a, b) => a && b && Math.hypot(a.x - b.x, a.z - b.z) < 0.05;
 
-// A card says "Land on <icon> <Name>" for the space the probe walked to.
-function cardNames(card, sp, meta) {
+// A road's chip stands over the space the probe walked to and shows its icon.
+function cardNames(card, sp, meta, id) {
     const m = meta[sp.type]; if (!m) return false;
-    return /Land on/.test(card.land) && card.land.includes(m[0]) && card.land.includes(title(m[1]));
+    return card.landId === id && card.chip.includes(m[0]);
 }
 
-async function tapCard(page, node) {
+// A real touch tap on a road's arrow previews it; the line then names the
+// space ("<icon> <Name> ..."). Returns the line.
+async function preview(page, node) {
     const s = await read(page);
     const c = s.cards.find(x => x.node === node);
-    if (!c) return false;
-    await page.mouse.click(c.x, c.y);
+    if (!c) return null;
+    await page.touchscreen.tap(c.x, c.y);
+    await sleep(700);
+    return (await read(page)).line;
+}
+const lineNames = (line, sp, meta) => { const m = meta[sp.type]; return !!m && !!line && line.includes(m[0]) && line.includes(title(m[1])); };
+
+// Preview, then GO: the road is taken.
+async function tapCard(page, node) {
+    const line = await preview(page, node);
+    if (line === null) return false;
+    const g = await page.evaluate(() => { const b = document.getElementById('btn-junction-go'); if (!b || b.hidden) return null; const r = b.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; });
+    if (!g) return false;
+    await page.touchscreen.tap(g[0], g[1]);
     return true;
 }
 
@@ -175,16 +194,18 @@ async function city(browser) {
     let s = await read(page);
     const sp = await spaceAt(page, [ringW.land, finW.land]);
     const ring = s.cards.find(c => c.node === 'r1'), fin = s.cards.find(c => c.node === 'fin_0');
-    ok('city bp_a (4 left): the ring card names its landing and effect', !!ring && cardNames(ring, sp[ringW.land], s.meta) && /\+8/.test(ring.land), JSON.stringify([ringW.land, ring && ring.land]));
-    ok('city bp_a (4 left): the Financial card names its landing and effect', !!fin && cardNames(fin, sp[finW.land], s.meta) && /−3/.test(fin.land), JSON.stringify([finW.land, fin && fin.land]));
+    ok('city bp_a (4 left): the ring road\'s chip stands on its landing and says its effect', !!ring && cardNames(ring, sp[ringW.land], s.meta, ringW.land) && /\+8/.test(ring.chip), JSON.stringify([ringW.land, ring]));
+    ok('city bp_a (4 left): the Financial road\'s chip stands on its landing and says its effect', !!fin && cardNames(fin, sp[finW.land], s.meta, finW.land) && /−3/.test(fin.chip), JSON.stringify([finW.land, fin]));
     const tR = s.trails.find(t => t.nodeId === 'r1'), tF = s.trails.find(t => t.nodeId === 'fin_0');
-    ok('city bp_a: a ring and a pin on each road\'s landing, in the road\'s colour',
-        !!tR && !!tF && tR.ring && tR.pin && tF.ring && tF.pin && tR.ringColor === tR.color && tF.ringColor === tF.color && tR.pinColor === tR.color && tF.pinColor === tF.color && tR.color !== tF.color
+    ok('city bp_a: a ring, a glow and a column of light on each road\'s landing, in the road\'s colour',
+        !!tR && !!tF && tR.ring && tR.pin && tR.disc && tF.ring && tF.pin && tF.disc && tR.ringColor === tR.color && tF.ringColor === tF.color && tR.pinColor === tR.color && tF.pinColor === tF.color && tR.color !== tF.color
         && near(tR.land, sp[ringW.land]) && near(tF.land, sp[finW.land]),
         JSON.stringify(s.trails.map(t => [t.nodeId, t.ring, t.pin, t.land, (t.ringColor || 0).toString(16), t.color.toString(16)])));
-    ok('city bp_a: each card is in its road\'s colour', ring && tR && ring.col.replace('#', '').toLowerCase() === tR.color.toString(16).padStart(6, '0'), JSON.stringify([ring && ring.col, tR && tR.color.toString(16)]));
-    ok('city bp_a: the board labels name the landing', s.labels.length === 2 && s.labels.every(l => l.shown && /🎯/.test(l.text)), JSON.stringify(s.labels.map(l => l.text)));
+    ok('city bp_a: each arrow is in its road\'s colour', ring && tR && ring.col.replace('#', '').toLowerCase() === tR.color.toString(16).padStart(6, '0'), JSON.stringify([ring && ring.col, tR && tR.color.toString(16)]));
+    ok('city bp_a: one chip per road, shown, none of the old road-name boxes', s.labels.length === 2 && s.labels.every(l => l.shown) && !s.labels.some(l => /RING|FINANCIAL/.test(l.text)), JSON.stringify(s.labels.map(l => l.text)));
     await shot(page, 'city-play');
+    const lineR = await preview(page, 'r1');
+    ok('city bp_a: previewing the ring road names its landing in the line', lineNames(lineR, sp[ringW.land], s.meta) && /\+8/.test(lineR), lineR);
 
     // ---- d. the map view, while the choice waits ----
     const t0 = Date.now();
@@ -199,10 +220,10 @@ async function city(browser) {
                  counter: document.getElementById('map-counter').textContent,
                  labels: JG.describe().filter(l => l.shown).length };
     });
-    ok('map: opens from the fork with a chip per road naming its landing', m0.cam === 'MAP' && m0.fork && m0.chips.length === 2 && m0.chips.every(c => /Land on/.test(c[1])), JSON.stringify(m0.chips));
+    ok('map: opens from the fork with a chip per road naming its landing', m0.cam === 'MAP' && m0.fork && m0.chips.length === 2 && m0.chips.some(c => c[0] === 'r1' && /\+8/.test(c[1])) && m0.chips.some(c => c[0] === 'fin_0' && /−3/.test(c[1])), JSON.stringify(m0.chips));
     ok('map: the sheet says BACK TO CHOOSING and how far the roll carries; the ring slider steps aside', /BACK TO CHOOSING/.test(m0.back) && !m0.slider && /4 SPACES LEFT/.test(m0.counter), JSON.stringify([m0.back, m0.slider, m0.counter]));
     s = await read(page);
-    ok('map: the trails, landing pins and labels stay up', s.trails.length === 2 && s.trails.every(t => t.ring && t.pin) && m0.labels === 2, JSON.stringify([s.trails.length, m0.labels]));
+    ok('map: the trails, lit landings and chips stay up', s.trails.length === 2 && s.trails.every(t => t.ring && t.pin) && m0.labels === 2, JSON.stringify([s.trails.length, m0.labels]));
     await shot(page, 'city-map');
 
     const cam = () => page.evaluate(async () => {
@@ -288,13 +309,15 @@ async function city(browser) {
     await sleep(900);
     const b = await page.evaluate(async () => {
         const { state } = await import('/src/core/GameState.js'); const UI = await import('/src/ui/UIManager.js');
+        const FC = await import('/src/ui/ForkChoice.js');
         return { cam: state.cameraState, gs: state.gameState, pending: UI.junctionPending(), layer: document.getElementById('junction-layer').style.display,
                  fork: document.body.classList.contains('map-fork'), back: document.getElementById('btn-close-map').textContent,
-                 cards: document.querySelectorAll('#junction-arrows .j-arrow').length, pos: state.players[0].pos };
+                 cards: document.querySelectorAll('#junction-arrows .j-arrow').length, pos: state.players[0].pos, sel: FC.selected() };
     });
     const secs = (Date.now() - t0) / 1000;
     ok('map: BACK TO CHOOSING returns to the open choice', b.cam === 'JUNCTION' && b.pending && b.layer === 'block' && b.cards === 2 && !b.fork && b.back === 'RETURN TO GAME', JSON.stringify(b));
     ok(`map: nothing picked a road for the player in ${secs.toFixed(0)} s of looking`, b.pending && b.pos === f1.from && secs > 8, `${b.pos}, ${secs.toFixed(0)} s`);
+    ok('map: the road last looked at comes back previewed, not taken', b.sel === 'r1' && b.pending, JSON.stringify(b.sel));
 
     // ...and a tap on a card still walks that road, to the landing it named.
     await tapCard(page, 'fin_0');
@@ -312,11 +335,11 @@ async function city(browser) {
     ok('city bp_a (7 left): the fork opens', f2.open, JSON.stringify(f2));
     s = await read(page);
     const ring7 = s.cards.find(c => c.node === 'r1'), fin7 = s.cards.find(c => c.node === 'fin_0');
-    ok('city bp_a (7 left): the ring card says another fork comes first, and where it could end',
-        ringW7.fork === 'bp_b' && !!ring7 && new RegExp(`fork in ${ringW7.forkIn}.*then ${ringW7.left} more`, 'i').test(ring7.land) && /Could land/.test(ring7.pass),
-        JSON.stringify([ringW7, ring7 && ring7.land, ring7 && ring7.pass]));
+    ok('city bp_a (7 left): the ring road\'s chip stands over the next fork and says how far on',
+        ringW7.fork === 'bp_b' && !!ring7 && ring7.landId === 'bp_b' && new RegExp(`🔀 ${ringW7.left} more`).test(ring7.chip),
+        JSON.stringify([ringW7, ring7]));
     const sp7 = await spaceAt(page, [finW7.land, baW.land, r6W.land]);
-    ok('city bp_a (7 left): the Financial card names its farther landing', !!fin7 && cardNames(fin7, sp7[finW7.land], s.meta), JSON.stringify([finW7.land, fin7 && fin7.land]));
+    ok('city bp_a (7 left): the Financial chip stands on its farther landing', !!fin7 && cardNames(fin7, sp7[finW7.land], s.meta, finW7.land), JSON.stringify([finW7.land, fin7]));
     const tR7 = s.trails.find(t => t.nodeId === 'r1');
     ok('city bp_a (7 left): the ring road marks both possible landings faintly, no pin',
         !!tR7 && !tR7.pin && tR7.ghosts.length === 2 && [baW.land, r6W.land].every(id => tR7.ghosts.some(g => near(g, sp7[id]))),
@@ -327,8 +350,8 @@ async function city(browser) {
     await sleep(2200);
     s = await read(page);
     const ba = s.cards.find(c => c.node === 'ba_0'), r6 = s.cards.find(c => c.node === 'r6');
-    ok('city bp_b (2 left): the second fork names both landings', w2.open && !!ba && !!r6 && cardNames(ba, sp7[baW.land], s.meta) && cardNames(r6, sp7[r6W.land], s.meta),
-        JSON.stringify([w2, ba && ba.land, r6 && r6.land]));
+    ok('city bp_b (2 left): the second fork lights both landings', w2.open && !!ba && !!r6 && cardNames(ba, sp7[baW.land], s.meta, baW.land) && cardNames(r6, sp7[r6W.land], s.meta, r6W.land),
+        JSON.stringify([w2, ba, r6]));
     await tapCard(page, 'ba_0');
     const w3 = await settle(page, x => x.pos === baW.land && x.gs === 'ACKNOWLEDGE');
     ok('city bp_b: taking the Back Alley lands exactly where it said', w3.pos === baW.land, JSON.stringify([w3, baW.land]));
@@ -364,8 +387,8 @@ async function isles(browser) {
     let s = await read(page);
     const sp = await spaceAt(page, [islW.land, sbW.land]);
     const isl = s.cards.find(c => c.node === 'palm_3'), sb = s.cards.find(c => c.node === 'sb_palm_0');
-    ok('isles fk_palm: both cards name their landing and effect', !!isl && !!sb && !sb.flooded && cardNames(isl, sp[islW.land], s.meta) && cardNames(sb, sp[sbW.land], s.meta),
-        JSON.stringify([isl && isl.land, sb && sb.land]));
+    ok('isles fk_palm: both chips stand on their landings', !!isl && !!sb && !sb.flooded && cardNames(isl, sp[islW.land], s.meta, islW.land) && cardNames(sb, sp[sbW.land], s.meta, sbW.land),
+        JSON.stringify([isl, sb]));
     ok('isles fk_palm: a ring and pin on each landing', s.trails.length === 2 && s.trails.every(t => t.ring && t.pin && t.ringColor === t.color)
         && near(s.trails.find(t => t.nodeId === 'sb_palm_0')?.land, sp[sbW.land]), JSON.stringify(s.trails.map(t => [t.nodeId, t.land])));
     await shot(page, 'isles-play');
@@ -381,8 +404,8 @@ async function isles(browser) {
     ok('isles boat: the fork opens at Lantern Rock', f2.open, JSON.stringify(f2));
     s = await read(page);
     const spd = await spaceAt(page, docks);
-    ok('isles boat: four cards, each landing on its own dock', s.cards.length === 4 && docks.every(d => { const c = s.cards.find(x => x.node === d); return c && cardNames(c, spd[d], s.meta); }),
-        JSON.stringify(s.cards.map(c => [c.node, c.land])));
+    ok('isles boat: four arrows, each lighting its own dock', s.cards.length === 4 && docks.every(d => { const c = s.cards.find(x => x.node === d); return c && cardNames(c, spd[d], s.meta, d); }),
+        JSON.stringify(s.cards.map(c => [c.node, c.landId, c.chip])));
     ok('isles boat: a ring and pin on each dock', s.trails.length === 4 && docks.every(d => { const t = s.trails.find(x => x.nodeId === d); return t && t.ring && t.pin && near(t.land, spd[d]); }),
         JSON.stringify(s.trails.map(t => [t.nodeId, t.land])));
     await shot(page, 'isles-boat');
@@ -395,7 +418,7 @@ async function isles(browser) {
     const f3 = await reachFork(page, 'fk_reef', 3, 'reef_2');
     s = await read(page);
     const sbR = s.cards.find(c => c.node === 'sb_reef_0'), tSb = s.trails.find(t => t.nodeId === 'sb_reef_0'), tIs = s.trails.find(t => t.nodeId === 'reef_3');
-    ok('isles high tide: the sandbar card is flooded and names no landing', hi === 'high' && f3.open && !!sbR && sbR.flooded && !sbR.land, JSON.stringify([hi, sbR]));
+    ok('isles high tide: the sandbar arrow is flooded and has no chip', hi === 'high' && f3.open && !!sbR && sbR.flooded && !sbR.chip && !s.labels.some(l => l.nodeId === 'sb_reef_0'), JSON.stringify([hi, sbR]));
     ok('isles high tide: no live landing marker on the flooded road; the island road has one', !!tSb && !tSb.ring && !tSb.pin && tSb.ghosts.length === 0 && !!tIs && tIs.ring && tIs.pin,
         JSON.stringify([tSb, tIs && [tIs.ring, tIs.pin]]));
     await shot(page, 'isles-high');

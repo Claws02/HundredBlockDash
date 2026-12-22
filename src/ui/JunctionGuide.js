@@ -12,12 +12,12 @@
 //     renderer paints (engine/JunctionTrails.js);
 //   - the space the roll would stop on, if it stops on this road;
 //   - what is worth knowing down it: the Star, a shop, the Mall, an HQ, a gate.
-// ...and hangs a label in the road's colour over each trail, kept on screen
-// (pinned to the edge with an arrow when the road is off it) in the play view
-// and in the map view alike.
+// ...and hangs a small chip in the road's colour over the space each road
+// lands on ("›› 💰 +8"), kept on screen (pinned to the edge with an arrow when
+// that space is off it) in the play view and in the map view alike.
 //
-// It is purely a view of the fork the dock already shows: it is raised and
-// cleared with it, so it reaches exactly the phones that see the dock today.
+// It is purely a view of the fork the arrows already show (ForkChoice.js): it
+// is raised and cleared with them, so it reaches exactly the choosing phone.
 // ============================================================
 
 import { state } from '../core/GameState.js';
@@ -28,7 +28,7 @@ import * as BoardEvents from '../core/BoardEvents.js';
 import * as Targeting from '../core/Targeting.js';
 import { SPACE_META, ALLIES, FINE_AMOUNT, BIG_FINE_AMOUNT, TRAP_AMOUNT,
          DISTRICT_HQ_FIRST_BONUS, DISTRICT_HQ_REVISIT_BONUS } from '../config/GameConfig.js';
-import { getPos, getCamera, showJunctionTrails } from '../engine/Renderer.js';
+import { getPos, getCamera, showJunctionTrails, junctionTrailFocus } from '../engine/Renderer.js';
 
 const MAX_TRAIL = 8;     // spaces painted past the fork, at most
 const MIN_TRAIL = 4;     // ...and at least, when the road is that long
@@ -279,9 +279,10 @@ export function roadInfo(junctionId, nodeId, stepsLeft, opt) {
 }
 
 /** The road's pattern mark: as many › as the chevrons painted on its trail
- *  (road 1 ›, road 2 ››, road 3 ›››), on its card and its label too, so the
- *  roads can be told apart without their colours. */
-export function markFor(i) { return '›'.repeat(Math.min(3, i + 1)); }
+ *  (road 1 ›, road 2 ››, road 3 ›››, road 4 ››››: the boat fork has four), on
+ *  its arrow and its chip too, so the roads can be told apart without their
+ *  colours. */
+export function markFor(i) { return '›'.repeat(Math.min(4, i + 1)); }
 
 /** "⭐ Star in 7 · 🛒 Shop in 3", or '' when the road holds nothing notable. */
 export function notesText(info) {
@@ -289,10 +290,36 @@ export function notesText(info) {
 }
 
 // ---- Showing it -------------------------------------------------------------
+//
+// "Players should be able to see exactly where they'd land by highlighting the
+// spot they'd land on. Players screens should also be pretty free from pop
+// ups" (Caleb, Dec 21). The road-name boxes that hung over each trail are gone:
+// the road is said by its arrow (ForkChoice.js) and its lit landing space
+// (JunctionTrails.js). What is left here is one small chip per road, standing
+// over the space the roll ends on: the road's pattern mark and what the space
+// does ("›› 💰 +8"), in the road's colour. A road that meets another fork
+// first gets "🔀 2 more" over that fork; a flooded road gets none.
+
+/** The chip's words for a road: '' when it has no landing to show. */
+export function chipText(info, i) {
+    const L = info && info.land;
+    if (!L) return '';
+    const mark = markFor(i);
+    if (L.kind === 'land') {
+        const sp = spaceLine(L.landId);
+        const extra = sp.extras.map(e => e.split(' ')[0]).join('');
+        const pass = (L.passes || []).filter(k => k.rank <= 1).map(k => k.icon).join('');
+        return `${mark} ${sp.short}${extra ? ' ' + extra : ''}${pass ? ' \u00b7 ' + pass : ''}`;
+    }
+    if (L.kind === 'gate') return `${mark} \uD83D\uDD12 Gate`;
+    return `${mark} \uD83D\uDD00 ${L.left} more`;
+}
+
+let _focus = null;
 
 /**
- * Paint every road and label it. `roads`: [{ opt, color (number), info }] in
- * the dock's order.
+ * Paint every road and put a chip over each landing. `roads`:
+ * [{ opt, color (number), info }] in the arrows' order.
  */
 export function show(roads) {
     hide();
@@ -305,42 +332,30 @@ export function show(roads) {
     if (!_box) {
         _box = document.createElement('div');
         _box.id = 'junction-trail-labels';
-        _box.setAttribute('aria-hidden', 'true');   // the dock says the same, for a reader
+        _box.setAttribute('aria-hidden', 'true');   // the arrows' labels say the same, for a reader
         document.body.appendChild(_box);
     }
     _box.innerHTML = '';
-    _labels = roads.map(({ opt, color, info }, i) => {
+    _labels = [];
+    roads.forEach(({ opt, color, info }, i) => {
+        const text = optionOpen(opt) ? chipText(info, i) : '';
+        const L = info.land;
+        const at = L ? (L.kind === 'fork' ? L.forkId : L.landId) : null;
+        const p = at != null ? getPos(at) : null;
+        if (!text || !p) return;
         const el = document.createElement('div');
         el.className = 'jt-label';
         el.dataset.node = opt.nodeId;
         el.style.setProperty('--jc', '#' + color.toString(16).padStart(6, '0'));
-        const name = (opt.label || opt.short || '').toUpperCase();
-        // The label says where the roll ends down this road; a road that can't
-        // be taken (flooded) or has no roll to walk keeps its old note.
-        const L = info.land;
-        const note = L && L.kind === 'land' ? `\uD83C\uDFAF ${spaceLine(L.landId).short}`
-                   : L && L.kind === 'gate' ? '\uD83D\uDD12 Gate'
-                   : L && L.kind === 'fork' ? `\uD83D\uDD00 Fork in ${L.forkIn}`
-                   : notesText(info);
-        el.innerHTML = `<i class="jt-edge">➤</i><b class="jt-mark bfont">${markFor(i)}</b><b class="jt-name bfont">${opt.icon ? opt.icon + ' ' : ''}${_esc(name)}</b>`
-            + (note ? `<span class="jt-note">${_esc(note)}</span>` : '');
+        el.innerHTML = `<i class="jt-edge">\u27A4</i><span class="jt-note bfont">${_esc(text)}</span>`;
         _box.appendChild(el);
-        // Where the label may hang, best first: its own spot a few spaces
-        // down, then each space back toward the fork. The first one on the
-        // visible board wins, so the label sits on its trail whenever any of
-        // the trail is in view (the dock covers the bottom of the play view).
-        const road = info.trail.slice(1);
-        const k = Math.max(0, road.indexOf(info.labelAt));
-        const at = road.slice(0, k + 1).reverse().map(id => getPos(id).clone());
-        // Best of all: just over the landing pin, so the label names it.
-        const up = !!info.landId && !!getPos(info.landId);
-        if (up) at.unshift(getPos(info.landId).clone());
-        return { el, nodeId: opt.nodeId, at, up, x: -1, y: -1, hw: 0, hh: 0 };
+        _labels.push({ el, nodeId: opt.nodeId, at: p.clone(), landId: at, up: true, x: -1, y: -1, hw: 0, hh: 0, tx: -1, ty: -1 });
     });
     _box.style.display = 'block';
-    // Half sizes, measured once: a label is kept wholly on screen.
-    _labels.forEach(L => { L.hw = (L.el.offsetWidth || 120) / 2; L.hh = (L.el.offsetHeight || 30) / 2; });
+    // Half sizes, measured once: a chip is kept wholly on screen.
+    _labels.forEach(L => { L.hw = (L.el.offsetWidth || 80) / 2; L.hh = (L.el.offsetHeight || 26) / 2; });
     _limitsFor = '';
+    _focus = null;
     position();
 }
 
@@ -348,8 +363,20 @@ export function hide() {
     _labels = [];
     _roads = [];
     _trailIds = [];
+    _focus = null;
     if (_box) { _box.innerHTML = ''; _box.style.display = 'none'; }
 }
+
+/** One road previewed: its chip stands out, the others step back. null: none. */
+export function focus(nodeId) {
+    _focus = nodeId || null;
+    _labels.forEach(L => {
+        L.el.classList.toggle('jt-on', !!_focus && L.nodeId === _focus);
+        L.el.classList.toggle('jt-dim', !!_focus && L.nodeId !== _focus);
+    });
+    junctionTrailFocus(_focus);
+}
+export function focused() { return _focus; }
 
 export function labelCount() { return _labels.length; }
 
@@ -359,11 +386,26 @@ export function roads() { return _roads.slice(); }
 /** Every space the open fork's trails run through (for the map's recentre). */
 export function trailIds() { return _trailIds.slice(); }
 
-// Where on screen a label may sit: under the top HUD, above whichever panel
-// owns the bottom (the dock while choosing, the map sheet in the map view).
+/** [{ nodeId, x, y }] — each lit landing and its chip on screen, for taps. */
+export function landingScreens() {
+    const out = [];
+    for (const L of _labels) {
+        if (L.tx >= 0) out.push({ nodeId: L.nodeId, x: L.tx, y: L.ty });
+        if (L.x >= 0 && !L.off) out.push({ nodeId: L.nodeId, x: L.x, y: L.y });
+    }
+    return out;
+}
+
+// Where on screen a chip may sit: under the top HUD, above whichever panel
+// owns the bottom (the fork's line while choosing, the map sheet in the map view).
 function _readLimits(mode) {
     const H = window.innerHeight || 500;
     let top = 64, bottom = H - 12;
+    // Never over the top HUD or its corner buttons (pause, rules).
+    if (mode !== 'MAP') document.querySelectorAll('#ui-layer .hud-bar, #hud-rivals, #ui-layer .hud-icon').forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 1 && r.height > 1 && (r.top + r.bottom) / 2 < H * 0.4) top = Math.max(top, r.bottom + 6);
+    });
     const panel = mode === 'MAP' ? document.querySelector('#map-ui .map-panel') : document.getElementById('junction-dock');
     const r = panel && panel.getBoundingClientRect();
     if (r && r.height) {
@@ -386,41 +428,38 @@ export function position() {
     const flip = document.body.classList.contains('tabletop-p2-turn');
     for (let i = 0; i < _labels.length; i++) {
         const L = _labels[i];
-        let x = 0, y = 0, behind = false;
-        for (let a = 0; a < L.at.length; a++) {
-            _v.copy(L.at[a]).setY(1.2).project(cam);
-            const back = _v.z > 1;
-            let px = (_v.x * 0.5 + 0.5) * W, py = (-_v.y * 0.5 + 0.5) * H;
-            // Hung over the landing pin, not on top of it.
-            if (a === 0 && L.up) py -= L.hh + 26;
-            if (back) { px = W - px; py = H; }
-            if (flip) { px = W - px; py = H - py; }
-            const seen = !back && px > 0 && px < W && py > _limits.top && py < _limits.bottom;
-            if (a === 0 || seen) { x = px; y = py; behind = back; }
-            if (seen) break;
-        }
-        // Slid in far enough to be read whole; only a road whose spot is out of
-        // the visible board is called off screen (dashed, with an arrow to it).
-        const cx = Math.min(W - L.hw - 4, Math.max(L.hw + 4, x));
+        _v.copy(L.at).setY(1.2).project(cam);
+        const behind = _v.z > 1;
+        let px = (_v.x * 0.5 + 0.5) * W, py = (-_v.y * 0.5 + 0.5) * H;
+        if (behind) { px = W - px; py = H; }
+        if (flip) { px = W - px; py = H - py; }
+        // The tile itself, for a tap on the lit space.
+        const tileOn = !behind && px > 0 && px < W && py > 0 && py < H;
+        L.tx = tileOn ? px : -1; L.ty = tileOn ? py : -1;
+        // Hung over the lit space (under it when flipped, the reader's "over").
+        const y = py + (flip ? 1 : -1) * (L.hh + 30);
+        const cx = Math.min(W - L.hw - 4, Math.max(L.hw + 4, px));
         const cy = Math.min(_limits.bottom - L.hh, Math.max(_limits.top + L.hh, y));
-        const off = behind || x < 0 || x > W || y < _limits.top || y > _limits.bottom;
+        const off = behind || px < 0 || px > W || y < _limits.top || y > _limits.bottom;
         if (Math.abs(cx - L.x) < 0.5 && Math.abs(cy - L.y) < 0.5 && off === L.off) continue;
         L.x = cx; L.y = cy; L.off = off;
         L.el.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, -50%)${flip ? ' rotate(180deg)' : ''}`;
         L.el.classList.toggle('jt-off', off);
         if (off) {
-            const ang = Math.atan2(y - cy, x - cx) * 180 / Math.PI + (flip ? 180 : 0);
+            const ang = Math.atan2(y - cy, px - cx) * 180 / Math.PI + (flip ? 180 : 0);
             L.el.querySelector('.jt-edge').style.transform = `rotate(${ang.toFixed(0)}deg)`;
         }
     }
 }
 
-/** For probes: each label's text and where it sits. */
+/** For probes: each chip's text and where it sits. */
 export function describe() {
     return _labels.map(L => {
         const r = L.el.getBoundingClientRect();
-        return { nodeId: L.nodeId, text: L.el.textContent, x: (r.left + r.right) / 2 | 0, y: (r.top + r.bottom) / 2 | 0, up: !!L.up,
-                 off: !!L.off, col: L.el.style.getPropertyValue('--jc'), shown: r.width > 0 };
+        return { nodeId: L.nodeId, landId: L.landId, text: (L.el.querySelector('.jt-note') || L.el).textContent, x: (r.left + r.right) / 2 | 0, y: (r.top + r.bottom) / 2 | 0, up: !!L.up,
+                 off: !!L.off, col: L.el.style.getPropertyValue('--jc'), shown: r.width > 0,
+                 on: L.el.classList.contains('jt-on'), dim: L.el.classList.contains('jt-dim'),
+                 tile: L.tx >= 0 ? { x: L.tx | 0, y: L.ty | 0 } : null };
     });
 }
 
