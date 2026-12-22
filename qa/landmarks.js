@@ -114,6 +114,25 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
         return { dur: hold ? hold.end - hold.start : 0, inside: inside.length, off: inside.filter(s => s.pos !== node).length, text: (inside.find(s => s.text) || {}).text || '' };
     };
 
+    // After a BUY or NOT NOW the turn really ends (and may end the round):
+    // let it run to the next person's roll before the next test.
+    const quiet = async () => {
+        await page.evaluate(() => window.__QA.bind());
+        for (let i = 0; i < 160; i++) {
+            const q = await page.evaluate(async () => {
+                for (const id of ['btn-msg-continue', 'btn-cb-start']) { const x = document.getElementById(id); if (x && x.offsetParent) x.click(); }
+                const m = document.querySelector('#modal-overlay button'); if (m && m.offsetParent) m.click();
+                const { state } = await import('/src/core/GameState.js');
+                if (state.gameState === 'PRE_ROLL' && !state.players[state.activePlayer].isBot) return true;
+                if (state.gameState !== 'PRE_ROLL' && state.gameState !== 'MOVING') window.__QA.step();
+                return false;
+            }).catch(() => false);
+            if (q) break;
+            await sleep(400);
+        }
+        await page.evaluate(() => window.__QA.unbind && window.__QA.unbind());
+    };
+
     // ---- b. Claim by walking past ----
     await walk(0, 'palm_3', 3, 10, false);
     let pic = false;
@@ -128,7 +147,7 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
 
     // ---- c. A rival walking past pays the toll ----
     await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); state.players[0].coins = 20; });
-    await walk(1, 'palm_3', 3, 20, true);
+    await walk(1, 'palm_3', 3, 20, false);
     await waitFor(async () => { const w = await st8(); return w.pos[1] === 'br_a_0' && w.gs !== 'MOVING' ? w : null; }, 30000);
     r = await stopWalk(); s = await st8(); h = heldOn(r.samples, r.hold, 'palm_5');
     ok('c a rival walking past pays the owner 3', s.coins[0] === 23 && /−3 coins/.test(h.text), `rival ${s.coins[1]}, owner ${s.coins[0]}`);
@@ -151,6 +170,7 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
         s = await st8();
         ok('d BUY makes it theirs for 12 and repaints the flag', s.own.palm_5 === 1 && s.coins[1] === 22 && (s.flags.find(f => f.node === 'palm_5') || {}).seat === 1, `owner ${s.own.palm_5}, coins ${s.coins[1]}`);
         ok('d the card is gone afterwards', !s.offer);
+        await quiet();
     }
     await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
 
@@ -158,7 +178,7 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
     await walk(0, 'palm_3', 2, 40, false);
     w = await waitFor(async () => { const x = await st8(); if (x.msg && !x.offer) await page.click('#btn-msg-continue').catch(() => {}); return x.offer ? x : null; }, 30000);
     await stopWalk();
-    if (w) { await page.click('#btn-lm-skip'); await sleep(800); s = await st8(); }
+    if (w) { await page.click('#btn-lm-skip'); await sleep(800); s = await st8(); await quiet(); }
     ok('d NOT NOW leaves it with its owner', !!w && s.own.palm_5 === 1 && !s.offer, w ? `owner ${s.own.palm_5}` : 'no card');
     await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
 
