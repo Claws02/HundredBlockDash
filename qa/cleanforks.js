@@ -68,6 +68,18 @@ async function boot(browser, map) {
     await page.evaluate(() => window.__QA.unbind && window.__QA.unbind());
     const sel = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.selectedMap).catch(() => '');
     await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); state.allyOnMap = null; state.tideTreasure = null; });
+    // A log of every fork raised and every change to the line, with who was
+    // up and the call site: said in a failure's detail.
+    await page.evaluate(async () => {
+        const { state } = await import('/src/core/GameState.js');
+        const Sc = await import('/src/ui/Scenes.js');
+        const t0 = performance.now();
+        window.__cfLog = [];
+        const log = what => { window.__cfLog.push(`${((performance.now() - t0) / 1000).toFixed(1)}s ${what} ap=${state.activePlayer} gs=${state.gameState} p1=${state.players[0].pos} p2=${state.players[1] && state.players[1].pos}`); if (window.__cfLog.length > 40) window.__cfLog.shift(); };
+        Sc.onScene((name, p) => { if (name === 'junction') log(`junction ${p.junctionId} seat=${p.seat} from ${(new Error().stack || '').split('\n').slice(3, 6).map(l => l.trim().replace(/^at /, '').replace(/https?:\/\/[^/]+/, '')).join(' < ')}`); });
+        const b = document.getElementById('junction-banner');
+        new MutationObserver(() => log(`line "${b.textContent.slice(0, 30)}"`)).observe(b, { childList: true, characterData: true, subtree: true });
+    });
     return { page, errors, ready: st === 'READY' && sel === map };
 }
 
@@ -425,7 +437,7 @@ async function isles(browser) {
     await sleep(900);
     await tapGo(page);
     const wb = await settle(page, x => x.pos === 'reef_3' && x.gs === 'ACKNOWLEDGE');
-    ok('isles boat: GO sails to the lit dock', wb.pos === 'reef_3', JSON.stringify(wb));
+    ok('isles boat: GO sails to the lit dock', wb.pos === 'reef_3', JSON.stringify(wb) + ' LOG ' + (await page.evaluate(() => window.__cfLog.slice(-14).join(' | '))));
 
     // High tide: the sandbar is shut.
     const hi = await setRound(2);
@@ -443,7 +455,7 @@ async function isles(browser) {
     await sleep(300);
     const s = await read(page);
     const clicks = await page.evaluate(() => window.__cfClicks);
-    ok('isles high tide: tapping the flooded arrow previews nothing and says why in the line', !s.sel && /Flooded/.test(s.line) && s.pending, JSON.stringify([s.sel, s.line, hit, clicks, at]));
+    ok('isles high tide: tapping the flooded arrow previews nothing and says why in the line', !s.sel && /Flooded/.test(s.line) && s.pending, JSON.stringify([s.sel, s.line, hit, clicks, at]) + ' LOG ' + (await page.evaluate(() => window.__cfLog.slice(-10).join(' | '))));
     await shot(page, 'isles-high');
     const islR = await expectWalk(page, 'reef_3', 3);
     await previewRoad(page, 'isles high tide', 'reef_3', islR, true);
