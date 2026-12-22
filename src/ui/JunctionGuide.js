@@ -279,9 +279,10 @@ export function roadInfo(junctionId, nodeId, stepsLeft, opt) {
 }
 
 /** The road's pattern mark: as many › as the chevrons painted on its trail
- *  (road 1 ›, road 2 ››, road 3 ›››), on its card and its label too, so the
- *  roads can be told apart without their colours. */
-export function markFor(i) { return '›'.repeat(Math.min(3, i + 1)); }
+ *  (road 1 ›, road 2 ››, road 3 ›››, road 4 ››››: the boat fork has four), on
+ *  its arrow and its chip too, so the roads can be told apart without their
+ *  colours. */
+export function markFor(i) { return '›'.repeat(Math.min(4, i + 1)); }
 
 /** "⭐ Star in 7 · 🛒 Shop in 3", or '' when the road holds nothing notable. */
 export function notesText(info) {
@@ -400,6 +401,11 @@ export function landingScreens() {
 function _readLimits(mode) {
     const H = window.innerHeight || 500;
     let top = 64, bottom = H - 12;
+    // Never over the top HUD or its corner buttons (pause, rules).
+    if (mode !== 'MAP') document.querySelectorAll('#ui-layer .hud-bar, #hud-rivals, #ui-layer .hud-icon').forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 1 && r.height > 1 && (r.top + r.bottom) / 2 < H * 0.4) top = Math.max(top, r.bottom + 6);
+    });
     const panel = mode === 'MAP' ? document.querySelector('#map-ui .map-panel') : document.getElementById('junction-dock');
     const r = panel && panel.getBoundingClientRect();
     if (r && r.height) {
@@ -450,7 +456,7 @@ export function position() {
 export function describe() {
     return _labels.map(L => {
         const r = L.el.getBoundingClientRect();
-        return { nodeId: L.nodeId, landId: L.landId, text: L.el.textContent, x: (r.left + r.right) / 2 | 0, y: (r.top + r.bottom) / 2 | 0, up: !!L.up,
+        return { nodeId: L.nodeId, landId: L.landId, text: (L.el.querySelector('.jt-note') || L.el).textContent, x: (r.left + r.right) / 2 | 0, y: (r.top + r.bottom) / 2 | 0, up: !!L.up,
                  off: !!L.off, col: L.el.style.getPropertyValue('--jc'), shown: r.width > 0,
                  on: L.el.classList.contains('jt-on'), dim: L.el.classList.contains('jt-dim'),
                  tile: L.tx >= 0 ? { x: L.tx | 0, y: L.ty | 0 } : null };

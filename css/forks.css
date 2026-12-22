@@ -36,11 +36,15 @@
     transition: transform .15s ease, box-shadow .15s ease;
 }
 #junction-arrows .j-arrow:active .j-head { transform: scale(.92); }
-/* The chevrons ARE the pattern mark (› ›› ›››), turned down the road. */
+/* The chevrons ARE the pattern mark (› ›› ››› ››››), drawn, turned down the
+   road; the text form is kept for a reader and for probes, out of sight. */
 #junction-arrows .j-mark {
-    display: inline-block; font-style: normal; color: #0b0913;
-    font-size: calc(30px * var(--ts, 1)); line-height: 1; letter-spacing: -4px;
-    margin: 0 0 0 -3px; transform-origin: 50% 50%; transition: none;
+    display: block; width: 74%; height: 74%; font-style: normal; color: #0b0913;
+    transform-origin: 50% 50%; transition: none; position: relative;
+}
+#junction-arrows .j-mark svg { display: block; width: 100%; height: 100%; }
+#junction-arrows .j-mark-t {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 #junction-arrows .j-badge {
     position: absolute; right: -6px; top: -6px; width: 26px; height: 26px; border-radius: 50%;
@@ -123,11 +127,13 @@ body.reduce-motion #junction-arrows .j-arrow { transition: none; }
 body.reduce-motion #junction-trail-labels .jt-label { transition: none; }
 
 /* ---------- 1d. The map sheet during a fork: one slim chip per road ---------- */
-body.map-fork #map-fork-roads { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+body.map-fork #map-fork-roads { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 body.map-fork .mf-road { flex-direction: row; align-items: center; gap: 6px; min-height: 44px; padding: 4px 10px; border-radius: 999px; }
 body.map-fork .mf-name { font-size: calc(16px * var(--ts, 1)); }
 body.map-fork .mf-land { font-size: calc(13px * var(--ts, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.map-fork #map-drag-hint { display: none; }
+body.map-fork #map-ui .map-actions .btn-close-map { min-height: 48px; padding-top: 8px; padding-bottom: 8px; font-size: calc(17px * var(--ts, 1)); }
+body.map-fork .mf-mark { font-family: 'Nunito', system-ui, sans-serif; font-weight: 900; font-size: calc(18px * var(--ts, 1)); }
 
 /* ---------- 2. The status row ---------- */
 #ui-layer #status-row {

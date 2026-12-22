@@ -2586,7 +2586,34 @@ export function focusJunction(junctionId, fromNodeId, anchorIds = []) {
     junctionCam.look.copy(c).addScaledVector(fwd, -r * 0.35);
     junctionCam.pos.copy(c).addScaledVector(fwd, -(r * 1.05 + 12));
     junctionCam.pos.y = r * 2.1 + 18;
+    _fitJunction(pts);
     junctionCam.active = true;
+}
+
+// Pull the fork shot back until every point it frames is on the visible board
+// (a phone held upright sees little across; the fork's lit landings must all
+// be in shot, under the top HUD and over the fork's one line). Done once per
+// shot with a scratch camera, never per frame.
+let _fitCam = null;
+function _fitJunction(pts) {
+    if (!camera || !pts.length) return;
+    if (!_fitCam) _fitCam = new THREE.PerspectiveCamera();
+    _fitCam.fov = camera.fov; _fitCam.aspect = camera.aspect; _fitCam.near = 0.5; _fitCam.far = 5000;
+    _fitCam.updateProjectionMatrix();
+    const off = junctionCam.pos.clone().sub(junctionCam.look);
+    for (let k = 0; k < 10; k++) {
+        _fitCam.position.copy(junctionCam.look).add(off);
+        _fitCam.lookAt(junctionCam.look);
+        _fitCam.updateMatrixWorld();
+        let worst = 0;
+        for (const p of pts) {
+            _tmpNdc.copy(p).project(_fitCam);
+            worst = Math.max(worst, Math.abs(_tmpNdc.x) / 0.82, _tmpNdc.y > 0 ? _tmpNdc.y / 0.6 : -_tmpNdc.y / 0.55);
+        }
+        if (worst <= 1) break;
+        off.multiplyScalar(Math.min(1.6, 1.05 + (worst - 1) * 0.8));
+    }
+    junctionCam.pos.copy(junctionCam.look).add(off);
 }
 
 // ---- Fork markers -------------------------------------------------------------

@@ -1785,6 +1785,9 @@ export function closeMap() {
     // an unanswered junction still pending behind it.
     if (_junction) {
         document.getElementById('junction-layer').style.display = 'block';
+        // The top HUD (whose turn, coins) comes back with the choice: the map
+        // hid it, and nothing else brought it back until the next turn.
+        document.getElementById('ui-layer').style.display = 'block';
         state.gameState   = 'MOVING';
         state.cameraState = 'JUNCTION';
         if (looked && looked !== ForkChoice.selected()) _previewRoad(looked);

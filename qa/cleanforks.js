@@ -192,7 +192,7 @@ async function checkFork(page, tag, f, steps, expectShut = []) {
     for (let i = 0; i < s.arrows.length; i++) for (let k = i + 1; k < s.arrows.length; k++) minGap = Math.min(minGap, Math.hypot(s.arrows[i].x - s.arrows[k].x, s.arrows[i].y - s.arrows[k].y));
     ok(`${tag}: the arrows don't overlap (min ${minGap | 0} px apart)`, minGap >= 56, String(minGap | 0));
     ok(`${tag}: each arrow carries its pattern mark (› ›› ›››) and its own colour`,
-        s.arrows.every((a, i) => a.mark === '›'.repeat(Math.min(3, i + 1))) && new Set(s.arrows.map(a => a.color)).size === s.arrows.length,
+        s.arrows.every((a, i) => a.mark === '›'.repeat(Math.min(4, i + 1))) && new Set(s.arrows.map(a => a.color)).size === s.arrows.length,
         JSON.stringify(s.arrows.map(a => [a.mark, a.color])));
     ok(`${tag}: no road cards, no road-name boxes; one line at the bottom`,
         (await page.evaluate(() => document.querySelectorAll('.j-land, .j-desc, .jt-name').length)) === 0 && s.dock.h <= 72 && /Pick a road/.test(s.line),

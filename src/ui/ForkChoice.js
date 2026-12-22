@@ -50,6 +50,15 @@ function _esc(t) {
     return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 const _hex = n => '#' + (n >>> 0).toString(16).padStart(6, '0');
+
+// The arrow's chevrons, drawn (a font's › is a speck at this size): `n` of
+// them side by side pointing right, turned down the road by position().
+function _chevrons(n) {
+    const w = 12 + 9 * (n - 1), x0 = 24 - w / 2 + 1;
+    let d = '';
+    for (let k = 0; k < n; k++) { const x = x0 + k * 9; d += `M${x} 13L${x + 11} 24L${x} 35`; }
+    return `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
 const _shut = opt => !JunctionGuide.optionOpen(opt);
 
 /** What the road ends on, for the line and the arrow's label. */
@@ -87,7 +96,7 @@ export function open(junctionId, roads, stepsLeft) {
                    : `${name}. Lands on ${landingWords(info).replace(/[^\w\s+\-\u2212.,]/gu, '').trim() || 'a space further on'}. Tap to preview this road.`;
         return `<button class="j-arrow j-${_esc(opt.district || 'ring')}${shut ? ' j-flooded' : ''}${locked ? ' j-locked' : ''}" data-node="${_esc(opt.nodeId)}"`
             + ` style="--jc:${_hex(color)}"${shut ? ' aria-disabled="true"' : ''} aria-pressed="false" aria-label="${_esc(aria)}">`
-            + `<span class="j-head"><i class="j-mark bfont">${JunctionGuide.markFor(i)}</i></span>`
+            + `<span class="j-head"><i class="j-mark">${_chevrons(JunctionGuide.markFor(i).length)}<span class="j-mark-t">${JunctionGuide.markFor(i)}</span></i></span>`
             + (shut ? '<span class="j-badge" aria-hidden="true">\uD83C\uDF0A</span>' : locked ? '<span class="j-badge" aria-hidden="true">\uD83D\uDD12</span>' : '')
             + `</button>`;
     }).join('');

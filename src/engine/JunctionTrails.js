@@ -18,7 +18,7 @@
 // The match being paused holds it too, because the renderer passes dt = 0.
 //
 // NOT COLOUR ALONE. Each slot has its own pattern as well as its own colour:
-// road 1 carries single chevrons, road 2 double chevrons, road 3 triple — the
+// road 1 carries single chevrons, road 2 double, road 3 triple, road 4 four — the
 // same count of › marks that its card and its label on the board show — so a
 // player who cannot tell the colours apart still tells the roads apart, and
 // every chevron points the way the road runs.
@@ -54,9 +54,11 @@ const _tex = [];              // chevron patterns (1, 2, 3 marks), drawn once ea
 let _ringGeo = null;          // the landing ring, shared by every slot
 let _pinGeo = null;           // the landing's column of light, shared by every slot
 let _discGeo = null;          // the landing's glow disc, shared by every slot
-const DISC_A = 0.5;           // the glow disc's opacity, in full
-const COLUMN_A = 0.55;        // the column's
-const RING_A = 0.95;          // the ring's
+const DISC_A = 0.62;          // the glow disc's opacity, in full
+const COLUMN_A = 0.8;         // the column's
+const RING_A = 1;             // the ring's
+const EDGE_A = 0.6;           // the dark edge round the ring (reads on a pale road)
+let _edgeGeo = null;          // that edge, shared by every slot
 const DIM = 0.22;             // a road that is not the previewed one
 const MAX_GHOSTS = 6;         // possible landings past a second fork, per road
 const PIN = 6;                // column height, in ring sizes
@@ -147,7 +149,7 @@ function _slot(i) {
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     const uv = geo.attributes.uv.array;
     for (let v = 0; v < V; v++) uv[v * 2 + 1] = v & 1;
-    const count = Math.min(3, i + 1);
+    const count = Math.min(4, i + 1);
     const mat = new THREE.ShaderMaterial({
         uniforms: { map: { value: _chevronTexture(count) }, uColor: { value: new THREE.Color() }, uTime: _time, uWide: _wide, uAlpha: { value: 1 } },
         vertexShader: VERT, fragmentShader: FRAG,
@@ -170,6 +172,9 @@ function _slot(i) {
     pin.renderOrder = 8;
     const disc = new THREE.Mesh(_discGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: DISC_A, depthWrite: false }));
     disc.renderOrder = 6;
+    if (!_edgeGeo) { _edgeGeo = new THREE.RingGeometry(1.7, 2.15, 40); _edgeGeo.rotateX(-Math.PI / 2); }
+    const edge = new THREE.Mesh(_edgeGeo, new THREE.MeshBasicMaterial({ color: 0x0b0913, transparent: true, opacity: EDGE_A, depthWrite: false }));
+    edge.renderOrder = 6;
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
     const ghosts = [];
     for (let g = 0; g < MAX_GHOSTS; g++) {
@@ -177,7 +182,7 @@ function _slot(i) {
         m.renderOrder = 7;
         ghosts.push(m);
     }
-    return (_pool[i] = { mesh, ring, pin, disc, ghosts, nGhosts: 0, count, nodeId: null, base: 1, halfW: 1, landAt: null, alpha: 1 });
+    return (_pool[i] = { mesh, ring, pin, disc, edge, ghosts, nGhosts: 0, count, nodeId: null, base: 1, halfW: 1, landAt: null, alpha: 1 });
 }
 
 // The column of light: an open tube one unit tall standing on y = 0, faded
@@ -241,6 +246,10 @@ export function show(scene, roads) {
             S.disc.scale.setScalar(S.base);
             S.disc.userData = { junctionTrailRing: true, nodeId: r.nodeId };
             scene.add(S.disc);
+            S.edge.position.set(r.landAt.x, Y + 0.012, r.landAt.z);
+            S.edge.scale.setScalar(S.base);
+            S.edge.userData = { junctionTrailRing: true, nodeId: r.nodeId };
+            scene.add(S.edge);
         }
         S.nGhosts = 0;
         (r.ghosts || []).slice(0, MAX_GHOSTS).forEach(g => {
@@ -305,6 +314,7 @@ export function clear() {
         if (S.ring.parent) S.ring.parent.remove(S.ring);
         if (S.pin.parent) S.pin.parent.remove(S.pin);
         if (S.disc.parent) S.disc.parent.remove(S.disc);
+        if (S.edge.parent) S.edge.parent.remove(S.edge);
         for (const g of S.ghosts) if (g.parent) g.parent.remove(g);
         S.nodeId = null; S.hasRing = false; S.nGhosts = 0; S.landAt = null;
     }
@@ -329,6 +339,7 @@ export function tick(dt, time, flow, mapView) {
         const S = _pool[i];
         if (!S.hasRing) continue;
         S.ring.scale.setScalar(S.base * k * big);
+        S.edge.scale.setScalar(S.base * k * big);
         S.disc.scale.setScalar(S.base * big);
         S.disc.material.opacity = DISC_A * S.alpha * glow;
         S.pin.scale.set(S.base * 1.45 * big, S.base * PIN * pinBig, S.base * 1.45 * big);
@@ -341,6 +352,7 @@ function _setAlpha(S, a) {
     S.ring.material.opacity = RING_A * a;
     S.pin.material.opacity = COLUMN_A * a;
     S.disc.material.opacity = DISC_A * a;
+    S.edge.material.opacity = EDGE_A * a;
 }
 
 /** Preview one road: it stays at full strength, the others dim. null: all full. */
