@@ -150,6 +150,11 @@ function checkGraph(id, m, f) {
     }
     if (!Object.values(G).some(n => n.type === 'shop')) bad(id, 'no shop space');
     if (f.hqBonus) for (const r of m.regionKeys || []) if (!Object.values(G).some(n => n.isHQ && n.district === r)) bad(id, `hqBonus is on but region '${r}' has no HQ node`);
+    if (f.landmarks) {
+        const L = m.landmarks && m.landmarks.nodes;
+        if (!L || !Object.keys(L).length) bad(id, 'landmarks is on but the board lists no landmarks');
+        else for (const nid of Object.keys(L)) if (!G[nid] || G[nid].type !== 'landmark') bad(id, `landmark '${nid}' is not a 'landmark' space`);
+    }
 
     // Pools: one entry per open slot (BoardSetup falls back to plain coins on a
     // short pool and silently drops the rest of a long one).
