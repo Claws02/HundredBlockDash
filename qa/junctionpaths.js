@@ -1,15 +1,16 @@
 // ============================================================
-// JUNCTION PATHS — every road out of a fork is painted, labelled and findable.
+// JUNCTION PATHS — every road out of a fork is painted, marked and findable.
 //   On City Circuit and Star Territory, a real roll that reaches a fork:
 //   1. Every road carries a trail on the board (its own colour AND its own
-//      chevron pattern, 1/2/3 marks), with a label on screen naming it; the
-//      card shows the same pattern mark.
+//      chevron pattern, 1/2/3 marks), an arrow on the board with the same
+//      pattern mark, and a chip on screen over where it lands (Dec 21: the
+//      clean fork UI, ui/ForkChoice.js).
 //   2. The trails flow in play, and hold still under Reduce Motion, under
 //      Battery saver and while the match is paused (one shared time uniform).
 //   3. In the map view the labels stay up; dragging the map away and pressing
 //      RECENTRE brings the player and the fork back on screen.
-//   4. A real tap on a card takes that road: the token walks down it and the
-//      trails and labels are gone.
+//   4. A real tap on an arrow, then GO, takes that road: the token walks down
+//      it and the trails and chips are gone.
 //   5. A second fork reuses the same pooled trail meshes (nothing new built).
 // Writes qa/shot-junctionpaths-*.png.
 // usage: node junctionpaths.js
@@ -88,7 +89,7 @@ const read = page => page.evaluate(async () => {
         trails: R.junctionTrailInfo(), labels: JG.describe(), cam: state.cameraState, W: innerWidth, H: innerHeight,
         cards: [...document.querySelectorAll('#junction-arrows .j-arrow')].map(b => {
             const r = b.getBoundingClientRect();
-            return { node: b.dataset.node, mark: (b.querySelector('.j-mark') || {}).textContent || '', x: (r.left + r.right) / 2 | 0, y: (r.top + r.bottom) / 2 | 0 };
+            return { node: b.dataset.node, mark: (b.querySelector('.j-mark') || {}).textContent || '', x: (r.left + r.right) / 2 | 0, y: (r.top + r.bottom) / 2 | 0, w: r.width | 0 };
         }),
     };
 });
@@ -110,10 +111,12 @@ async function checkFork(page, map, j, tag, opts) {
     ok(`${map} ${j}: a trail on the board for every road`, T.length === f.roads && T.every(t => t.visible && t.segs > 4), JSON.stringify(T.map(t => [t.nodeId, t.segs])));
     ok(`${map} ${j}: every trail has its own colour`, new Set(T.map(t => t.color)).size === T.length, JSON.stringify(T.map(t => t.color.toString(16))));
     ok(`${map} ${j}: every trail has its own chevron pattern (not colour alone)`, new Set(T.map(t => t.chevrons)).size === T.length, JSON.stringify(T.map(t => t.chevrons)));
-    ok(`${map} ${j}: a label for every road, on screen`, L.length === f.roads && L.every(l => l.shown && l.x > 0 && l.x < s.W && l.y > 0 && l.y < s.H), JSON.stringify(L.map(l => [l.text, l.x, l.y])));
-    ok(`${map} ${j}: each label and card carries the road's pattern mark`,
-        s.cards.length === f.roads && s.cards.every((c, i) => c.mark === '›'.repeat(i + 1)) && L.every((l, i) => l.text.includes('›'.repeat(i + 1))),
-        JSON.stringify(s.cards.map(c => c.mark)));
+    ok(`${map} ${j}: a landing chip for every road, on screen`, L.length === f.roads && L.every(l => l.shown && l.x > 0 && l.x < s.W && l.y > 0 && l.y < s.H), JSON.stringify(L.map(l => [l.text, l.x, l.y])));
+    ok(`${map} ${j}: an arrow for every road on the board, on screen and >= 48 px`,
+        s.cards.length === f.roads && s.cards.every(c => c.w >= 48 && c.x > 0 && c.x < s.W && c.y > 0 && c.y < s.H), JSON.stringify(s.cards.map(c => [c.node, c.x, c.y, c.w])));
+    ok(`${map} ${j}: each arrow and chip carries the road's pattern mark`,
+        s.cards.every((c, i) => c.mark === '›'.repeat(i + 1)) && L.every(l => { const i = s.cards.findIndex(c => c.node === l.nodeId); return i >= 0 && l.text.startsWith('›'.repeat(i + 1) + ' '); }),
+        JSON.stringify([s.cards.map(c => c.mark), L.map(l => l.text)]));
     if (opts.ids) ok(`${map} ${j}: the second fork reuses the pooled trail meshes`, T.every((t, i) => i >= opts.ids.length || t.id === opts.ids[i]), JSON.stringify([opts.ids, T.map(t => t.id)]));
 
     if (opts.motion) {
@@ -138,7 +141,7 @@ async function checkFork(page, map, j, tag, opts) {
         await page.evaluate(async () => (await import('/src/ui/UIManager.js')).hideJunctionArrows());
         await page.waitForTimeout(300);
         const gone = await read(page);
-        ok(`${map} ${j}: closing the fork takes trails and labels down`, gone.trails.length === 0 && gone.labels.length === 0, JSON.stringify([gone.trails.length, gone.labels.length]));
+        ok(`${map} ${j}: closing the fork takes trails and chips down`, gone.trails.length === 0 && gone.labels.length === 0, JSON.stringify([gone.trails.length, gone.labels.length]));
         return T.map(t => t.id);
     }
 
@@ -147,7 +150,7 @@ async function checkFork(page, map, j, tag, opts) {
     await page.waitForTimeout(1800);
     s = await read(page);
     await shot(page, `${tag}-map`);
-    ok(`${map} ${j}: the labels stay up in the map view`, s.cam === 'MAP' && s.labels.length === f.roads && s.labels.every(l => l.shown), JSON.stringify(s.labels.map(l => [l.x, l.y])));
+    ok(`${map} ${j}: the landing chips stay up in the map view`, s.cam === 'MAP' && s.labels.length === f.roads && s.labels.every(l => l.shown), JSON.stringify(s.labels.map(l => [l.x, l.y])));
     ok(`${map} ${j}: the trails widen for the map camera`, s.trails.every(t => t.wide > 1.5), JSON.stringify(s.trails.map(t => t.wide)));
     const look = () => page.evaluate(async () => { const R = await import('/src/engine/Renderer.js'); const l = R.mapCamera.targetLook; return [l.x, l.z, R.mapCamera.targetPos.y]; });
     const before = await look();
@@ -188,12 +191,17 @@ async function checkFork(page, map, j, tag, opts) {
     await page.evaluate(() => document.getElementById('btn-close-map').click());
     await page.waitForTimeout(900);
 
-    // Take the right-hand card for real and watch the token go that way.
+    // Take the right-hand road for real (tap its arrow, then GO) and watch
+    // the token go that way.
     s = await read(page);
     const pick = s.cards[s.cards.length - 1];
     ok(`${map} ${j}: back from the map, still choosing`, s.cam === 'JUNCTION' && !!pick, s.cam);
     if (!pick) return;
-    await page.mouse.click(pick.x, pick.y);
+    await page.touchscreen.tap(pick.x, pick.y);
+    await page.waitForTimeout(600);
+    const go = await page.evaluate(() => { const b = document.getElementById('btn-junction-go'); if (!b || b.hidden) return null; const r = b.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; });
+    ok(`${map} ${j}: a tap on an arrow previews the road and shows GO`, !!go, JSON.stringify(go));
+    if (go) await page.touchscreen.tap(go[0], go[1]);
     const walk = await page.evaluate(async ([pick]) => {
         const { state } = await import('/src/core/GameState.js');
         const A = await import('/src/config/ActiveMap.js');
@@ -206,8 +214,8 @@ async function checkFork(page, map, j, tag, opts) {
         return { pos, onRoad: road.has(pos), trails: R.junctionTrailInfo().length, labels: document.querySelectorAll('#junction-trail-labels .jt-label').length };
     }, [pick.node]);
     await shot(page, `${tag}-walked`);
-    ok(`${map} ${j}: a real tap on a card walks the token down that road`, walk.onRoad, JSON.stringify(walk));
-    ok(`${map} ${j}: trails and labels are gone once the road is chosen`, walk.trails === 0 && walk.labels === 0, JSON.stringify(walk));
+    ok(`${map} ${j}: a real tap on an arrow, then GO, walks the token down that road`, walk.onRoad, JSON.stringify(walk));
+    ok(`${map} ${j}: trails and chips are gone once the road is chosen`, walk.trails === 0 && walk.labels === 0, JSON.stringify(walk));
 }
 
 (async () => {

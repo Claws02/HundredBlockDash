@@ -2636,6 +2636,8 @@ export function showJunctionTrails(roads) {
     })));
 }
 export function junctionTrailInfo() { return JunctionTrails.describe(); }
+/** One road previewed at the fork: it stays bright, the others dim (null: none). */
+export function junctionTrailFocus(nodeId) { JunctionTrails.focus(nodeId); }
 /** [{ nodeId, x, y }] — each road's landing pin on screen (map-view taps). */
 export function junctionLandingScreens() {
     return JunctionTrails.landings().map(l => {

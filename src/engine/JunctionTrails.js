@@ -26,13 +26,23 @@
 // The ribbon's width is a uniform as well, so the map view (camera far up) can
 // fatten the trails without rebuilding anything.
 //
-// WHERE YOU LAND. The space the roll stops on if the player takes a road gets
-// a ring AND a pin standing on it in the road's colour, so it reads from the
-// overhead fork shot and from the far-off map camera alike. When the road meets
-// another fork before the roll is used up, the spaces it could still end on
-// get fainter, smaller rings instead (no pin: nothing is certain yet). One
-// shared ring geometry and one shared pin geometry for every slot; each slot
-// owns two materials (solid, faint) and its pin's, made once and recoloured.
+// WHERE YOU LAND. "Players should be able to see exactly where they'd land by
+// highlighting the spot they'd land on" (Caleb, Dec 21). The space the roll
+// stops on if the player takes a road is lit in the road's colour: a glowing
+// disc filling the tile, a bright ring round it and a soft column of light
+// standing on it, so it reads from the overhead fork shot and from the far-off
+// map camera alike (ui/JunctionGuide.js hangs a small chip over it saying what
+// the space does). When the road meets another fork before the roll is used
+// up, the spaces it could still end on get fainter, smaller rings instead (no
+// glow: nothing is certain yet). One shared ring, disc and column geometry for
+// every slot; each slot owns its few materials, made once and recoloured.
+//
+// PREVIEW. When the player taps a road (ui/ForkChoice.js), focus() keeps that
+// road bright and dims the others: one alpha per slot (a uniform for the trail,
+// the opacity of the landing's materials), nothing rebuilt.
+//
+// LIGHT. The trail is a light guide to the landing, not the headline: a thin
+// band and small chevrons. The landing is the headline.
 // ============================================================
 
 import { TILE_TOP } from './TokenRest.js';
@@ -42,9 +52,14 @@ const _time = { value: 0 };   // shared by every trail material
 const _wide = { value: 1 };   // 1 in play, more in the map view
 const _tex = [];              // chevron patterns (1, 2, 3 marks), drawn once each
 let _ringGeo = null;          // the landing ring, shared by every slot
-let _pinGeo = null;           // the landing pin, shared by every slot
+let _pinGeo = null;           // the landing's column of light, shared by every slot
+let _discGeo = null;          // the landing's glow disc, shared by every slot
+const DISC_A = 0.5;           // the glow disc's opacity, in full
+const COLUMN_A = 0.55;        // the column's
+const RING_A = 0.95;          // the ring's
+const DIM = 0.22;             // a road that is not the previewed one
 const MAX_GHOSTS = 6;         // possible landings past a second fork, per road
-const PIN = 4.5;              // pin height, in ring sizes
+const PIN = 6;                // column height, in ring sizes
 const _pool = [];             // trail slots, made on first use and kept
 let _live = 0;                // how many slots the open fork uses
 let _scene = null;
@@ -101,6 +116,7 @@ const FRAG = `
 uniform sampler2D map;
 uniform vec3 uColor;
 uniform float uTime;
+uniform float uAlpha;
 varying vec2 vUv;
 varying float vFrac;
 void main() {
@@ -109,7 +125,7 @@ void main() {
     float ends = smoothstep(0.0, 0.06, vFrac) * smoothstep(1.0, 0.82, vFrac);
     vec3 fill = mix(uColor, vec3(1.0), 0.18);
     vec3 col = mix(uColor * 0.55, fill * t.r, t.a);
-    float a = max(t.a, 0.30 * edge) * ends;
+    float a = max(t.a * 0.8, 0.18 * edge) * ends * uAlpha;
     gl_FragColor = vec4(col, a);
 }`;
 
@@ -133,7 +149,7 @@ function _slot(i) {
     for (let v = 0; v < V; v++) uv[v * 2 + 1] = v & 1;
     const count = Math.min(3, i + 1);
     const mat = new THREE.ShaderMaterial({
-        uniforms: { map: { value: _chevronTexture(count) }, uColor: { value: new THREE.Color() }, uTime: _time, uWide: _wide },
+        uniforms: { map: { value: _chevronTexture(count) }, uColor: { value: new THREE.Color() }, uTime: _time, uWide: _wide, uAlpha: { value: 1 } },
         vertexShader: VERT, fragmentShader: FRAG,
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
     });
@@ -145,9 +161,15 @@ function _slot(i) {
     if (!_ringGeo) { _ringGeo = new THREE.RingGeometry(1.25, 1.75, 40); _ringGeo.rotateX(-Math.PI / 2); }
     const ring = new THREE.Mesh(_ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
     ring.renderOrder = 7;
-    if (!_pinGeo) _pinGeo = _makePin();
-    const pin = new THREE.Mesh(_pinGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    pin.renderOrder = 7;
+    if (!_pinGeo) _pinGeo = _makeColumn();
+    if (!_discGeo) { _discGeo = new THREE.CircleGeometry(1.75, 40); _discGeo.rotateX(-Math.PI / 2); }
+    // The column of light on the landing ("pin" kept as its name: probes and
+    // the map's tap read it as the landing marker).
+    const pin = new THREE.Mesh(_pinGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: COLUMN_A,
+        alphaMap: _columnFade(), depthWrite: false, side: THREE.DoubleSide }));
+    pin.renderOrder = 8;
+    const disc = new THREE.Mesh(_discGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: DISC_A, depthWrite: false }));
+    disc.renderOrder = 6;
     const ghostMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
     const ghosts = [];
     for (let g = 0; g < MAX_GHOSTS; g++) {
@@ -155,21 +177,26 @@ function _slot(i) {
         m.renderOrder = 7;
         ghosts.push(m);
     }
-    return (_pool[i] = { mesh, ring, pin, ghosts, nGhosts: 0, count, nodeId: null, base: 1, halfW: 1, landAt: null });
+    return (_pool[i] = { mesh, ring, pin, disc, ghosts, nGhosts: 0, count, nodeId: null, base: 1, halfW: 1, landAt: null, alpha: 1 });
 }
 
-// A map pin: a ball on a point, standing up, tip at y = 0, about 1 unit tall
-// (scaled per board). One lathe, so one draw per pin.
-function _makePin() {
-    const pts = [];
-    pts.push(new THREE.Vector2(0, 0));
-    for (let k = 0; k <= 10; k++) {
-        // From the point up to the widest part of the ball, then over its top.
-        const a = -Math.PI / 2 + 0.35 + (k / 10) * (Math.PI - 0.35);
-        pts.push(new THREE.Vector2(Math.cos(a) * 0.34, 0.66 + Math.sin(a) * 0.34));
-    }
-    pts[pts.length - 1].x = 0;
-    return new THREE.LatheGeometry(pts, 14);
+// The column of light: an open tube one unit tall standing on y = 0, faded
+// to nothing at its top by a shared alpha ramp. One draw per landing.
+function _makeColumn() {
+    const g = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true);
+    g.translate(0, 0.5, 0);
+    return g;
+}
+let _fadeTex = null;
+function _columnFade() {
+    if (_fadeTex) return _fadeTex;
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 64;
+    const g = c.getContext('2d');
+    const grd = g.createLinearGradient(0, 0, 0, 64);
+    grd.addColorStop(0, '#000'); grd.addColorStop(0.55, '#555'); grd.addColorStop(1, '#fff');
+    g.fillStyle = grd; g.fillRect(0, 0, 4, 64);
+    return (_fadeTex = new THREE.CanvasTexture(c));
 }
 
 /**
@@ -192,10 +219,11 @@ export function show(scene, roads) {
         if (!_fill(S, pts)) return;
         S.nodeId = r.nodeId;
         S.mesh.material.uniforms.uColor.value.set(r.color);
+        _setAlpha(S, 1);
         S.mesh.userData = { nodeId: r.nodeId, junctionTrail: true };
         scene.add(S.mesh);
         S.hasRing = !!r.landAt;
-        S.base = S.halfW / 1.1;
+        S.base = S.tile / 1.1;
         S.landAt = r.landAt ? { x: r.landAt.x, z: r.landAt.z } : null;
         if (r.landAt) {
             S.ring.material.color.set(r.color);
@@ -205,9 +233,14 @@ export function show(scene, roads) {
             scene.add(S.ring);
             S.pin.material.color.set(r.color);
             S.pin.position.set(r.landAt.x, Y, r.landAt.z);
-            S.pin.scale.setScalar(S.base * PIN);
+            S.pin.scale.set(S.base * 1.45, S.base * PIN, S.base * 1.45);
             S.pin.userData = { junctionTrailPin: true, nodeId: r.nodeId };
             scene.add(S.pin);
+            S.disc.material.color.set(r.color);
+            S.disc.position.set(r.landAt.x, Y + 0.01, r.landAt.z);
+            S.disc.scale.setScalar(S.base);
+            S.disc.userData = { junctionTrailRing: true, nodeId: r.nodeId };
+            scene.add(S.disc);
         }
         S.nGhosts = 0;
         (r.ghosts || []).slice(0, MAX_GHOSTS).forEach(g => {
@@ -232,7 +265,7 @@ function _fill(S, pts) {
     let seg = 0;
     for (let i = 1; i < pts.length; i++) seg += pts[i].distanceTo(pts[i - 1]);
     seg /= (pts.length - 1);
-    const halfW = Math.min(2.2, Math.max(0.9, seg * 0.2));
+    const halfW = Math.min(1.7, Math.max(0.7, seg * 0.15));
     // One pattern cell is wider when it holds more chevrons, so each chevron
     // keeps the same size on every road.
     const spacing = halfW * (1.6 + 0.9 * S.count);
@@ -258,6 +291,9 @@ function _fill(S, pts) {
     A.position.needsUpdate = A.aSide.needsUpdate = A.aU.needsUpdate = A.aFrac.needsUpdate = true;
     S.mesh.geometry.setDrawRange(0, n * 6);
     S.halfW = halfW;
+    // The landing's size goes by the spacing of the spaces, not the (thinner)
+    // trail: it should fill the tile it lights.
+    S.tile = Math.min(2.2, Math.max(0.9, seg * 0.2));
     return true;
 }
 
@@ -268,6 +304,7 @@ export function clear() {
         if (S.mesh.parent) S.mesh.parent.remove(S.mesh);
         if (S.ring.parent) S.ring.parent.remove(S.ring);
         if (S.pin.parent) S.pin.parent.remove(S.pin);
+        if (S.disc.parent) S.disc.parent.remove(S.disc);
         for (const g of S.ghosts) if (g.parent) g.parent.remove(g);
         S.nodeId = null; S.hasRing = false; S.nGhosts = 0; S.landAt = null;
     }
@@ -287,13 +324,31 @@ export function tick(dt, time, flow, mapView) {
     if (flow) _time.value = (_time.value + dt * 1.4) % 1000;
     const k = flow ? 1 + 0.12 * Math.sin(time * 5) : 1;
     const big = mapView ? 1.6 : 1, pinBig = mapView ? 2.2 : 1;
-    const bob = flow ? 0.25 * Math.sin(time * 3) : 0;
+    const glow = flow ? 0.82 + 0.18 * Math.sin(time * 4) : 1;
     for (let i = 0; i < _live; i++) {
         const S = _pool[i];
         if (!S.hasRing) continue;
         S.ring.scale.setScalar(S.base * k * big);
-        S.pin.scale.setScalar(S.base * PIN * pinBig);
-        S.pin.position.y = Y + bob * S.base * pinBig;
+        S.disc.scale.setScalar(S.base * big);
+        S.disc.material.opacity = DISC_A * S.alpha * glow;
+        S.pin.scale.set(S.base * 1.45 * big, S.base * PIN * pinBig, S.base * 1.45 * big);
+    }
+}
+
+function _setAlpha(S, a) {
+    S.alpha = a;
+    S.mesh.material.uniforms.uAlpha.value = a;
+    S.ring.material.opacity = RING_A * a;
+    S.pin.material.opacity = COLUMN_A * a;
+    S.disc.material.opacity = DISC_A * a;
+}
+
+/** Preview one road: it stays at full strength, the others dim. null: all full. */
+export function focus(nodeId) {
+    for (let i = 0; i < _live; i++) {
+        const S = _pool[i];
+        if (!S.nodeId) continue;
+        _setAlpha(S, !nodeId || S.nodeId === nodeId ? 1 : DIM);
     }
 }
 
@@ -315,7 +370,7 @@ export function describe() {
         if (!S.nodeId) continue;
         out.push({ nodeId: S.nodeId, id: S.mesh.id, color: S.mesh.material.uniforms.uColor.value.getHex(),
             visible: S.mesh.visible && !!S.mesh.parent, chevrons: S.count, ring: !!S.hasRing && !!S.ring.parent,
-            pin: !!S.pin.parent, ringColor: S.hasRing ? authoredHex(S.ring.material) : null,
+            pin: !!S.pin.parent, disc: !!S.disc.parent, alpha: S.alpha, ringColor: S.hasRing ? authoredHex(S.ring.material) : null,
             pinColor: S.hasRing ? authoredHex(S.pin.material) : null,
             land: S.landAt ? { x: +S.landAt.x.toFixed(2), z: +S.landAt.z.toFixed(2) } : null,
             ghosts: S.ghosts.filter(g => !!g.parent).map(g => ({ x: +g.position.x.toFixed(2), z: +g.position.z.toFixed(2) })),

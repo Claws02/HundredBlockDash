@@ -39,6 +39,7 @@
     <link rel="stylesheet" href="css/awards.css">
     <link rel="stylesheet" href="css/events.css">
     <link rel="stylesheet" href="css/houserules.css">
+    <link rel="stylesheet" href="css/forks.css">
 </head>
 <body>
     <div id="bg-gradient"></div>
@@ -354,19 +355,21 @@
         <div class="tb-card tb-bottom" data-tb="0"></div>
     </div>
 
-    <!-- The fork. A dock in the thumb zone: one header line (whose turn, how far
-         the roll still carries) and a card per road, ordered left to right as
-         the roads leave the junction on screen, each with an arrow pointing
-         down its road. The same roads are marked on the board with glowing
-         arrows in the district's colour, and tapping one of those picks it too. -->
+    <!-- The fork (ui/ForkChoice.js, docs/FORK_UI.md). The roads are said by the
+         board: a round arrow per road just past the fork (in #junction-arrows,
+         placed over the board), the space each road lands on lit in its
+         colour with a small chip over it. Under them, one line: the map icon,
+         "Pick a road · N spaces left" (then what the picked road lands on),
+         and GO once a road is picked. -->
     <div id="junction-layer" style="display:none;">
-        <div id="junction-dock" role="dialog" aria-labelledby="junction-banner">
-            <div class="jd-head">
-                <span id="junction-banner" class="bfont">CHOOSE YOUR ROAD</span>
-                <span id="junction-steps" class="bfont"><span class="js-num" id="junction-steps-num">4</span> <span class="js-cap" id="junction-steps-cap">SPACES LEFT</span></span>
+        <div id="junction-arrows" role="group" aria-label="Roads out of this fork"></div>
+        <div id="junction-dock" role="group" aria-labelledby="junction-banner">
+            <button id="btn-junction-map" class="bfont" aria-label="Look around the map">🗺️</button>
+            <div class="jd-line" aria-live="polite">
+                <span id="junction-banner">Pick a road</span>
+                <span id="junction-steps"><span class="js-num bfont" id="junction-steps-num">4</span> <span class="js-cap" id="junction-steps-cap">spaces left</span></span>
             </div>
-            <div id="junction-arrows"></div>
-            <button id="btn-junction-map" class="bfont">🗺️ SCOUT THE MAP</button>
+            <button id="btn-junction-go" class="bfont" hidden>GO</button>
         </div>
     </div>
 
@@ -424,14 +427,20 @@
         <button id="btn-rules" class="bfont hud-icon" title="Rules & reference" aria-label="Rules and reference"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.4-1.5 1.1-1.5 2.1v.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="18.6" r="1.5" fill="currentColor"/></svg></button>
         <button id="btn-pause" class="bfont hud-icon" title="Pause" aria-label="Pause the match"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.6" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.6" fill="currentColor"/></svg></button>
 
-        <!-- Contracts strip (below round counter) -->
-        <div id="contracts-strip" style="display:none;"></div>
 
         <!-- WHERE THE STAR IS. Rule 1 of the Star system is that its location is
              never hidden, so it gets a permanent line under the round counter
              rather than a toast that scrolls away. Star Territory only. -->
+        <!-- The status row (css/forks.css): the round's standing facts as one
+             row of small chips under the round pill, instead of a stack down
+             the middle of the board: the Star, the tide, the buddy and the
+             board event (both added here by their modules), and the bounties. -->
+        <div id="status-row">
         <div id="star-strip" style="display:none;"></div>
         <div id="tide-chip" style="display:none;"></div>
+        <!-- Contracts strip: the bounty chip -->
+        <div id="contracts-strip" style="display:none;"></div>
+        </div>
 
         <!-- Rival strip: three-and-four-player HUD. Four full-height bars leave
              no board, so above two seats (and in online play at any count) the
