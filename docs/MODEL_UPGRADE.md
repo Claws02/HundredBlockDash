@@ -51,7 +51,7 @@ Five builders replaced. The old `_mkSkyscraper`, `_mkBrickBuilding`, `_mkShopBui
 ## Next batches (suggested order)
 
 1. **City landmarks:** the Exchange, the neon arch, the glass arcade and the cooling towers. One per district, and the most visible single models.
-2. **Board-space structures:** Gate, Shop, HQ and plinth. Players interact with these directly, on both maps.
+2. **Board-space structures:** Gate, Shop, HQ and plinth. Players interact with these directly, on both maps. Shop done (Dec 22): `src/engine/StallKit.js`, one mesh, 2,680 triangles, 29 draw calls down to 1.
 3. **City centre and street props:** plaza and fountain, lamps, benches, trees (the ring's one-in-four tree plots use `_mkTree`), overheads.
 4. **Hundred Block Dash realm landmarks:** the giant tree, volcano, crystal cluster and planet, plus the Crown beacon.
 5. **Hundred Block Dash realm decor:** pines and the woods, ember, fae and void scatter.
