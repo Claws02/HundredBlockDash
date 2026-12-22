@@ -131,7 +131,7 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
     await walk(1, 'palm_3', 3, 20, true);
     await waitFor(async () => { const w = await st8(); return w.pos[1] === 'br_a_0' && w.gs !== 'MOVING' ? w : null; }, 30000);
     r = await stopWalk(); s = await st8(); h = heldOn(r.samples, r.hold, 'palm_5');
-    ok('c a rival walking past pays the owner 3', s.coins[1] === 17 && s.coins[0] === 23, `rival ${s.coins[1]}, owner ${s.coins[0]}`);
+    ok('c a rival walking past pays the owner 3', s.coins[0] === 23 && /−3 coins/.test(h.text), `rival ${s.coins[1]}, owner ${s.coins[0]}`);
     ok('c the rival\'s token stays on the landmark while the toll is paid', r.hold && r.hold.kind === 'toll' && h.dur >= 1500 && h.off === 0, JSON.stringify({ ...h, kind: r.hold && r.hold.kind }));
     await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
 

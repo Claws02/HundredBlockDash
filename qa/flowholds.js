@@ -268,7 +268,7 @@ const AIM_MAX = 18;
         ok('b City: found an HQ and a shop to walk past', !!route.hq && !!route.shop, JSON.stringify(route));
         if (route.hq) {
             const s = await walkPast('b City HQ (first visit, crane)', 0, route.hq.from, 3, route.hq.hold, route.hq.land, [route.hq.mid, route.hq.land], 'hq-hold',
-                route.hq.fork ? async () => { await page.evaluate(n => document.querySelector(`#junction-arrows [data-node="${n}"]`)?.click(), route.hq.land); } : null);
+                route.hq.fork ? async () => { await page.evaluate(n => document.querySelector(`#junction-arrows [data-node="${n}"]`)?.click(), route.hq.land); await sleep(250); await page.evaluate(() => { const g = document.getElementById('btn-junction-go'); if (g && !g.hidden) g.click(); }); } : null);
             ok('b City HQ: the crane shot plays during the hold', s.some(x => x.held && x.cs === 'CINEMATIC'), [...new Set(s.map(x => x.cs))].join(','));
         }
         if (route.shop) {
@@ -289,7 +289,7 @@ const AIM_MAX = 18;
         await walkPast('b Isles landmark', 0, 'palm_3', 3, 'palm_5', 'br_a_0', ['palm_4', 'br_a_0'], 'landmark-hold');
         const coins0 = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[0].coins);
         await walkPast('b Isles Lantern Rock', 0, 'sb_palm_1', 3, 'rock', 'reef_3', ['sb_palm_2', 'palm_3', 'reef_3', 'wreck_3', 'peak_3'], 'lantern-hold',
-            async () => { await page.evaluate(() => document.querySelector('#junction-arrows [data-node="reef_3"]')?.click()); });
+            async () => { await page.evaluate(() => document.querySelector('#junction-arrows [data-node="reef_3"]')?.click()); await sleep(250); await page.evaluate(() => { const g = document.getElementById('btn-junction-go'); if (g && !g.hidden) g.click(); }); });
         const coins1 = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[0].coins);
         ok('b Isles Lantern Rock: passing it still pays', coins1 >= coins0 + 10, `${coins0} -> ${coins1}`);
 
