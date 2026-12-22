@@ -23,6 +23,7 @@ import { layoutFor } from '../config/layouts/index.js';
 import { settleScenery } from './SceneryClear.js';
 import * as JunctionTrails from './JunctionTrails.js';
 import * as IslesScene from './IslesScene.js';
+import * as LandmarkFlags from './LandmarkFlags.js';
 import * as BuddyBeacon from './BuddyBeacon.js';
 
 let scene, camera, renderer, clock;
@@ -3039,7 +3040,7 @@ function _loop(ts) {
     });
 
     if (_cityLive.length) _animateCityLife(time, dt);
-    if (_isIsles()) IslesScene.update(time, dt);
+    if (_isIsles()) { IslesScene.update(time, dt); LandmarkFlags.tick(dt, !_batteryOn && !_reduceMotion()); }
     // Realm life stands still while the match is paused (dt is 0) and under
     // Battery saver, like the city's traffic.
     if (_realmLife) _realmLife.tick(_batteryOn ? 0 : dt, _reduceMotion(), camera && camera.position);
@@ -4815,6 +4816,10 @@ function _buildCityScene() {
             reduceMotion: () => { try { return !!Settings.get('reduceMotion'); } catch (e) { return false; } },
             batterySaver: () => { try { return !!Settings.get('batterySaver'); } catch (e) { return false; } },
         });
+        // The landmarks' flags, drawn from state (so a resumed match comes
+        // back with its flags up).
+        LandmarkFlags.sync(_cityEnvGroup, id => ({ pos: getPos(id) }),
+            () => { try { return !!Settings.get('reduceMotion') || !!Settings.get('batterySaver'); } catch (e) { return false; } });
         return;
     }
     if (_isClover()) { _buildTerritoryGround(); _buildTerritoryCentre(); }
@@ -4998,6 +5003,9 @@ function _isClover() { return ActiveMap.layout()?.kind === 'clover'; }
 function _isIsles()  { return ActiveMap.layout()?.scene === 'isles'; }
 /** The Tidal Isles scene, for the game side (tide, day, treasure). */
 export function isles() { return _isIsles() ? IslesScene : null; }
+// A landmark changes hands (Fx 'landmarkFlag'): lower the old flag, raise the new.
+export function landmarkFlag(id, seat, animate = true) { if (_isIsles()) LandmarkFlags.set(id, seat, animate); }
+export function landmarkFlags() { return _isIsles() ? LandmarkFlags : null; }
 
 // THE LIGHTHOUSE BOAT. From Lantern Rock the token steps into the island's
 // boat, rides it across the lagoon between two sandbars to the island's

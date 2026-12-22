@@ -8,7 +8,7 @@
 //   a. The map tour (City Circuit, Tidal Isles): a stop is still up after 8 s
 //      with no tap, the tap hint is on it, a tap moves on exactly one stop,
 //      SKIP ends it and the first turn starts.
-//   b. Walking past a City HQ (first visit: the crane), a Tidal Isles Harbour
+//   b. Walking past a City HQ (first visit: the crane), a Tidal Isles landmark
 //      and Lantern Rock with steps left: the token stays on that space for
 //      >= 1.5 s while the payout plays and the callout shows the amount; the
 //      camera is FOLLOW (or the hold's own CINEMATIC crane) and its target is
@@ -284,9 +284,9 @@ const AIM_MAX = 18;
         }
     }
 
-    // ── b. Tidal Isles: a Harbour, then Lantern Rock and the boat ────────────
+    // ── b. Tidal Isles: a landmark, then Lantern Rock and the boat ────────────
     if (await tourAndStart('tidal_isles', 'Isles')) {
-        await walkPast('b Isles Harbour', 0, 'palm_3', 3, 'palm_5', 'br_a_0', ['palm_4', 'br_a_0'], 'harbour-hold');
+        await walkPast('b Isles landmark', 0, 'palm_3', 3, 'palm_5', 'br_a_0', ['palm_4', 'br_a_0'], 'landmark-hold');
         const coins0 = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[0].coins);
         await walkPast('b Isles Lantern Rock', 0, 'sb_palm_1', 3, 'rock', 'reef_3', ['sb_palm_2', 'palm_3', 'reef_3', 'wreck_3', 'peak_3'], 'lantern-hold',
             async () => { await page.evaluate(() => document.querySelector('#junction-arrows [data-node="reef_3"]')?.click()); });

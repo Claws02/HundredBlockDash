@@ -21,6 +21,7 @@ import * as Bot from './Bot.js';
 import { initCityBoard, generateBoard } from './BoardSetup.js';
 import * as Stars from './Stars.js';
 import * as Tide from './Tide.js';
+import * as Landmarks from './Landmarks.js';
 import { calculateWinner } from './WinScreen.js';
 import { initContracts, checkContract as _checkContract } from './Contracts.js';
 import { earnCoins, loseCoins } from './Economy.js';
@@ -1034,7 +1035,7 @@ function _noteDistrictEntry(player, nodeId) {
 // Now: build the list of interruptions this square owes, in a fixed order, and
 // walk it with an index. One continuation, one place that decides the turn is
 // over, and each step gets the whole screen until it hands back.
-const PASS_STEPS = ['plinth', 'hq', 'light', 'steal', 'buddy', 'shop'];
+const PASS_STEPS = ['plinth', 'hq', 'light', 'mark', 'steal', 'buddy', 'shop'];
 
 function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
     _noteLap(player, nodeId);
@@ -1057,6 +1058,9 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
         if (k === 'plinth') return Stars.isLiveOffice(nodeId);
         if (k === 'hq')    return b?.type === 'hq' && !!ActiveMap.regionOf(nodeId);
         if (k === 'light') return b?.type === 'lighthouse';
+        // Tidal Isles: an unclaimed landmark is claimed in passing; a rival's
+        // charges its toll. Your own costs nothing and holds nothing.
+        if (k === 'mark') { const lk = Landmarks.kindFor(player, nodeId); return lk === 'claim' || lk === 'toll'; }
         if (k === 'steal') return hasBuddies && !!mark && !_buddyStolenThisMove;
         if (k === 'buddy') return hasBuddies && state.allyOnMap && state.allyOnMap.nodeId === nodeId;
         if (k === 'shop')  return b?.type === 'shop';
@@ -1107,6 +1111,30 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
             UIManager.updateUI();
             PassHold.hold(player, { kind: 'light', amount: player.coins - coins0, icon: '🗼', title: 'LANTERN ROCK',
                 line: 'Passing the lighthouse pays.', color: '#22d3ee' }, next);
+            return;
+        }
+
+        if (step === 'mark') {
+            // Tidal Isles' landmarks (core/Landmarks.js). The token stops on the
+            // landmark while its flag goes up or its toll is paid (PassHold).
+            const I = Landmarks.info(nodeId);
+            if (Landmarks.kindFor(player, nodeId) === 'claim') {
+                const n = Landmarks.claim(player, nodeId);
+                Fx.play('landmarkFlag', { node: nodeId, seat: player.id });
+                UIManager.animateCoinDisplay(player.id, player.coins);
+                UIManager.updateUI();
+                PassHold.hold(player, { kind: 'landmark', amount: n, icon: I.icon, title: I.name.toUpperCase(),
+                    line: `${player.name}\u2019s flag goes up.`, color: Landmarks.hexOf(player.id) }, next);
+            } else {
+                const r = Landmarks.payToll(player, nodeId, false);
+                const owner = state.players[r.owner];
+                UIManager.animateCoinDisplay(player.id, player.coins);
+                if (owner) UIManager.animateCoinDisplay(owner.id, owner.coins);
+                UIManager.updateUI();
+                PassHold.hold(player, { kind: 'toll', amount: -r.paid, icon: I.icon, title: I.name.toUpperCase(),
+                    line: r.blocked ? 'Toll blocked.' : `Toll to ${owner ? owner.name : 'its owner'}.`,
+                    color: Landmarks.hexOf(r.owner) }, next);
+            }
             return;
         }
 
@@ -1673,6 +1701,31 @@ export function resolveSpaceEffect(p, spaceType, space) {
             Fx.play('coinPop', { node: p.pos, seat: p.id, big: true });
             return `🗼 Lantern Rock! +${n} coins. The boat can take you to any island.`;
         }
+        case 'landmark': {
+            // Tidal Isles (core/Landmarks.js): claim it, or pay its toll and,
+            // with the price in hand, be offered a takeover.
+            const I = Landmarks.info(p.pos), k = Landmarks.kindFor(p, p.pos);
+            if (k === 'claim') {
+                const n = Landmarks.claim(p, p.pos);
+                Fx.play('landmarkFlag', { node: p.pos, seat: p.id });
+                Fx.play('coinPop', { node: p.pos, seat: p.id, big: false });
+                return `${I.icon} The ${I.name} is yours! +${n} coins. Rivals pay you to pass it.`;
+            }
+            if (k === 'own') return `${I.icon} Your ${I.name}. Rivals pay you to pass it, and it pays you every round.`;
+            const r = Landmarks.payToll(p, p.pos, true);
+            const o = state.players[r.owner];
+            let msg = r.blocked ? `${I.icon} ${o.name}\u2019s ${I.name}: toll blocked!` : `${I.icon} ${o.name}\u2019s ${I.name}: -${r.paid} toll.`;
+            if (p.isBot) {
+                if (Landmarks.botTakesOver(p, p.pos)) {
+                    const t = Landmarks.takeOver(p, p.pos);
+                    Fx.play('landmarkFlag', { node: p.pos, seat: p.id });
+                    msg += ` Bought it for ${t.price}!`;
+                }
+            } else if (Landmarks.canTakeOver(p, p.pos)) {
+                _landmarkOffer = p.pos;
+            }
+            return msg;
+        }
         case 'duel': {
             _checkContract(p, 'land_type', 'duel');
             // Stepping into the ring pays a stake FIRST. A player on zero coins
@@ -1890,7 +1943,40 @@ export function resolveMsgModal() {
         });
         return;
     }
+    // Tidal Isles: landed on a rival's landmark with the price in hand.
+    if (_landmarkOffer) {
+        const id = _landmarkOffer; _landmarkOffer = null;
+        state.msgModalResolving = false;
+        _pendingLandmarkNode = id;
+        ModalManager.showLandmarkOffer(state.players[state.activePlayer], id, Landmarks.takeoverPrice());
+        return;
+    }
     // Beat: the board on its own for a moment before the turn moves on.
+    Director.hold('POST_RESULT', finishTurn);
+}
+
+// The takeover card's answer (Tidal Isles landmarks).
+let _landmarkOffer = null, _pendingLandmarkNode = null;
+export function landmarkOfferBuy() {
+    ModalManager.closeAllModals();
+    const p = state.players[state.activePlayer];
+    const id = _pendingLandmarkNode; _pendingLandmarkNode = null;
+    if (id && p && Landmarks.canTakeOver(p, id)) {
+        const from = state.players[Landmarks.ownerOf(id)];
+        const t = Landmarks.takeOver(p, id);
+        if (t) {
+            Fx.play('landmarkFlag', { node: id, seat: p.id });
+            UIManager.toast(`\uD83D\uDEA9 ${p.name} bought the ${Landmarks.info(id).name} from ${from ? from.name : 'its owner'} for ${t.price}.`, Landmarks.hexOf(p.id));
+            UIManager.updateUI();
+        }
+    }
+    state.gameState = 'ACKNOWLEDGE';
+    Director.hold('POST_RESULT', finishTurn);
+}
+export function landmarkOfferSkip() {
+    _pendingLandmarkNode = null;
+    ModalManager.closeAllModals();
+    state.gameState = 'ACKNOWLEDGE';
     Director.hold('POST_RESULT', finishTurn);
 }
 
@@ -2288,6 +2374,17 @@ function _onRoundEnd() {
     // Round-total contract (c25) — checked before _resolveMinigameResult clears
     // the per-round tally.
     state.players.forEach(p => _checkContract(p, 'earn_coins_round', null, p.coinsEarnedThisRound));
+    // Tidal Isles: every landmark pays its owner (core/Landmarks.js). One line
+    // for the round, not a pop-up per player.
+    {
+        const rent = Landmarks.payRent();
+        if (rent.length) {
+            const by = {};
+            rent.forEach(r => { by[r.seat] = (by[r.seat] || 0) + r.amount; });
+            UIManager.toast('\uD83D\uDEA9 Landmark rent: ' + Object.entries(by).map(([s, n]) => `${state.players[s].name} +${n}`).join(', '), '#fbbf24');
+            UIManager.updateUI();
+        }
+    }
     // Banker ally: interest on coins
     state.players.forEach(p => {
         const bankerIdx = p.allies.findIndex(a => a.type === 'banker');
@@ -3816,6 +3913,8 @@ Commands.define({
     shopEnter:     shopOfferEnter,
     shopSkip:      shopOfferSkip,
     starBuy:       starOfferBuy,
+    landmarkBuy:   landmarkOfferBuy,
+    landmarkSkip:  landmarkOfferSkip,
     starSkip:      starOfferSkip,
     dropConfirm:   confirmDrop,
     dropCancel:    cancelDrop,

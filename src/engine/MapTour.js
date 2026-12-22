@@ -108,6 +108,7 @@ export function buildStops() {
 
     if (ActiveMap.has('stars') && state.starNode != null && at.has(state.starNode)) mid.push(['star', state.starNode, 'plinth']);
     else add('gold', first(['hq', 'coin_big']));
+    add('landmark', first(['landmark']));
     add('shop', first(['shop']));
     // The first junction a player reaches, placed in track order just after
     // the space that leads into it.
@@ -174,6 +175,7 @@ function _caption([kind, node, type]) {
         case 'gold':   return type === 'hq'
             ? { ic: meta.ic, title: meta.n, line: 'Walk past it and you collect coins.' }
             : { ic: meta.ic, title: meta.n, line: 'Land exactly here for a big pile of coins.' };
+        case 'landmark': return { ic: '🚩', title: 'LANDMARKS', line: 'Reach a landmark first to claim it and plant your flag. Rivals who pass pay you a toll, and every round it pays you rent.' };
         case 'shop':   return { ic: meta.ic, title: meta.n, line: 'Stop here to spend coins on items you can use on later turns.' };
         case 'junction': {
             const roads = (ActiveMap.branches()?.[node] || []).map(b => b.label).filter(Boolean);
