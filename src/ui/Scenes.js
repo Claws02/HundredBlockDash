@@ -97,6 +97,11 @@ export const SCENE_TIER = {
     dicePickEnd:  TIER.OWNER,   // ...and taken down (confirmed or put back)
     allyEncounter:TIER.OWNER,
     allySteal:    TIER.OWNER,
+    // Buy-or-not cards whose text is composed on the host (the place, the
+    // owner, the price, what you would have left). Raised through the generic
+    // `modal` beat they reached the other phone as an empty card.
+    landmarkOffer:TIER.OWNER,
+    starOffer:    TIER.OWNER,
     toastOwn:     TIER.OWNER,
 };
 
@@ -114,6 +119,7 @@ export const SCENE_TIER = {
 // the only version of this that cannot be forgotten.
 export const SELF_ANNOUNCING = new Set([
     'msg-modal', 'shop-modal', 'use-modal', 'drop-modal', 'duel-modal',
+    'landmark-offer-modal', 'star-offer-modal',
 ]);
 
 const _subs = [];

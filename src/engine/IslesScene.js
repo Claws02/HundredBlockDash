@@ -29,7 +29,9 @@
 //   setTide(level, animate)      'low' | 'high'; animate=false snaps
 //   tideLevel() / tideLevelY()   'low'|'high' / the water's height now
 //   setDayPhase(f, animate)      0 = sunrise … 1 = night (round / rounds)
-//   showTreasure(nodeId|null)    the chest a low tide washes up
+//   showTreasure(nodeId|null, how)  the chest a low tide washes up; how:
+//                                'snap' | 'rise' (washes up) | 'sink' (the tide
+//                                takes it) | 'claim' (a player opens it)
 //   nodeY(id)                    a space's tile height (the sandbars sit low)
 //   applySky()                   Renderer.updateBiomeVisuals defers to this
 //   rideBegin / rideAt / rideEnd the lighthouse boat (Renderer.boatRide)
@@ -90,6 +92,9 @@ let _gulls = null, _crabs = null, _puffs = null, _fish = null, _splash = [], _sa
 let _crabSpots = [], _fishState = [], _puffLife = [], _gullDef = [];
 let _o = null, _c1 = null, _c2 = null, _v1 = null;
 let _treasureAt = null;
+// The chest's life (washes up, is washed away, is claimed) and the foam rings
+// the water leaves where it crosses sand: pooled, ticked in update().
+let _chestAnim = null, _foams = [], _sandbarSpots = [];
 const _owned = [];                  // geometries and materials to dispose on a rebuild
 
 const _ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -796,6 +801,17 @@ function _buildLife(group, mat) {
         const s = new T.Mesh(ringGeo, _own(new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })));
         s.visible = false; _splash.push(s); group.add(s);
     }
+    // Foam: where the water runs over a sandbar as the tide turns, and where
+    // the chest comes up out of the sand or goes under. Pooled, never made
+    // after build().
+    _foams = [];
+    for (let i = 0; i < 20; i++) {
+        const m = new T.Mesh(ringGeo, _own(new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })));
+        m.visible = false; m.renderOrder = 3; m.name = 'isles-foam';
+        _foams.push({ m, t: 0, dur: 1, delay: 0, s0: 1, s1: 3, live: false, op: 0.75 });
+        group.add(m);
+    }
+    _sandbarSpots = Object.keys(ctx.graph || {}).filter(id => id.startsWith('sb_')).map(id => { const q = ctx.getPos(id); return [q.x, q.z]; });
 
     // A sailing boat on a slow lap of the outer sea.
     const SP = [];
@@ -857,6 +873,30 @@ export function setTide(level, animate = true) {
     const to = _tide === 'low' ? LOW : HIGH;
     if (!_built || !animate || _calm()) { _tideAnim = null; _setLevel(to); return; }
     _tideAnim = { from: _level, to, t: 0, dur: 2.0 };
+    // The water crosses the sand about halfway through the turn: a ring of
+    // foam runs over each sandbar then, one after another down the bar.
+    _sandbarSpots.forEach(([x, z], i) => _foam(x, z, 1.1, 3.6, 0.8 + (i % 3) * 0.14, 1.3, 0.7));
+}
+
+// One foam ring from the pool: grows from s0 to s1 over dur after delay, fading.
+function _foam(x, z, s0, s1, delay, dur, op) {
+    const f = _foams.find(q => !q.live) || _foams[0];
+    if (!f) return;
+    Object.assign(f, { t: 0, dur, delay, s0, s1, live: true, op });
+    f.m.position.set(x, 0, z); f.m.visible = false;
+}
+function _tickFoam(dt) {
+    for (const f of _foams) {
+        if (!f.live) continue;
+        f.t += dt;
+        const u = (f.t - f.delay) / f.dur;
+        if (u < 0) continue;
+        if (u >= 1) { f.live = false; f.m.visible = false; continue; }
+        f.m.visible = true;
+        f.m.position.y = _level + 0.04;
+        f.m.scale.setScalar(f.s0 + (f.s1 - f.s0) * _ss(0, 1, u));
+        f.m.material.opacity = f.op * (1 - u) * _ss(0, 0.15, u);
+    }
 }
 export function tideLevel() { return _tide; }
 export function tideLevelY() { return _level; }
@@ -939,17 +979,68 @@ export function dayPhase() { return _day; }
 // ============================================================
 // THE TREASURE
 // ============================================================
-export function showTreasure(nodeId) {
+export function showTreasure(nodeId, how = 'snap') {
     _treasureAt = nodeId || null;
     if (!_chest) return;
-    if (!nodeId || !_ctx) { _chest.visible = false; return; }
+    const calm = _calm() || how === 'snap' || !_ctx;
+    if (!nodeId) {
+        // Gone: the tide takes it, or a player opens it. Either way it leaves
+        // where it was standing, so it plays out in place.
+        if (!_chest.visible || calm) { _chestAnim = null; _chest.visible = false; return; }
+        _chestAnim = how === 'claim' ? { how, t: 0, dur: 0.95 } : { how: 'sink', t: 0, dur: 1.3, delay: 0.55 };
+        _foam(_chest.position.x, _chest.position.z, 0.8, how === 'claim' ? 2.2 : 3.2, how === 'claim' ? 0 : 0.6, 1.0, 0.8);
+        return;
+    }
     const p = _ctx.getPos(nodeId);
     const isle = ISL.find(I => String(nodeId).startsWith('sb_' + I.k));
     const ux = isle ? isle.ux : 1, uz = isle ? isle.uz : 0;
     // Beside the tile, on the sand, so a token landing there stands next to it.
     _chest.position.set(p.x - uz * 2.6, SB_TOP, p.z + ux * 2.6);
-    _chest.rotation.y = Math.atan2(ux, uz) + 0.4;
+    _chest.rotation.set(0, Math.atan2(ux, uz) + 0.4, 0);
+    _chest.scale.setScalar(1);
     _chest.visible = true;
+    if (calm || how !== 'rise') { _chestAnim = null; return; }
+    // Washes up: it rises out of the sand once the water has gone down past it.
+    _chestAnim = { how: 'rise', t: 0, dur: 0.9, delay: 1.1 };
+    _chest.position.y = SB_TOP - 1.4;
+    _chest.visible = false;
+    _foam(_chest.position.x, _chest.position.z, 0.7, 3.0, 1.1, 1.1, 0.85);
+}
+
+function _tickChest(dt) {
+    const a = _chestAnim;
+    if (!a || !_chest) return;
+    a.t += dt;
+    const u = Math.max(0, (a.t - (a.delay || 0)) / a.dur);
+    const glow = _chest.children[1];
+    if (a.how === 'rise') {
+        if (a.t < (a.delay || 0)) return;
+        _chest.visible = true;
+        // Up out of the sand with a little overshoot, then settles.
+        const k = Math.min(1, u), back = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
+        _chest.position.y = SB_TOP - 1.4 + 1.4 * back;
+        _chest.rotation.z = Math.sin(k * Math.PI * 2) * 0.12 * (1 - k);
+        if (glow) glow.material.opacity = 0.6 * k;
+    } else if (a.how === 'sink') {
+        if (a.t < (a.delay || 0)) return;
+        // The tide rolls it over and pulls it under.
+        const k = Math.min(1, u), e = k * k;
+        _chest.position.y = SB_TOP - 1.6 * e;
+        _chest.rotation.z = 0.6 * e;
+        if (glow) glow.material.opacity = 0.35 * (1 - k);
+    } else {
+        // Claimed: the lid's glow flares, the chest hops and spins, then is gone.
+        const k = Math.min(1, u);
+        _chest.position.y = SB_TOP + Math.sin(k * Math.PI) * 1.3;
+        _chest.rotation.y += dt * 9;
+        _chest.scale.setScalar(Math.max(0.001, 1 - _ss(0.55, 1, k)));
+        if (glow) glow.material.opacity = 0.9 * (1 - k) + 0.1;
+    }
+    if (u >= 1) {
+        _chestAnim = null;
+        if (a.how !== 'rise') { _chest.visible = false; _chest.scale.setScalar(1); _chest.rotation.z = 0; _chest.position.y = SB_TOP; }
+        else { _chest.position.y = SB_TOP; _chest.rotation.z = 0; }
+    }
 }
 
 // ============================================================
@@ -1013,6 +1104,7 @@ export function update(time, dt) {
         _applyDay(done ? _dayAnim.to : _dayNow(), done);
         if (done) _dayAnim = null;
     }
+    if (dt > 0) { _tickChest(dt); _tickFoam(dt); }
     const live = dt > 0 && !_calm(), lv = _wU.uLive;
     if (dt > 0) lv.value = live ? Math.min(1, lv.value + dt) : Math.max(0, lv.value - dt * 2);
     if (!live) {
@@ -1086,18 +1178,22 @@ export function update(time, dt) {
         }
         if (!ud.ride) _moor(b, t);
     }
-    if (_chest.visible) _chest.children[1].material.opacity = 0.25 + 0.15 * Math.sin(t * 3);
+    if (_chest.visible && !_chestAnim) _chest.children[1].material.opacity = 0.25 + 0.15 * Math.sin(t * 3);
 }
 
 function _tickCrabs(live) {
-    const show = _level < SB_TOP - 0.12;
+    // The crabs dig in as the water comes up and climb out as it goes down,
+    // rather than popping in and out at one height.
+    const k = _ss(SB_TOP - 0.1, SB_TOP - 0.4, _level);
+    const show = k > 0.01;
     _crabs.visible = show;
     if (!show) return;
     for (let i = 0; i < _crabSpots.length; i++) {
         const c = _crabSpots[i], s = live ? Math.sin(_t * 0.8 + c.ph) * 1.2 : 0;
         _o.position.set(c.x + c.ux * s, SB_TOP + 0.02, c.z + c.uz * s);
         _o.rotation.set(0, Math.atan2(c.uz, -c.ux) + (live ? Math.sin(_t * 9 + c.ph) * 0.08 : 0), 0);
-        _o.scale.setScalar(1.3);
+        _o.scale.setScalar(1.3 * k);
+        _o.position.y -= 0.35 * (1 - k);
         _o.updateMatrix(); _crabs.setMatrixAt(i, _o.matrix);
     }
     _crabs.instanceMatrix.needsUpdate = true;
@@ -1107,6 +1203,8 @@ function _tickCrabs(live) {
 export function qaInfo() {
     return { built: _built, level: _level, tide: _tide, day: _day, time: _wU ? _wU.uTime.value : null,
              water: !!(_water && _water.parent), crabs: !!(_crabs && _crabs.visible), chest: !!(_chest && _chest.visible),
+             chestY: _chest ? +_chest.position.y.toFixed(2) : null, chestXZ: _chest ? [+_chest.position.x.toFixed(2), +_chest.position.z.toFixed(2)] : null, tideStill: !_tideAnim, chestAnim: _chestAnim ? _chestAnim.how : null,
+             foam: _foams.filter(f => f.live).length, foamShown: _foams.filter(f => f.m.visible).length, sandbars: _sandbarSpots.length,
              low: LOW, high: HIGH, sandbarTop: SB_TOP, sandbarTile: SB_TILE };
 }
 
@@ -1114,5 +1212,5 @@ export function dispose() {
     _owned.forEach(x => { try { x.dispose(); } catch (e) {} });
     _owned.length = 0;
     _built = false; _water = null; _wU = null; _tideAnim = null; _dayAnim = null;
-    _boats = []; _chest = null; _splash = [];
+    _boats = []; _chest = null; _splash = []; _chestAnim = null; _foams = []; _sandbarSpots = [];
 }

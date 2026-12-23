@@ -310,6 +310,11 @@ window.__QA = (function () {
             const b = Math.random() < 0.8 ? byId('btn-star-buy') : byId('btn-star-skip');
             return tap(b, 'star offer') && 'STAR_OFFER';
         }
+        // Tidal Isles' takeover card: weighted to BUY for the same reason.
+        if (visId('landmark-offer-modal')) {
+            const b = Math.random() < 0.7 ? byId('btn-lm-buy') : byId('btn-lm-skip');
+            return tap(b, 'landmark offer') && 'LANDMARK_OFFER';
+        }
         if (visId('shop-modal')) {
             const buys = [...byId('shop-items-list').querySelectorAll('.btn-buy:not([disabled])')];
             if (buys.length && Math.random() < 0.55) return tap(buys[Math.floor(Math.random() * buys.length)], 'buy') && 'BUY';

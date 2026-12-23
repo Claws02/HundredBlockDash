@@ -125,6 +125,27 @@ export function coinPop(worldPos, big) {
 }
 
 // ---------------------------------------------------------------------------
+// 🪙➡ COIN TRANSFER — coins arc from one point to another, then a spark where
+//    they land                                          ~0.9 s, non-blocking
+// ---------------------------------------------------------------------------
+// For money that changes hands on the board without taking the camera: a toll
+// paid to a landmark's flag, a takeover price, rent dropping from a flag. The
+// hold that is on screen (PassHold) owns the camera; this only adds the coins.
+// Before: the coins leave the payer. During: they arc. After: a short gold
+// spark where they arrive, so the money is seen to land rather than vanish.
+export function coinTransfer(from, to, coins, dur = 0.9, onDone) {
+    const done = () => { if (onDone) onDone(); };
+    if (!getScene() || !from || !to) { done(); return; }
+    const n = Math.min(8, Math.max(2, coins | 0));
+    _coinArc(from.clone(), to.clone(), n, dur, () => {
+        const spark = _add(new THREE.Mesh(new THREE.RingGeometry(0.2, 0.55, 18), _additive(0xfde047, 0.95)));
+        spark.position.copy(to);
+        spark.lookAt(spark.position.clone().add(new THREE.Vector3(0, 1, 0)));
+        _beat(0.35, (pr) => { spark.scale.setScalar(1 + pr * 2.6); spark.material.opacity = 0.95 * (1 - pr); }, () => { _drop(spark); done(); });
+    });
+}
+
+// ---------------------------------------------------------------------------
 // 💸 FINE — a red seal stamps the tile and coins sink through it   ~0.6 s
 // ---------------------------------------------------------------------------
 export function finePop(worldPos, big, lostCoins = true) {

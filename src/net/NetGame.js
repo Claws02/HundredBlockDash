@@ -303,6 +303,18 @@ function _replayScene(kind, p, Modal, UI) {
         case 'useItems':
             Modal.openUseModal();
             return;
+        // Tidal Isles' takeover card and the Star's bond card: rebuilt here from
+        // the seat, the space and the price, so the text matches the host's.
+        case 'landmarkOffer': {
+            const me = state.players[p.seat];
+            if (me) Modal.showLandmarkOffer(me, p.node, p.price);
+            return;
+        }
+        case 'starOffer': {
+            const me = state.players[p.seat];
+            if (me) Modal.showStarOffer(me, p.node, p.price);
+            return;
+        }
 
         case 'dropPick': {
             const player = state.players[p.seat];

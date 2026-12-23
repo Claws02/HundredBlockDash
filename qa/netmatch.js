@@ -42,6 +42,9 @@ const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
 const FULL = process.env.QA_FULL === '1';
 const BUDGET_S = parseInt(process.env.QA_BUDGET || (FULL ? '7200' : '3000'), 10);
 const STALL_MS = 20000;
+// QA_MAP=tidal_isles plays the same match on Tidal Isles (forks with the tide,
+// the boat, landmarks and their takeover card, the chest).
+const MAP = process.env.QA_MAP || 'city_circuit';
 
 const pass = [], fail = [], notes = [];
 const ok = (n, c, d) => (c ? pass : fail).push(`${n}${d ? ` — ${d}` : ''}`);
@@ -196,10 +199,10 @@ const diag = page => page.evaluate(async () => {
         await host.waitForFunction(() => !document.getElementById('btn-lobby-start').disabled, null, { timeout: 15000 });
         await host.click('#btn-lobby-start');
         await host.waitForSelector('#map-select', { state: 'visible', timeout: 10000 });
-        await host.click('[data-map-id="city_circuit"]');
+        await host.click(`[data-map-id="${MAP}"]`);
         await host.click('[data-city-rounds="6"]');
         await host.click('#btn-map-confirm');
-        log(`room ${code}, City Circuit 6 rounds started`);
+        log(`room ${code}, ${MAP} 6 rounds started`);
 
         // ---- boot: past the flyover and the briefing --------------------------
         const bootEnd = Date.now() + 240000;

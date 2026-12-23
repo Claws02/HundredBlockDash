@@ -4962,6 +4962,9 @@ export function isles() { return _isIsles() ? IslesScene : null; }
 // A landmark changes hands (Fx 'landmarkFlag'): lower the old flag, raise the new.
 export function landmarkFlag(id, seat, animate = true) { if (_isIsles()) LandmarkFlags.set(id, seat, animate); }
 export function landmarkFlags() { return _isIsles() ? LandmarkFlags : null; }
+// Where a landmark's flag flies (world space), for coins paid to it; null off Tidal Isles.
+export function landmarkFlagTop(id) { if (!_isIsles()) return null; const v = new THREE.Vector3(); return LandmarkFlags.flagTop(id, v) ? v : null; }
+export function landmarkPulse(id) { if (_isIsles()) LandmarkFlags.pulse(id); }
 
 // THE LIGHTHOUSE BOAT. From Lantern Rock the token steps into the island's
 // boat, rides it across the lagoon between two sandbars to the island's

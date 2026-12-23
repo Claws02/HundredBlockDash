@@ -62,6 +62,7 @@ jobs:
           if want islesscene; then node qa/islesscene.js   || echo "islesscene failed"; fi
           if want isles;     then node qa/isles.js         || echo "isles failed"; fi
           if want landmarks; then node qa/landmarks.js     || echo "landmarks failed"; fi
+          if want islesfx;   then node qa/islesfx.js       || echo "islesfx failed"; fi
           if want tidebuddies; then node qa/tidebuddies.js || echo "tidebuddies failed"; fi
           if want resumepause; then node qa/resumepause.js || echo "resumepause failed"; fi
           if want botduel;   then node qa/botduel.js           || echo "botduel failed"; fi

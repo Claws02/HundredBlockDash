@@ -491,6 +491,7 @@ export function showShopOffer() {
 // Tidal Isles: landed on a rival's landmark with the price in hand.
 export function showLandmarkOffer(player, nodeId, price) {
     state.gameState = 'ACKNOWLEDGE';
+    Scenes.emit('landmarkOffer', { seat: player.id, node: nodeId, price });
     const I = Landmarks.info(nodeId);
     const owner = state.players[Landmarks.ownerOf(nodeId)];
     const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
@@ -503,6 +504,7 @@ export function showLandmarkOffer(player, nodeId, price) {
 
 export function showStarOffer(player, nodeId, price) {
     state.gameState = 'ACKNOWLEDGE';
+    Scenes.emit('starOffer', { seat: player.id, node: nodeId, price });
     const region = ActiveMap.regionName(ActiveMap.regionOf(nodeId));
     const to = Stars.dispatchTarget(player, nodeId);
     const toName = to ? ActiveMap.regionName(ActiveMap.regionOf(to)) : null;
