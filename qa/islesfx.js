@@ -69,9 +69,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         const p = state.players[0]; p.pos = node; R.placeToken(p, node);
         state.activePlayer = 0; state.cameraState = 'FOLLOW'; R.resetCameraSmoothing(); R.snapCameraToActive();
     }, node);
-    // Record the scene on every frame for `ms`, starting BEFORE `fx` is played
-    // (in the same call), so nothing short is missed between two round trips.
-    const sample = (ms, fx) => page.evaluate(async ({ ms, fx }) => {
+    // Record the scene on every drawn frame, starting BEFORE `fx` is played (in
+    // the same call), so nothing short is missed between two round trips.
+    // Counted in FRAMES, not seconds: software GL draws one or two frames a
+    // second and the game clock steps at most 0.1 s a frame, so `n` frames is
+    // at least n / 10 seconds of game time however slow the machine is.
+    const sample = (n, fx) => page.evaluate(async ({ n, fx }) => {
         const R = await import('/src/engine/Renderer.js');
         const I = R.isles(), F = R.landmarkFlags(), sc = R.getScene();
         const out = [], t0 = performance.now();
@@ -83,14 +86,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
                 const q = I.qaInfo();
                 out.push({ t: Math.round(performance.now() - t0), chest: q.chest, y: q.chestY, anim: q.chestAnim, foam: q.foamShown, level: +q.level.toFixed(2),
                            crabs: q.crabs, flags: F.qaInfo().map(f => [f.node, f.seat, f.ringScale, f.pulsing, +f.y]), kids: sc.children.length });
-                if (performance.now() - t0 > ms) { res(); return; }
+                if (out.length >= n || performance.now() - t0 > 120000) { res(); return; }
                 requestAnimationFrame(frame);
             };
             requestAnimationFrame(frame);
         });
         return out;
-    }, { ms, fx: fx || null });
-    const play = (name, a, ms) => sample(ms, { name, args: a });
+    }, { n, fx: fx || null });
+    const play = (name, a, n) => sample(n, { name, args: a });
     const info = () => page.evaluate(async () => (await import('/src/engine/Renderer.js')).isles().qaInfo());
     const Fx = (name, a) => page.evaluate(async ({ name, a }) => (await import('/src/engine/Fx.js')).play(name, a), { name, a });
 
@@ -100,13 +103,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); state.tideTreasure = null; });
     await Fx('isles', { tide: 'high', animate: false, treasure: null });
     await sleep(300);
-    const kids0 = (await sample(150))[0].kids;
-    let s = await play('isles', { tide: 'low', animate: true, treasure: 'sb_palm_1' }, 3600);
+    const kids0 = (await sample(1))[0].kids;
+    let s = await play('isles', { tide: 'low', animate: true, treasure: 'sb_palm_1' }, 45);
     const foamMax = Math.max(...s.map(x => x.foam));
     // Software GL draws a few frames a second and the game clock steps at most
     // 0.1 s a frame, so let the water settle before judging "after".
     let last = s[s.length - 1];
-    for (let k = 0; k < 12 && (last.foam || last.anim || Math.abs(last.level - base.low) > 0.02); k++) { const m = await sample(800); last = m[m.length - 1]; }
+    for (let k = 0; k < 12 && (last.foam || last.anim || Math.abs(last.level - base.low) > 0.02); k++) { const m = await sample(10); last = m[m.length - 1]; }
     ok('d the tide going out runs foam over the sandbars while the water moves', foamMax >= Math.min(8, base.sandbars), `max ${foamMax} rings for ${base.sandbars} sandbars`);
     ok('d the foam is all gone once the water has settled, at the low mark', last.foam === 0 && Math.abs(last.level - base.low) < 0.02, JSON.stringify(last));
     ok('d the crabs are out at low tide', last.crabs);
@@ -119,7 +122,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await shot(page, 'chest-up');
 
     // ---- b. a player opens it ----
-    s = await play('isles', { treasure: null, treasureHow: 'claim' }, 2500);
+    s = await play('isles', { treasure: null, treasureHow: 'claim' }, 22);
     const hop = Math.max(...s.map(x => x.y || -9));
     ok('b opening it: it hops, spins and is gone over ~1 s, not in one frame', s.filter(x => x.anim === 'claim').length >= 4 && hop > base.sandbarTop + 0.5 && !s[s.length - 1].chest,
         `${s.filter(x => x.anim === 'claim').length} frames, top ${hop}`);
@@ -128,13 +131,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await Fx('isles', { treasure: 'sb_palm_1', animate: false });
     await sleep(200);
     await aim('sb_palm_0');
-    s = await play('isles', { tide: 'high', animate: true, treasure: null }, 4500);
-    for (let k = 0; k < 10 && s[s.length - 1].chest; k++) s = s.concat(await sample(800));
+    s = await play('isles', { tide: 'high', animate: true, treasure: null }, 36);
+    for (let k = 0; k < 10 && s[s.length - 1].chest; k++) s = s.concat(await sample(10));
     const sink = s.filter(x => x.anim === 'sink');
     ok('c the rising tide rolls the chest under (not vanishing)', sink.length >= 4 && Math.min(...sink.map(x => x.y)) < base.sandbarTop - 0.5 && !s[s.length - 1].chest,
         `${sink.length} frames, lowest ${sink.length ? Math.min(...sink.map(x => x.y)) : '-'}`);
     await sleep(1200);
-    s = await sample(300);
+    s = await sample(6);
     ok('d the crabs dig in at high tide', !s[s.length - 1].crabs);
 
     // ---- e. a toll: coins to the owner's flag ----
@@ -146,16 +149,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         const p = state.players[1]; p.pos = 'palm_5'; R.placeToken(p, 'palm_5');
     });
     await sleep(400);
-    const before = (await sample(120))[0].kids;
-    s = await play('landmarkCoins', { node: 'palm_5', seat: 1, owner: 0, amount: 3 }, 2500);
+    const before = (await sample(1))[0].kids;
+    s = await play('landmarkCoins', { node: 'palm_5', seat: 1, owner: 0, amount: 3 }, 26);
     ok('e a toll: coins fly (props on the board while it plays)', s.some(x => x.kids > before), `${before} -> max ${Math.max(...s.map(x => x.kids))}`);
     ok('e the owner\'s flag flashes as the coins land', s.some(x => x.flags.some(f => f[0] === 'palm_5' && f[3])));
-    await sleep(2500);
-    ok('e every coin is cleared away after', (await sample(120))[0].kids === before, `${before} -> ${(await sample(120))[0].kids}`);
+    await sample(15);
+    ok('e every coin is cleared away after', (await sample(1))[0].kids === before, `${before} -> ${(await sample(1))[0].kids}`);
 
     // ---- f. a new owner ----
-    s = await play('landmarkFlag', { node: 'palm_5', seat: 1 }, 3000);
-    for (let k = 0; k < 8 && s[s.length - 1].flags.some(f => f[0] === 'palm_5' && (f[2] < 1 || f[4] < 5.6)); k++) s = s.concat(await sample(800));
+    s = await play('landmarkFlag', { node: 'palm_5', seat: 1 }, 30);
+    for (let k = 0; k < 8 && s[s.length - 1].flags.some(f => f[0] === 'palm_5' && (f[2] < 1 || f[4] < 5.6)); k++) s = s.concat(await sample(10));
     const pf = s.map(x => x.flags.find(f => f[0] === 'palm_5'));
     const lowered = pf.some(f => f && f[4] < 2), grown = pf.some(f => f && f[1] === 1 && f[2] < 0.8);
     const endF = pf[pf.length - 1];
@@ -191,12 +194,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // ---- h. Reduce Motion ----
     await page.evaluate(async () => (await import('/src/core/Settings.js')).set('reduceMotion', true));
     await Fx('isles', { tide: 'low', animate: true, treasure: 'sb_reef_1' });
-    s = await sample(500);
+    s = await sample(5);
     ok('h Reduce Motion: the tide and the chest snap, no foam', s.every(x => x.foam === 0) && s[0].chest && !s.some(x => x.anim) && Math.abs(s[0].level - base.low) < 0.02, JSON.stringify(s[0]));
     await page.evaluate(async () => (await import('/src/core/Settings.js')).set('reduceMotion', false));
 
     ok('i no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
-    ok('i nothing left behind on the board', (await sample(120))[0].kids <= kids0 + 0, `${kids0} -> ${(await sample(120))[0].kids}`);
+    ok('i nothing left behind on the board', (await sample(1))[0].kids <= kids0 + 0, `${kids0} -> ${(await sample(1))[0].kids}`);
     console.log(pass.map(p => 'PASS ' + p).join('\n'));
     console.log(fail.map(p => 'FAIL ' + p).join('\n'));
     console.log(`ISLESFX ${pass.length}/${pass.length + fail.length}`);
