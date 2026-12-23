@@ -160,6 +160,7 @@ const FX = {
             const anim = a.animate !== false;
             if (a.tide) I.setTide(a.tide, anim);
             if (typeof a.day === 'number') I.setDayPhase(a.day, anim);
+            if (a.splash) I.splash(a.splash);
             if ('treasure' in a) I.showTreasure(a.treasure || null, anim ? (a.treasureHow || (a.treasure ? 'rise' : 'sink')) : 'snap');
         }
         done && done();

@@ -705,6 +705,8 @@ export function startPreRoll() {
                 // The camera glides to them; once it is there, a beat, then the drag.
                 Fx.play('follow', { seat: w.seat }, () => Director.hold('PASS_RESUME', () => {
                     if (!state.gameStarted) return;
+                    // The water breaks over them where they stood, then drags them.
+                    Fx.play('isles', { splash: wp.pos });
                     wp.pos = w.to;
                     wp._lastDistrictEntered = null;
                     Fx.play('forcedTravel', { seat: w.seat, to: w.to, path: w.path, style: 'drag' },

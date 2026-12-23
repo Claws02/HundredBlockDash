@@ -811,7 +811,7 @@ function _buildLife(group, mat) {
         _foams.push({ m, t: 0, dur: 1, delay: 0, s0: 1, s1: 3, live: false, op: 0.75 });
         group.add(m);
     }
-    _sandbarSpots = Object.keys(ctx.graph || {}).filter(id => id.startsWith('sb_')).map(id => { const q = ctx.getPos(id); return [q.x, q.z]; });
+    _sandbarSpots = Object.keys(_ctx.graph || {}).filter(id => id.startsWith('sb_')).map(id => { const q = _ctx.getPos(id); return [q.x, q.z]; });
 
     // A sailing boat on a slow lap of the outer sea.
     const SP = [];
@@ -1007,6 +1007,14 @@ export function showTreasure(nodeId, how = 'snap') {
     _foam(_chest.position.x, _chest.position.z, 0.7, 3.0, 1.1, 1.1, 0.85);
 }
 
+/** Water breaking over a space (a token washed off a sandbar). */
+export function splash(nodeId) {
+    if (!_built || !_ctx || _calm() || typeof nodeId !== 'string') return;
+    const p = _ctx.getPos(nodeId);
+    _foam(p.x, p.z, 0.6, 3.4, 0, 0.9, 0.9);
+    _foam(p.x, p.z, 0.4, 2.2, 0.25, 0.8, 0.7);
+}
+
 function _tickChest(dt) {
     const a = _chestAnim;
     if (!a || !_chest) return;
@@ -1074,6 +1082,19 @@ export function rideAt(boat, u, bob, seat) {
     boat.rotation.set(bob ? Math.sin(u * 19) * 0.05 : 0, yaw, bob ? Math.sin(u * 13) * 0.06 : 0);
     boat.position.y = _level - 0.05 + (bob ? Math.sin(u * 23) * 0.08 : 0);
     if (seat) seat.set(boat.position.x, boat.position.y + 0.45, boat.position.z);
+    // A wake behind it while it runs (only when it is moving: bob is off for
+    // the snaps at either end and under Reduce Motion), and a splash as it
+    // comes alongside the jetty.
+    if (bob) {
+        const ud = boat.userData;
+        if (u < 0.02) ud.wakeU = 0;
+        if (u - (ud.wakeU || 0) > 0.09 && u < 0.97) {
+            ud.wakeU = u;
+            _foam(boat.position.x - Math.sin(yaw) * 1.6, boat.position.z - Math.cos(yaw) * 1.6, 0.5, 2.2, 0, 0.9, 0.55);
+        }
+        if (u >= 0.97 && !ud.docked) { ud.docked = true; _foam(boat.position.x, boat.position.z, 1.0, 3.0, 0, 0.8, 0.7); }
+        if (u < 0.5) ud.docked = false;
+    }
 }
 export function rideEnd(boat) {
     if (boat && boat.userData.ride) boat.userData.back = 0;     // rows home in update(); snaps home when life is off
