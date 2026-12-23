@@ -65,6 +65,10 @@ export const SCENE = {
     // the HQ's crane shot stayed behind while the token walked out of it. A
     // human can tap through it once it has been up 0.6 s.
     PASS_ACTION:    2000,
+    // A landmark bought, bought out or paid on the way past: longer than a plain
+    // payout, because it says who paid whom and what the flag now is (Caleb,
+    // Dec 23: "When I landed on a landmark, I couldn't really read it fast enough").
+    PASS_LANDMARK:  3400,
     // After anything that took the camera off the walking token mid-move (the
     // HQ crane, the Star's comet, a minigame, the tide dragging another player)
     // the camera eases back onto the token for this long before its next step,

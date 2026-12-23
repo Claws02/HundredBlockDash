@@ -4,11 +4,12 @@
 //   a. The lobby starts a Tidal Isles match and both pages reach play.
 //   b. The standing facts reach the guest: whose flag is on each landmark, the
 //      chest, and the tide (they were not in the snapshot before).
-//   c. The guest lands on the host's landmark: the guest pays the toll on both
-//      pages, and the takeover card comes up ON THE GUEST'S PHONE with the
-//      real text (it used to arrive as an empty card), not on the host's.
-//   d. The guest taps BUY: both pages agree it is the guest's now, and the
-//      guest's flag shows the guest's colour.
+//   c. The guest lands on the host's landmark: the buy-out card comes up ON
+//      THE GUEST'S PHONE with the real text and the guest's own price range
+//      (one over what the host paid), not on the host's; nothing is charged yet.
+//   d. The guest raises the price and taps BUY: both pages agree it is the
+//      guest's now, the host got the guest's price, and the guest's flag shows
+//      the guest's colour.
 //   e. A guest whose board drifted (a flag and the chest knocked out of step)
 //      is put right by the next snapshot.
 //   f. No page errors.
@@ -20,7 +21,7 @@ const path = require('path');
 const AGENT = fs.readFileSync(path.join(__dirname, 'agent.js'), 'utf8');
 const BASE = process.env.QA_BASE || 'http://127.0.0.1:8129/index.html';
 const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'];
-const pass = [], fail = [];
+const pass = [], fail = [], notes = [];
 const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const t0 = Date.now();
@@ -45,6 +46,7 @@ const look = page => page.evaluate(async () => {
              coins: S.players.map(p => p.coins), pos: S.players.map(p => p.pos), colors: S.players.map(p => p.color),
              flags: F ? F.qaInfo() : [], scene: I ? I.qaInfo() : null,
              offer: vis('landmark-offer-modal'), offerTitle: (document.getElementById('lm-offer-title') || {}).textContent || '',
+             offerPrice: +((document.getElementById('lm-price') || {}).textContent || 0), offerSkip: (document.getElementById('btn-lm-skip') || {}).textContent || '',
              offerDesc: (document.getElementById('lm-offer-desc') || {}).textContent || '', msg: vis('msg-modal') };
 });
 const waitFor = async (fn, ms, every = 300) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await sleep(every); } return null; };
@@ -93,7 +95,7 @@ const waitFor = async (fn, ms, every = 300) => { const t = Date.now(); while (Da
     await host.evaluate(async () => {
         const { state } = await import('/src/core/GameState.js');
         const Fx = await import('/src/engine/Fx.js');
-        state.landmarks.palm_5 = 0;
+        state.landmarks.palm_5 = 0; state.landmarkPrice.palm_5 = 10;
         Fx.play('landmarkFlag', { node: 'palm_5', seat: 0 });
         state.tideTreasure = 'sb_reef_1';
         Fx.play('isles', { treasure: 'sb_reef_1', animate: false });
@@ -126,16 +128,21 @@ const waitFor = async (fn, ms, every = 300) => { const t = Date.now(); while (Da
         return g.offer ? g : null;
     }, 45000);
     h = await look(host);
-    ok('c the guest pays the land toll (6) on both pages', !!card && card.coins[1] === 34 && h.coins[1] === 34 && h.coins[0] === 26, card ? `guest sees ${card.coins.join('/')}, host ${h.coins.join('/')}` : 'no card');
-    ok('c the takeover card is up on the guest\'s phone', !!card);
-    ok('c with the real text (place, owner, price)', !!card && /BEACH HUT/.test(card.offerTitle) && /12/.test(card.offerDesc) && /Host|Player 1/.test(card.offerDesc), card ? `${card.offerTitle} | ${card.offerDesc}` : '');
+    ok('c the buy-out card is up on the guest\'s phone', !!card);
+    ok('c with the real text and price (one over the host\'s 10, or the 6 toll)', !!card && /BUY OUT/.test(card.offerTitle) && /10/.test(card.offerDesc) && card.offerPrice === 11 && /PAY 6 TOLL/.test(card.offerSkip),
+        card ? `${card.offerTitle} | ${card.offerDesc} | ${card.offerPrice} | ${card.offerSkip}` : '');
+    ok('c nothing is charged before the guest chooses', !!card && h.coins[1] === 40 && h.coins[0] === 20, `host sees ${h.coins.join('/')}`);
+    const hostCard = await host.evaluate(() => { const m = document.getElementById('landmark-offer-modal'); return !!m && getComputedStyle(m).display !== 'none'; });
+    notes.push(`host shows the card too: ${hostCard}`);
     if (card) await guest.screenshot({ path: path.join(__dirname, 'shot-netisles-guest-offer.png') });
 
     // ---- d. the guest taps BUY ----
     if (card) {
+        await guest.click('#btn-lm-plus'); await sleep(200);
         await guest.click('#btn-lm-buy');
         const d = await waitFor(async () => { const s = await Promise.all(pages.map(look)); return s.every(x => x.lm.palm_5 === 1) ? s : null; }, 15000);
         ok('d BUY from the guest\'s phone makes it the guest\'s on both pages', !!d, d ? '' : JSON.stringify((await look(host)).lm));
+        ok('d at the guest\'s price (12): the host got it, on both pages', !!d && d.every(x => x.coins[0] === 32 && x.coins[1] === 28), d ? d.map(x => x.coins.join('/')).join(' | ') : '');
         await sleep(3000);
         g = await look(guest);
         const f = g.flags.find(x => x.node === 'palm_5') || {};
@@ -162,6 +169,7 @@ const waitFor = async (fn, ms, every = 300) => { const t = Date.now(); while (Da
 
     async function finish() {
         ok('f no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+        notes.forEach(n => console.log('  · ' + n));
         console.log(pass.map(p => 'PASS ' + p).join('\n'));
         console.log(fail.map(p => 'FAIL ' + p).join('\n'));
         console.log(`NETISLES ${pass.length}/${pass.length + fail.length}`);

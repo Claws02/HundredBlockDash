@@ -488,19 +488,44 @@ export function showShopOffer() {
  * — because the dispatch is the consequence of the decision and a player should
  * be able to weigh it before they press, not learn it from the cinematic.
  */
-// Tidal Isles: landed on a rival's landmark with the price in hand.
-export function showLandmarkOffer(player, nodeId, price) {
+// Tidal Isles: buy a landmark, or buy a rival out (core/Landmarks.js). Caleb,
+// Dec 23: "they just have to pay more than the last person paid (let people
+// select how much they'd like to pay for the landmark)". `o`: { min, max, toll,
+// when }. The price is picked here, on the buyer's own phone, and sent with BUY;
+// the host checks it again.
+let _lm = { min: 0, max: 0, price: 0, nodeId: null, seat: null };
+export function showLandmarkOffer(player, nodeId, o = {}) {
     state.gameState = 'ACKNOWLEDGE';
-    Scenes.emit('landmarkOffer', { seat: player.id, node: nodeId, price });
+    const min = Math.max(1, o.min | 0), max = Math.max(min, o.max | 0), toll = o.toll | 0;
+    Scenes.emit('landmarkOffer', { seat: player.id, node: nodeId, min, max, toll, when: o.when || 'land' });
+    _lm = { min, max, price: min, nodeId, seat: player.id };
     const I = Landmarks.info(nodeId);
-    const owner = state.players[Landmarks.ownerOf(nodeId)];
+    const ownerSeat = Landmarks.ownerOf(nodeId), owner = ownerSeat === null ? null : state.players[ownerSeat];
+    const last = Landmarks.lastPrice(nodeId);
     const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
     set('lm-offer-icon', I.icon);
-    set('lm-offer-title', `BUY THE ${I.name.toUpperCase()}?`);
-    set('lm-offer-desc', `Pay ${owner ? owner.name : 'its owner'} ${price} coins and your flag goes up. Rivals then pay you to pass it, and it pays you every round. You would have ${player.coins - price} left.`);
-    set('btn-lm-buy', `BUY FOR ${price}`);
+    set('lm-offer-title', owner ? `BUY OUT ${owner.name.toUpperCase()}?` : `BUY THE ${I.name.toUpperCase()}?`);
+    set('lm-offer-desc', owner
+        ? `${owner.name} paid ${last} for the ${I.name}. Beat it and it is yours: they get what you pay. Or pay the ${toll} toll and walk on.`
+        : `Nobody owns the ${I.name}. Buy it and rivals pay you to pass it, and it pays you every round.`);
+    set('lm-range', min === max ? `${min}` : `${min} to ${max}`);
+    set('btn-lm-skip', toll ? `PAY ${toll} TOLL` : 'NOT NOW');
+    _lmPaint();
     showModal('landmark-offer-modal');
 }
+function _lmPaint() {
+    const set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
+    set('lm-price', String(_lm.price));
+    set('btn-lm-buy', `BUY FOR ${_lm.price}`);
+    const minus = document.getElementById('btn-lm-minus'), plus = document.getElementById('btn-lm-plus');
+    if (minus) minus.disabled = _lm.price <= _lm.min;
+    if (plus) plus.disabled = _lm.price >= _lm.max;
+    const bid = document.getElementById('lm-bid');
+    if (bid) bid.hidden = _lm.min === _lm.max;
+}
+function _lmStep(d) { _lm.price = Math.max(_lm.min, Math.min(_lm.max, _lm.price + d)); _lmPaint(); }
+/** QA: the card's price picker. */
+export function landmarkOfferState() { return { ..._lm }; }
 
 export function showStarOffer(player, nodeId, price) {
     state.gameState = 'ACKNOWLEDGE';
@@ -542,7 +567,9 @@ function _wireStaticButtons() {
     document.getElementById('btn-shop-offer-skip').addEventListener('click',  () => Commands.run('shopSkip'));
     document.getElementById('btn-star-buy').addEventListener('click',  () => Commands.run('starBuy'));
     document.getElementById('btn-star-skip').addEventListener('click', () => Commands.run('starSkip'));
-    document.getElementById('btn-lm-buy')?.addEventListener('click',  () => Commands.run('landmarkBuy'));
+    document.getElementById('btn-lm-buy')?.addEventListener('click',  () => Commands.run('landmarkBuy', _lm.price));
+    document.getElementById('btn-lm-minus')?.addEventListener('click', () => _lmStep(-1));
+    document.getElementById('btn-lm-plus')?.addEventListener('click',  () => _lmStep(1));
     document.getElementById('btn-lm-skip')?.addEventListener('click', () => Commands.run('landmarkSkip'));
 
     // Custom dice

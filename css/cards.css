@@ -305,3 +305,15 @@ body.reduce-motion .aa-card { animation: none; }
 @media (prefers-reduced-motion: reduce) {
     #modal-overlay .modal-box, #modal-overlay .m-medal, #space-info-card, .aa-card { animation: none; }
 }
+
+/* Tidal Isles: the landmark price picker (ModalManager.showLandmarkOffer).
+   The least price on the left of the range, everything you hold on the right;
+   − and + are thumb-sized (56 px). */
+.lm-bid { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 6px 0 14px; }
+.lm-bid[hidden] { display: none; }
+.lm-step { width: 56px; height: 56px; border-radius: 16px; border: 2px solid rgba(251, 191, 36, .55);
+           background: rgba(251, 191, 36, .12); color: #fbbf24; font-size: 30px; line-height: 1; touch-action: manipulation; }
+.lm-step:disabled { opacity: .35; }
+.lm-price { display: flex; flex-direction: column; align-items: center; min-width: 96px; }
+.lm-price span { font-size: 40px; color: #fde68a; line-height: 1.05; }
+.lm-price small { font-family: 'Nunito', sans-serif; font-size: 14px; opacity: .75; }

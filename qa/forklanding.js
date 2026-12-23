@@ -376,7 +376,7 @@ async function isles(browser) {
         (await import('/src/ui/UIManager.js')).updateTideChip();
         return T.level();
     }, r);
-    const lvl = await setRound(1);
+    const lvl = await setRound(2);
     ok('isles: low tide set for the round', lvl === 'low', lvl);
 
     // fk_palm with 2 left: island road -> palm_4, sandbar -> sb_palm_1.
@@ -414,7 +414,7 @@ async function isles(browser) {
     ok('isles boat: the boat lands on the dock its card named', w2.pos === 'wreck_3', JSON.stringify(w2));
 
     // High tide: the flooded sandbar has no live landing marker.
-    const hi = await setRound(2);
+    const hi = await setRound(3);
     const f3 = await reachFork(page, 'fk_reef', 3, 'reef_2');
     s = await read(page);
     const sbR = s.cards.find(c => c.node === 'sb_reef_0'), tSb = s.trails.find(t => t.nodeId === 'sb_reef_0'), tIs = s.trails.find(t => t.nodeId === 'reef_3');

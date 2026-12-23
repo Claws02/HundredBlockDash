@@ -88,7 +88,7 @@ async function newPage(ctx, label, errors) {
             }
             if (layer && vis('solo-board')) {
                 a.board = true;
-                // Rows are in seat order (NetMinigame builds the table from the seats).
+                // Rows are RANKED (the winner on top), not in seat order: winRow is a place, not a seat.
                 const w = [...document.querySelectorAll('#solo-rows .solo-row')].findIndex(r => r.classList.contains('is-win'));
                 if (w >= 0) a.winRow = w;
             }
@@ -102,7 +102,7 @@ async function newPage(ctx, label, errors) {
             let last = '';
             setInterval(() => {
                 const m = [...document.querySelectorAll('.modal-box')].find(b => b.style.display === 'block');
-                const k = `${S.gameState}|${S.activePlayer}|${S.lastMinigameWinner}|${m ? m.id : ''}|${S.mgContext || ''}|${S.totalTurns}`;
+                const k = `${S.gameState}|${S.activePlayer}|${S.lastMinigameWinner}|${m ? m.id : ''}|${S.mgContext || ''}|${S.totalTurns}|${S.currentRound}`;
                 if (k !== last) { last = k; window.__flow.push(`${Math.round(performance.now() / 100) / 10}s ${k}`); if (window.__flow.length > 80) window.__flow.shift(); }
             }, 50);
         });
@@ -318,6 +318,11 @@ const diag = page => page.evaluate(async () => {
                 const ack = fl.map(x => x.split(' ')[1] || '').reduce((at, k, i) => (k.startsWith('MINIGAME_ACK|') ? i : at), -1);
                 const nxt = ack >= 0 ? fl.slice(ack).map(x => (x.split(' ')[1] || '').split('|')).find(f => f[0] === 'PRE_ROLL') : null;
                 if (nxt) lastRound.next = { turns: +nxt[5], ap: +nxt[1], from: 'trace' };
+                // The winner as the HOST holds it for the next turn. The
+                // scoreboard's rows are ranked (winner on top), not in seat
+                // order, so the row read above always said seat 0.
+                const ackRow = ack >= 0 ? (fl[ack].split(' ')[1] || '').split('|') : null;
+                if (ackRow && +ackRow[2] >= 0) { lastRound.boardTop = lastRound.winner; lastRound.winner = +ackRow[2]; }
                 log(`after the round: turn ${lastRound.next.turns}, seat ${lastRound.next.ap} up (winner ${lastRound.winner}, round opened at turn ${lastRound.turns}; ${lastRound.next.from || 'sampled'})`);
                 if (lastRound.winner >= 0 && lastRound.next.ap !== lastRound.winner) {
                     const fl = await host.evaluate(() => (window.__flow || []).slice(-40)).catch(() => []);
@@ -423,13 +428,16 @@ const diag = page => page.evaluate(async () => {
         // next thing is the end of the match, never another roll. (Judged from
         // the screens alone, a duel that ran into the final round on a slow
         // runner read as one long round that opened a turn early.)
+        // currentRound counts rounds COMPLETED: once it reaches the match's
+        // length, nobody may roll or move again.
         const flowEnd = await host.evaluate(() => (window.__flow || []).slice()).catch(() => []);
-        const keys = flowEnd.map(x => ((x.split(' ')[1] || '').split('|')[0]));
-        const lastAck = keys.lastIndexOf('MINIGAME_ACK');
-        const afterAck = lastAck >= 0 ? keys.slice(lastAck) : [];
+        const rows = flowEnd.map(x => (x.split(' ')[1] || '').split('|'));
+        const total = fin[0].rounds || 6;
+        const late = rows.filter(f => +f[6] >= total && ['PRE_ROLL', 'ROLLING', 'MOVING'].includes(f[0]));
+        const ended = rows.filter(f => +f[6] >= total).map(f => f[0]);
         ok('no turn starts after the final round',
-            winSeen.every(Boolean) && lastAck >= 0 && !afterAck.includes('PRE_ROLL') && !afterAck.includes('ROLLING') && fin[0].gs !== 'PRE_ROLL',
-            `after the last result: ${[...new Set(afterAck)].join(' > ')}; host now turn ${fin[0].turns}, ${fin[0].gs}` + (last ? `; last screen-read round opened at turn ${last.turns}` : ''));
+            winSeen.every(Boolean) && ended.length > 0 && late.length === 0 && fin[0].gs !== 'PRE_ROLL',
+            `after round ${total} ended: ${[...new Set(ended)].join(' > ') || '(not in trace)'}; host now turn ${fin[0].turns}, ${fin[0].gs}` + (last ? `; last screen-read round opened at turn ${last.turns}` : ''));
         ok('the host reaches the end of the match', !!hostOverAt || fin[0].gs === 'GAME_OVER',
             `host ${fin[0].gs}, round ${fin[0].round}/${fin[0].rounds}`);
         ok('the match-end screen appears on both pages', winSeen.every(Boolean),

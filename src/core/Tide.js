@@ -1,7 +1,7 @@
 // ============================================================
 // TIDE — Tidal Isles' one special rule
 // ============================================================
-// Every round the tide turns. Round 1 is high tide, then low, high, low… It is
+// Every round the tide turns. Round 1 is low tide (the map's `first`), then high, low, high… It is
 // a timetable, not a dice roll, so a player can plan for it.
 //
 //  - At high tide the sandbars are flooded: a fork's sandbar option is shown

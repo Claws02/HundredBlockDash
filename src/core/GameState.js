@@ -202,6 +202,8 @@ export const state = {
     tideTreasureLast:    null,
     // Tidal Isles' landmarks (Landmarks.js): { nodeId: seat } for each one held.
     landmarks:           {},
+    // ...and what was last paid for each ({ nodeId: coins }): a buyout has to beat it.
+    landmarkPrice:       {},
     allySpawnCountdown:  0,     // turns until next buddy spawns (0 = spawn now)
     // Set when a buddy lands on the board at the close of a round; consumed by
     // maybeTriggerMinigame(), which waits for the player to press through the
@@ -288,6 +290,7 @@ export function resetPlayers() {
     state.tideTreasure       = null;
     state.tideTreasureLast   = null;
     state.landmarks          = {};
+    state.landmarkPrice      = {};
     state.allySpawnCountdown = 0;
     state.pendingAllyReveal  = null;
     state.pendingBuddyDeparture = null;

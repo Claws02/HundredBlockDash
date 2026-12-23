@@ -46,11 +46,15 @@ export const REGION_KEYS = ['palm', 'reef', 'wreck', 'peak'];
 // landmark (<isle>_5) takes the flag of whoever passes it first. Every number
 // of the rule is here, in one place, so it is easy to tune.
 export const LANDMARKS = {
-    claim:     5,   // passing or landing on an unclaimed landmark: your flag, +5
-    passToll:  3,   // a rival walking past a landmark you hold pays you 3
-    landToll:  6,   // ...landing on it pays you 6
-    takeover:  12,  // landing on a rival's landmark: pay its owner 12 and it is yours
-    botKeep:   5,   // a bot takes over only if it keeps at least this many coins
+    // Caleb, Dec 23: "people should have to purchase the landmark for 10 coins.
+    // Then others can either pay the fee for passing or buy the other owner
+    // out, they just have to pay more than the last person paid (let people
+    // select how much they'd like to pay)."
+    buy:       10,  // an unowned landmark costs 10 to claim (pass or land on it)
+    passToll:  3,   // a rival walking past a landmark you hold pays you 3 (or buys you out)
+    landToll:  6,   // ...landing on it pays you 6 (or buys you out)
+    botKeep:   5,   // a bot buys only if it keeps at least this many coins
+    botRaise:  3,   // a bot bids up to this much over the last price
     rent:      2,   // at each round's end every landmark pays its owner 2
     nodes: {
         palm_5:  { name: 'Beach Hut',  icon: '\uD83D\uDED6', isle: 'palm' },
@@ -253,7 +257,7 @@ export const LAYOUT = {
 
 // The tide (src/core/Tide.js reads these through ActiveMap).
 export const TIDE = {
-    first: 'high',          // round 1; it alternates from there
+    first: 'low',           // round 1 (Caleb, Dec 23: start at low tide); it alternates from there
     treasure: 10,           // coins in the chest a low tide washes up
     lighthouse: 10,         // landing on Lantern Rock
 };

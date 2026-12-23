@@ -31,7 +31,7 @@ export function play(a, done) {
     // timer is only a backstop. A phone that is only watching has nobody to
     // tell it, so it times the hold itself: the crane runs ~1.9 s and the
     // camera glides back after it.
-    PassCallout.show(a, state.netReplica ? SCENE.PASS_ACTION + (a.crane ? 2600 : 0) : 10000);
+    PassCallout.show(a, state.netReplica ? (SCENE[a.beat] || SCENE.PASS_ACTION) + (a.crane ? 2600 : 0) : 10000);
     if (!p || !p.mesh) { fin(false); return; }
     const coins = (a.kind === 'hq' || a.kind === 'light') && a.amount > 0;
     if (coins) {

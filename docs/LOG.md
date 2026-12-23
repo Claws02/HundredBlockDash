@@ -3,11 +3,19 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-23 · Tidal Isles: buy a landmark for 10, outbid to take one, low tide first
+
+- **Did:** Caleb: "When I landed on a landmark, I couldn't really read it fast enough. Also can we start the game out at low tide? Also people should have to purchase the landmark for 10 coins. Then others can either pay the fee for passing or buy the other owner out, they just have to pay more than the last person paid (let people select how much they'd like to pay for the landmark)." The match now starts at low tide (`TIDE.first: 'low'`). Landmarks are no longer claimed for free: an unowned one costs 10; a rival's costs at least one more than its owner last paid, and the buyer picks the price on the card with − / + (up to every coin they hold); the whole price goes to the former owner. Passing or landing on a rival's offers BUY OUT or PAY TOLL (3 passing, 6 landing); an unowned one offers BUY or NOT NOW; passing pauses the walk for the card. Bots buy when they'd keep 5 coins and bid up to 2 over the least. Landmark callouts hold 3.4 s instead of 2 (`SCENE.PASS_LANDMARK`), and the other phone times the same hold. The price paid travels in the online snapshot (`lp`), so a later buyer's least price is right on every phone (`core/Landmarks.js`, `GameController`, `ui/ModalManager.showLandmarkOffer`, `docs/TIDAL_ISLES.md`, map tour caption).
+- **Also:** `qa/netmatch.js` read the round's winner from the scoreboard, whose rows are ranked, so it always named seat 0; it now reads the host's own trace, as does "no turn after the final round". With that, the City Circuit online match passes ("Left" in the entry below).
+- **Verified:** `landmarks`, `isles`, `flowholds`, `tidebuddies`, `islesfx` (run 51377220015); `cleanforks`, `forklanding`, `islesscene` (run 51377226006); `netisles` (guest sees the 11-coin least price and PAY 6 TOLL, outbids at 12, coins agree on both phones) and both online matches (online run 51377231354). `parsecheck` and `check-maps` clean.
+- **Left:** 10 / 3 / 6 / +1 / bots +2 are first guesses to tune after play. Phone check: pass an unowned landmark and buy it for 10; on a friend's phone, land on it, press + twice and BUY OUT.
+
 ## 2026-12-23 · Online rooms use the Cloudflare relay (`claude/cloudflare-relay`)
 
 - **Did:** Caleb asked (Dec 23) to wire HundredBlockDash to the Cloudflare relay set up for CLAWGames. Both games share one Worker (`https://claw-turn.calebtlawson.workers.dev/ice`, code in the CLAWGames repo, `cloudflare/turn-worker/`): it hands phones relay credentials for 6 hours. Caleb split the cap on Dec 23: 450 GB a month for each game, 900 together, so HBD asks with `?game=hundred-block-dash` and its use is counted on its own. New `src/net/Relay.js` (a copy of CLAWGames' module, reading `RELEASE.turnCredentialsUrl` in `config/Release.js`); `NetSession.host()` and `join()` pass its options to claw-core's `NetTransport.connect`. Phones still link directly first; only phones that can't (mobile data, guest Wi-Fi) use the relay. If the Worker is down or the cap is spent, rooms form directly as before. The loopback transport (`?net=local`, every online probe) skips it. New `qa/relay.mjs` in CI.
 - **Verified:** `qa/relay.mjs` 11/11 (fake Worker: on, cached, refreshed, cap, down, slow, off); `npm run check` clean. The Worker itself is checked daily by CLAWGames' `live` CI job, which plays rounds through Cloudflare's relay alone (3 of 3 on Dec 23).
 - **Left:** no in-room message yet when the relay is used up (CLAWGames shows one); phone test, one phone on Wi-Fi and one on cellular.
+
 
 ## 2026-12-23 · Tidal Isles: effects that flow, and Tidal Isles online
 
