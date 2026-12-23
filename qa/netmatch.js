@@ -102,7 +102,7 @@ async function newPage(ctx, label, errors) {
             let last = '';
             setInterval(() => {
                 const m = [...document.querySelectorAll('.modal-box')].find(b => b.style.display === 'block');
-                const k = `${S.gameState}|${S.activePlayer}|${S.lastMinigameWinner}|${m ? m.id : ''}|${S.mgContext || ''}`;
+                const k = `${S.gameState}|${S.activePlayer}|${S.lastMinigameWinner}|${m ? m.id : ''}|${S.mgContext || ''}|${S.totalTurns}`;
                 if (k !== last) { last = k; window.__flow.push(`${Math.round(performance.now() / 100) / 10}s ${k}`); if (window.__flow.length > 80) window.__flow.shift(); }
             }, 50);
         });
@@ -310,8 +310,16 @@ const diag = page => page.evaluate(async () => {
             const lastRound = rounds[rounds.length - 1];
             if (lastRound && lastRound.end && !lastRound.next && h.gs === 'PRE_ROLL') {
                 lastRound.next = { turns: h.turns, ap: h.ap };
-                log(`after the round: turn ${h.turns}, seat ${h.ap} up (winner ${lastRound.winner}, round opened at turn ${lastRound.turns})`);
-                if (lastRound.winner >= 0 && h.ap !== lastRound.winner) {
+                // The round's end is noticed from the screens, two quiet polls
+                // later; on a slow runner the host can already have played the
+                // winner's turn by then. Read the first roll after the round's
+                // result off the host's own flow trace instead.
+                const fl = await host.evaluate(() => (window.__flow || []).slice()).catch(() => []);
+                const ack = fl.map(x => x.split(' ')[1] || '').reduce((at, k, i) => (k.startsWith('MINIGAME_ACK|') ? i : at), -1);
+                const nxt = ack >= 0 ? fl.slice(ack).map(x => (x.split(' ')[1] || '').split('|')).find(f => f[0] === 'PRE_ROLL') : null;
+                if (nxt) lastRound.next = { turns: +nxt[5], ap: +nxt[1], from: 'trace' };
+                log(`after the round: turn ${lastRound.next.turns}, seat ${lastRound.next.ap} up (winner ${lastRound.winner}, round opened at turn ${lastRound.turns}; ${lastRound.next.from || 'sampled'})`);
+                if (lastRound.winner >= 0 && lastRound.next.ap !== lastRound.winner) {
                     const fl = await host.evaluate(() => (window.__flow || []).slice(-40)).catch(() => []);
                     log('host flow (gs|ap|lastMinigameWinner|modal|mgContext):\n    ' + fl.join('\n    '));
                 }

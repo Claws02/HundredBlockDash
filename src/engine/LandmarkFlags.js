@@ -20,6 +20,7 @@
 
 import { state } from '../core/GameState.js';
 import * as Landmarks from '../core/Landmarks.js';
+import { authoredHex } from './BoardLook.js';
 
 const POLE_H = 6.6;          // the pole's height
 const FLAG_W = 2.6, FLAG_H = 1.6;
@@ -209,7 +210,9 @@ export function flagTop(id, out) {
 /** QA: [{ node, seat, color, y, raised, ring, moving }]. */
 export function qaInfo() {
     const out = [];
-    for (const [id, f] of _flags) out.push({ node: id, seat: f.seat, color: f.flagMat.color.getHex(), y: +f.y.toFixed(2),
+    // The colour as authored: the linear look (BoardLook) converts a material's
+    // colour in place, so reading it back gives the linear value.
+    for (const [id, f] of _flags) out.push({ node: id, seat: f.seat, color: authoredHex(f.flagMat), y: +f.y.toFixed(2),
         raised: f.y > TOP_Y - 0.05, ring: f.ring.visible, moving: !!f.anim, shown: !!(_root && _root.parent),
         ringScale: +f.ring.scale.x.toFixed(2), pulsing: f.pulse >= 0, pole: (() => { const v = new THREE.Vector3(); f.grp.children[0].getWorldPosition(v); return [+v.x.toFixed(2), +v.z.toFixed(2)]; })() });
     return out;
