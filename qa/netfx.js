@@ -361,8 +361,12 @@ function peak(samples, key) {
         const camAfter = camTrace[camTrace.length - 1][1];
         notes.push(`client camera through a set piece: ${camDuring} -> ${camAfter}`);
         notes.push(`camera trace [host,client]: ${camTrace.map(c => c.join('/')).join(' ')}`);
-        ok('the client plays the set piece', camDuring === 'CINEMATIC',
-            `camera was ${camDuring} while it ran`);
+        // One reading at 600 ms raced the effect's trip to the other page on a
+        // slow runner (it read FOLLOW, then the trace showed CINEMATIC a beat
+        // later). The question is whether the client played it at all.
+        const clientPlayed = camDuring === 'CINEMATIC' || camTrace.some(c => c[1] === 'CINEMATIC');
+        ok('the client plays the set piece', clientPlayed,
+            `camera was ${camDuring} at 600 ms; trace ${camTrace.map(c => c[1]).join(',')}`);
         ok('the client gets its camera back afterwards', camAfter === 'FOLLOW',
             `camera left on ${camAfter}`);
 
