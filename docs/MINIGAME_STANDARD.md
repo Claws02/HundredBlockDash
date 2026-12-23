@@ -315,6 +315,9 @@ games that passed the verb test and failed the fun test are in `archived/`.
 | Call & response (3D) | copy the DJ, on the beat      | ✅ Block Party       |
 | Split-screen race (3D)| steer your own dive          | ✅ Rift Dive         |
 | Shared tower, turns (3D)| time the claw, don't topple it | ✅ Brainrot Tower |
+| Jump timing (3D)     | jump the sweeping arm         | ✅ Sweeper           |
+| Scramble & shove (3D)| grab coins, dash to spill them| ✅ Coin Rush         |
+| Dodge the drop (3D)  | run out of the shadows        | ✅ Sky Fall          |
 
 **Curation rule:** the 40 files in `src/claw-core/minigames/archived/` are a **design
 backlog, not a code backlog** — their imports and shared-DOM dependencies are

@@ -75,13 +75,16 @@ const EXPECT = {
     pancakes:    [true,  'any',  true ],   // 3D stage game
     shellgame:   [true,  'any',    true ],   // one shared scene; only the input is per seat
     brainrot:    [true,  'any',    true ],   // one tower in turns: another seat is another name
+    sweeper:     [true,  'any',    true ],   // one shared turntable; only the jump is per seat
+    coinrush:    [true,  'any',    true ],   // one shared lawn; only the stick is per seat
+    skyfall:     [true,  'any',    true ],   // one shared pad; only the stick is per seat
 };
 
 // The headline counts from the plan. If a property changes and one of these
 // moves, the plan is out of date and should be updated deliberately.
-const EXPECT_PHONE_MANY = 19;   // LIVE games — converted to N slots
-const EXPECT_TABLET_MANY = 23;   // ...plus the `roomy` games, which need the extra room
-const EXPECT_ONLINE = 36;       // possible across devices
+const EXPECT_PHONE_MANY = 22;   // LIVE games — converted to N slots
+const EXPECT_TABLET_MANY = 26;   // ...plus the `roomy` games, which need the extra room
+const EXPECT_ONLINE = 39;       // possible across devices
 const EXPECT_ONLINE_NOW = 6;    // running across devices today (Mini Golf joined: each phone plays the same holes)
 
 function asModule(file) {

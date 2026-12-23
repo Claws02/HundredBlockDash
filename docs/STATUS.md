@@ -9,6 +9,8 @@ This is the hand-off. Read it first; update it in the same PR as the work (see `
 
 **Market stall as one CityKit model (`claude/stall-kit`, Dec 22):** `src/engine/StallKit.js`; 1 draw call a stall instead of 29. Waits on CI and a phone look at a shop space. First piece of model batch 2 (`docs/MODEL_UPGRADE.md`).
 
+**Three fast minigames (Dec 21, branch `claude/fast-minigames`):** Caleb asked for faster-paced minigames in both apps. Sweeper (tap to jump a crane arm), Coin Rush (20 s coin scramble with dash-shoves, a coin game) and Sky Fall (dodge the meteors) are in claw-core (#50, merged Dec 23), live at 2-4 seats, and HBD deals them in matches with no other change (they're not in `MinigameRoster.EXCLUDED`). This PR moves `src/claw-core` to its commit (fca518a, on claw-core main), adds their intro-card rules, their probes (`qa/sweeper.js`, `qa/coinrush.js`, `qa/skyfall.js`), their four-seat checks in `qa/fourstage.js` and their `qa/surfaces.js` rows, and sets `qa/SWEEP_GAMES` to them. claw-core #50 also put #47/#48's commits on claw-core main, so this pointer no longer depends on a branch. Local only: not in online rounds.
+
 **Combined PR #171 (Dec 21, merged):** Caleb asked for one PR to merge instead of six, so #165, #166, #168, #169, #167 and #170 are folded into it as merges (each branch's commits kept). The six originals stay open with a comment pointing to the combined PR; Caleb closes them.
 1. Map pipeline (#165): `src/config/MapSchema.md`, `MapDefaults.js`, `ThemeTokens.js`, `scripts/check-maps.mjs` in `npm run check`, Gate hints from the board.
 2. Match-end bonus awards (#166): `src/config/BonusAwards.js`, `src/core/Awards.js`, `src/core/MatchRng.js`, `src/ui/AwardReveal.js`.

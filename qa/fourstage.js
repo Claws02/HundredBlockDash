@@ -411,6 +411,43 @@ const ADAPT = {
                tripped[0] && tripped.slice(1).every(x => !x), JSON.stringify({ tripped }));
         },
     },
+    // The fast trio (Dec 2026). Sweeper: a tap anywhere in a zone jumps that
+    // seat (on pointerdown), so the drag is a jump. The arm is all but stopped
+    // so nobody is swept out between drags.
+    sweeper: {
+        module: 'Sweeper.js',
+        ready: st => st.phase === 'play' && st.figs.every(f => !f.air),
+        prep: () => window.__G._debugCalm(0.05),
+        // A jump is over in about 0.6 s, so the page samples every 10 ms.
+        act: async (page, slot) => {
+            const z = await page.evaluate(async ([slot, n]) => {
+                const L = await import('/src/claw-core/config/MinigameLayout.js');
+                const ov = [...document.getElementById('minigame-layer').children].find(el => !el.id && el.getBoundingClientRect().width > 0);
+                const r = ov.getBoundingClientRect(), zz = L.zonesFor(n, r.width, r.height)[slot].rect;
+                window.__JUMP = new Array(n).fill(false);
+                window.__JUMPT = setInterval(() => window.__G._debugState().figs.forEach((f, i) => { if (f.air) window.__JUMP[i] = true; }), 10);
+                return { x: r.left + zz.x + zz.w / 2, y: r.top + zz.y + zz.h / 2 };
+            }, [slot, SEATS]);
+            await page.mouse.move(z.x, z.y); await page.mouse.down();
+            await page.waitForTimeout(150); await page.mouse.up();
+            await page.waitForTimeout(250);
+            page.__held = await page.evaluate(() => { clearInterval(window.__JUMPT); return { ...window.__G._debugState(), jumped: window.__JUMP }; });
+            await page.waitForTimeout(700);
+        },
+        reacted: (a, b, slot) => !!(b.jumped && b.jumped[slot]),
+    },
+    coinrush: {
+        module: 'CoinRush.js',
+        ready: st => st.phase === 'play',
+        prep: () => [[-2.5, 4], [2.5, 4], [-2.5, -4], [2.5, -4]].forEach(([x, z], i) => window.__G._debugPlace(i, x, z)),
+        reacted: (a, b, slot) => Math.hypot(b.pos[slot][0] - a.pos[slot][0], b.pos[slot][1] - a.pos[slot][1]) > 0.25,
+    },
+    skyfall: {
+        module: 'SkyFall.js',
+        ready: st => st.phase === 'play',
+        prep: () => { window.__G._debugQuiet(); [[-2.5, 4], [2.5, 4], [-2.5, -4], [2.5, -4]].forEach(([x, z], i) => window.__G._debugPlace(i, x, z)); },
+        reacted: (a, b, slot) => Math.hypot(b.pos[slot][0] - a.pos[slot][0], b.pos[slot][1] - a.pos[slot][1]) > 0.25,
+    },
 };
 
 async function run(type) {
@@ -500,7 +537,7 @@ async function run(type) {
                 await page.mouse.up();
             }
             const others = [...Array(SEATS).keys()].filter(s => s !== slot && !A.reacted(before, before, s) && A.reacted(before, after, s));
-            ok(`${tag}: a drag in seat ${slot + 1}'s zone moves seat ${slot + 1}`, A.reacted(before, after, slot), process.env.QA_DEBUG ? JSON.stringify({ g: after.ground, y: after.y, x: after.x, ph: after.phase }) : "");
+            ok(`${tag}: a drag in seat ${slot + 1}'s zone moves seat ${slot + 1}`, A.reacted(before, after, slot), process.env.QA_DEBUG ? JSON.stringify({ g: after.ground, y: after.y, x: after.x, ph: after.phase}) : "");
             ok(`${tag}: ...and nobody else`, others.length === 0, others.length ? `also seat ${others.map(s => s + 1).join(',')}` : '');
         }
 
