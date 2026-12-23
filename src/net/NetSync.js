@@ -338,6 +338,7 @@ let _islesFix = null;
 function _syncIsles(s) {
     if (!('lm' in s)) return;
     state.landmarks = s.lm ? { ...s.lm } : {};
+    state.landmarkPrice = s.lp ? { ...s.lp } : {};
     state.tideTreasure = s.tt || null;
     if (typeof s.ts === 'number') state.tideShown = s.ts;
     // Give the effects a moment to land before checking the picture.

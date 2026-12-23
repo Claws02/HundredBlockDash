@@ -307,7 +307,7 @@ function _replayScene(kind, p, Modal, UI) {
         // the seat, the space and the price, so the text matches the host's.
         case 'landmarkOffer': {
             const me = state.players[p.seat];
-            if (me) Modal.showLandmarkOffer(me, p.node, p.price);
+            if (me) Modal.showLandmarkOffer(me, p.node, { min: p.min, max: p.max, toll: p.toll, when: p.when });
             return;
         }
         case 'starOffer': {

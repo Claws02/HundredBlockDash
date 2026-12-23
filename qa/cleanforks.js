@@ -405,7 +405,7 @@ async function isles(browser) {
         (await import('/src/ui/UIManager.js')).updateTideChip();
         return T.level();
     }, r);
-    const lvl = await setRound(1);
+    const lvl = await setRound(2);
     ok('isles: low tide set for the round', lvl === 'low', lvl);
     const tideIn = await page.evaluate(() => { const t = document.getElementById('tide-chip'); return !!t && t.parentElement.id === 'status-row' && getComputedStyle(t).display !== 'none'; });
     ok('isles: the tide chip sits in the status row', tideIn);
@@ -442,7 +442,7 @@ async function isles(browser) {
     ok('isles boat: GO sails to the lit dock', wb.pos === 'reef_3', JSON.stringify(wb) + ' LOG ' + (await page.evaluate(() => window.__cfLog.slice(-14).join(' | '))));
 
     // High tide: the sandbar is shut.
-    const hi = await setRound(2);
+    const hi = await setRound(3);
     const islR0 = await expectWalk(page, 'reef_3', 3);
     await noShops(page, islR0.path);
     await page.evaluate(async id => { const { state } = await import('/src/core/GameState.js'); if (state.board[id]) state.board[id].type = 'coin'; }, islR0.land);

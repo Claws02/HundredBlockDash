@@ -82,22 +82,24 @@ Fork to the opposite island by the lagoon: 3 + 1 + 1 = 5 steps.
 
 Each island has a **landmark** on its fifth space (Beach Hut, Reef Arch, The
 Wreck, Volcano). They replace the Harbours / District HQs, which didn't fit a
-beach map. Rules (numbers in `LANDMARKS`, `tidal_isles.js`):
+beach map. Rules (numbers in `LANDMARKS`, `tidal_isles.js`; Caleb, Dec 23):
 
-- **Claim:** the first player to pass or land on an unowned landmark claims it,
-  +5 coins, and their flag goes up.
-- **Toll:** a rival who passes pays the owner 3; a rival who lands pays 6.
-- **Take over:** after paying the land toll, the rival may buy the landmark for
-  12 coins (a yes / NOT NOW card for people; bots buy when they'd keep 5+ coins).
+- **Buy:** passing or landing on an unowned landmark offers it for 10. Buy it
+  and your flag goes up.
+- **Toll or buyout:** passing a rival's, pay them 3 (landing: 6), or buy them
+  out for MORE than they paid, at a price you pick on the card (− / +, from one
+  over their price up to every coin you hold). They get the whole price.
+- **Bots** buy an unowned one, or bid up to 3 over a rival's price, when they'd
+  keep 5+ coins; otherwise they pay the toll.
 - **Rent:** at the end of each round every owner gets 2 per landmark.
-- Every claim, toll and takeover holds the token on the space with a callout,
-  like every other pass-through action. Bots value landmarks at forks.
+- Every purchase and toll holds the token on the space with a callout (3.4 s,
+  `PASS_LANDMARK`). Bots value landmarks at forks.
 - The HQ and circuit bounties drop out automatically (hqBonus/circuitBonus off).
 
 ## 4. The tide
 
-- **Round 1 is high tide.** The tide then alternates every round: high, low,
-  high, low. It is a timetable, not a dice roll, so a player can plan ("the
+- **Round 1 is low tide (Caleb, Dec 23: start at low tide).** The tide then alternates every round: low, high,
+  low, high. It is a timetable, not a dice roll, so a player can plan ("the
   sandbars open next round, I'll be at Palm Cove's fork").
 - **The HUD shows it** as a chip under the round counter: `🌊 HIGH TIDE · low
   next round`.

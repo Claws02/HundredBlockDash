@@ -69,7 +69,7 @@ export function hold(player, args, cont) {
     };
     state.gameState = 'MOVING';
     Fx.play('passHold', { ...args, seat: player.id }, (took) => { run.fx = true; run.took = !!took; go(); });
-    run.h = Director.hold('PASS_ACTION', () => { run.floor = true; go(); });
+    run.h = Director.hold(args.beat || 'PASS_ACTION', () => { run.floor = true; go(); });
     if (_canTap(player)) {
         const t0 = performance.now();
         run.onTap = (e) => {

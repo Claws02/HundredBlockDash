@@ -189,7 +189,7 @@ const AIM_MAX = 18;
         ok(`${tag}: the token stays on the space >= 1.5 s while the payout plays`, dur >= 1500 && inside.length > 0 && away.length === 0,
             `${(dur / 1000).toFixed(2)} s, ${inside.length} samples inside, ${away.length} off the space ${JSON.stringify(away.slice(0, 2))}`);
         const shown = samples.filter(s => s.held && s.callout);
-        ok(`${tag}: the callout names it and shows the amount`, shown.length > 0 && /\+\d+ coins|bought|looked/.test(shown[0].text), shown.length ? shown[0].text : 'never shown');
+        ok(`${tag}: the callout names it and shows the amount`, shown.length > 0 && /[+−]\d+ coins|bought|looked/.test(shown[0].text), shown.length ? shown[0].text : 'never shown');
         // The camera, over the whole walk. A fork has its own shot (the roads,
         // not the token), and after the choice the camera comes back down onto
         // the token while it stands still; those samples are the fork's, not
@@ -286,6 +286,14 @@ const AIM_MAX = 18;
 
     // ── b. Tidal Isles: a landmark, then Lantern Rock and the boat ────────────
     if (await tourAndStart('tidal_isles', 'Isles')) {
+        // A rival's landmark that P1 can't afford to buy out (Dec 23 rules: buying
+        // brings up a card), so walking past it pays the toll with the token held.
+        await page.evaluate(async () => {
+            const { state } = await import('/src/core/GameState.js');
+            const R = await import('/src/engine/Renderer.js');
+            state.landmarks.palm_5 = 1; state.landmarkPrice.palm_5 = 10; R.landmarkFlag('palm_5', 1, false);
+            state.players[0].coins = 6;
+        });
         await walkPast('b Isles landmark', 0, 'palm_3', 3, 'palm_5', 'br_a_0', ['palm_4', 'br_a_0'], 'landmark-hold');
         const coins0 = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[0].coins);
         await walkPast('b Isles Lantern Rock', 0, 'sb_palm_1', 3, 'rock', 'reef_3', ['sb_palm_2', 'palm_3', 'reef_3', 'wreck_3', 'peak_3'], 'lantern-hold',
@@ -301,7 +309,7 @@ const AIM_MAX = 18;
             (await import('/src/ui/ModalManager.js')).closeAllModals();
             const b = state.players[1];
             b.pos = 'sb_reef_1'; R.placeToken(b, 'sb_reef_1');
-            state.currentRound = 2; state.tideShown = 1; state.activePlayer = 0;
+            state.currentRound = 3; state.tideShown = 2; state.activePlayer = 0;   // a high tide (round 4)
             state.allyOnMap = null; state.pendingBuddyDeparture = null;   // no buddy report in the way
             state.cameraState = 'FOLLOW'; R.snapCameraToActive();
             const cam = R.getCamera(), fwd = new THREE.Vector3(), ndc = new THREE.Vector3();

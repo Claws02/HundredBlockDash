@@ -1,16 +1,24 @@
 // ============================================================
-// LANDMARKS — Tidal Isles' "Landmarks you claim" (Caleb, Dec 21), which
-//   replace the Harbours / District HQs there (src/core/Landmarks.js).
-//   a. The board: four landmarks (one per island, no HQs), and the map tour
-//      has a LANDMARKS stop.
-//   b. Walking past an unowned landmark claims it: +5, the flag goes up in the
-//      claimer's colour, and the token stays on the space while it happens.
-//   c. A rival walking past pays the owner 3, with the token held there.
-//   d. A rival person landing pays 6 and gets the takeover card; BUY makes it
-//      theirs (-12), NOT NOW leaves it.
-//   e. A bot that lands with coins to spare buys it.
-//   f. Round-end rent pays each owner 2 per landmark.
-//   g. A whole four-bot match plays out to the win screen with no page errors.
+// LANDMARKS — Tidal Isles' landmarks (src/core/Landmarks.js). Caleb, Dec 23:
+//   "people should have to purchase the landmark for 10 coins. Then others can
+//   either pay the fee for passing or buy the other owner out, they just have
+//   to pay more than the last person paid (let people select how much they'd
+//   like to pay for the landmark)." Also: "When I landed on a landmark, I
+//   couldn't really read it fast enough."
+//   a. The board: four landmarks (no HQs), the numbers, a map tour stop.
+//   b. A person walking past an unowned one gets the buy card mid-walk (the
+//      token stands on it): price 10, up to every coin; BUY plants their flag
+//      for 10, the callout holds >= 3 s, and the walk goes on to its landing.
+//   c. A rival who can't afford to buy out pays the passing toll (3) to the
+//      owner, held on the space.
+//   d. A person landing on a rival's: the card starts at one over the last
+//      price, offers PAY 6 TOLL; + raises the price; BUY pays the OWNER that
+//      price (no toll) and the flag changes.
+//   e. PAY TOLL instead: 6 to the owner, the landmark stays theirs.
+//   f. A bot with coins to spare buys a rival out for more than they paid.
+//   g. Round-end rent pays each owner 2 per landmark.
+//   h. A whole four-bot match plays to the win screen with landmarks bought
+//      and no page errors.
 // usage: node qa/landmarks.js     (writes qa/shot-landmarks-*.png)
 // ============================================================
 const { chromium } = require('/opt/node22/lib/node_modules/playwright');
@@ -46,7 +54,7 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
         return { lm, hq, cfg: M.landmarks, feat: M.features };
     });
     ok('a four landmarks, one per island, and no HQs left', a.lm.length === 4 && a.hq.length === 0 && a.lm.every(id => a.cfg.nodes[id]), `${a.lm.join(',')} / hq: ${a.hq.join(',')}`);
-    ok('a the numbers: claim 5, pass toll 3, land toll 6, takeover 12, rent 2', a.cfg.claim === 5 && a.cfg.passToll === 3 && a.cfg.landToll === 6 && a.cfg.takeover === 12 && a.cfg.rent === 2, JSON.stringify(a.cfg));
+    ok('a the numbers: buy 10, pass toll 3, land toll 6, rent 2', a.cfg.buy === 10 && a.cfg.passToll === 3 && a.cfg.landToll === 6 && a.cfg.rent === 2, JSON.stringify(a.cfg));
 
     await page.evaluate(() => window.__QA.bind());
     await page.evaluate(() => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: 'tidal_isles', players: 2, rounds: 6 }));
@@ -105,7 +113,7 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
         const { state } = await import('/src/core/GameState.js');
         const R = await import('/src/engine/Renderer.js');
         const F = R.landmarkFlags();
-        return { gs: state.gameState, own: { ...state.landmarks }, coins: state.players.map(q => q.coins), pos: state.players.map(q => q.pos),
+        return { gs: state.gameState, own: { ...state.landmarks }, lp: { ...(state.landmarkPrice || {}) }, coins: state.players.map(q => q.coins), pos: state.players.map(q => q.pos),
                  flags: F ? F.qaInfo() : [], offer: (() => { const m = document.getElementById('landmark-offer-modal'); return !!m && getComputedStyle(m).display !== 'none' && m.offsetParent !== null; })(),
                  msg: (() => { const b = document.getElementById('btn-msg-continue'); return !!b && !!b.offsetParent; })() };
     });
@@ -133,65 +141,95 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
         await page.evaluate(() => window.__QA.unbind && window.__QA.unbind());
     };
 
-    // ---- b. Claim by walking past ----
-    await walk(0, 'palm_3', 3, 10, false);
-    let pic = false;
-    await waitFor(async () => { const s = await page.evaluate(async () => (await import('/src/core/PassHold.js')).active()); if (s && !pic) { await sleep(600); await shot(page, 'claim'); pic = true; } const w = await st8(); return w.pos[0] === 'br_a_0' && w.gs !== 'MOVING' ? w : null; }, 30000);
-    let r = await stopWalk(), s = await st8(), h = heldOn(r.samples, r.hold, 'palm_5');
-    const f5 = s.flags.find(f => f.node === 'palm_5') || {};
-    ok('b walking past claims it: +5 coins', s.own.palm_5 === 0 && s.coins[0] >= 15, `owner ${s.own.palm_5}, coins ${s.coins[0]}`);
-    ok('b the flag goes up in P1\'s colour', f5.seat === 0 && f5.raised !== false && f5.shown, JSON.stringify(f5));
-    ok('b the token stays on the landmark >= 1.5 s while it happens', r.hold && r.hold.kind === 'landmark' && h.dur >= 1500 && h.inside > 0 && h.off === 0, JSON.stringify({ ...h, kind: r.hold && r.hold.kind }));
-    ok('b the callout shows +5 coins', /\+5 coins/.test(h.text), h.text);
-    await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
-
-    // ---- c. A rival walking past pays the toll ----
-    await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); state.players[0].coins = 20; });
-    await walk(1, 'palm_3', 3, 20, false);
-    await waitFor(async () => { const w = await st8(); return w.pos[1] === 'br_a_0' && w.gs !== 'MOVING' ? w : null; }, 30000);
-    r = await stopWalk(); s = await st8(); h = heldOn(r.samples, r.hold, 'palm_5');
-    ok('c a rival walking past pays the owner 3', s.coins[0] === 23 && /−3 coins/.test(h.text), `rival ${s.coins[1]}, owner ${s.coins[0]}`);
-    ok('c the rival\'s token stays on the landmark while the toll is paid', r.hold && r.hold.kind === 'toll' && h.dur >= 1500 && h.off === 0, JSON.stringify({ ...h, kind: r.hold && r.hold.kind }));
-    await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
-
-    // ---- d. A rival person lands: toll 6 and the takeover card ----
-    await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); state.players[0].coins = 20; });
-    await walk(1, 'palm_3', 2, 40, false);
-    let w = await waitFor(async () => { const x = await st8(); if (x.msg && !x.offer) await page.click('#btn-msg-continue').catch(() => {}); return x.offer ? x : null; }, 30000);
-    await stopWalk();
-    ok('d landing pays the land toll of 6', !!w && w.coins[1] === 34 && w.coins[0] === 26, w ? `rival ${w.coins[1]}, owner ${w.coins[0]}` : 'no card');
-    ok('d the takeover card comes up', !!w);
-    if (w) {
-        await sleep(400); await shot(page, 'offer');
-        const txt = await page.evaluate(() => document.getElementById('landmark-offer-modal').textContent.replace(/\s+/g, ' '));
-        ok('d the card names the price', /12/.test(txt), txt.slice(0, 120));
-        await page.click('#btn-lm-buy');
-        await sleep(800);
-        s = await st8();
-        ok('d BUY makes it theirs for 12 and repaints the flag', s.own.palm_5 === 1 && s.coins[1] === 22 && (s.flags.find(f => f.node === 'palm_5') || {}).seat === 1, `owner ${s.own.palm_5}, coins ${s.coins[1]}`);
-        ok('d the card is gone afterwards', !s.offer);
-        await quiet();
-    }
-    await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
-
-    // NOT NOW
-    await walk(0, 'palm_3', 2, 40, false);
-    w = await waitFor(async () => { const x = await st8(); if (x.msg && !x.offer) await page.click('#btn-msg-continue').catch(() => {}); return x.offer ? x : null; }, 30000);
-    await stopWalk();
-    if (w) { await page.click('#btn-lm-skip'); await sleep(800); s = await st8(); await quiet(); }
-    ok('d NOT NOW leaves it with its owner', !!w && s.own.palm_5 === 1 && !s.offer, w ? `owner ${s.own.palm_5}` : 'no card');
-    await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
-
-    // ---- e. A bot with coins to spare buys it ----
-    await page.evaluate(async () => {
+    const card = () => page.evaluate(async () => {
+        const m = document.getElementById('landmark-offer-modal');
+        const up = !!m && getComputedStyle(m).display !== 'none' && m.offsetParent !== null;
+        const MM = await import('/src/ui/ModalManager.js');
+        const t = id => (document.getElementById(id) || {}).textContent || '';
+        return up ? { up, title: t('lm-offer-title'), desc: t('lm-offer-desc'), buy: t('btn-lm-buy'), skip: t('btn-lm-skip'), price: +t('lm-price'), st: MM.landmarkOfferState() } : null;
+    });
+    const owners = async (fn) => { const w = await st8(); return fn(w) ? w : null; };
+    const setOwner = (node, seat, price) => page.evaluate(async ({ node, seat, price }) => {
         const { state } = await import('/src/core/GameState.js');
         const R = await import('/src/engine/Renderer.js');
-        state.landmarks.reef_5 = 0; R.landmarkFlag('reef_5', 0, false);
-    });
-    await walk(1, 'reef_3', 2, 40, true);
+        if (seat === null) { delete state.landmarks[node]; delete state.landmarkPrice[node]; }
+        else { state.landmarks[node] = seat; state.landmarkPrice[node] = price; }
+        R.landmarkFlag(node, seat, false);
+        (await import('/src/ui/ModalManager.js')).closeAllModals();
+    }, { node, seat, price });
+
+    // ---- b. A person walks past an unowned landmark: the buy card ----
+    await setOwner('palm_5', null, 0);
+    await walk(0, 'palm_3', 3, 30, false);
+    let c = await waitFor(card, 30000);
+    let w = await st8();
+    ok('b walking past an unowned landmark brings up the buy card, with the token on it', !!c && w.pos[0] === 'palm_5',
+        c ? `${c.title} | ${c.buy} | range ${c.st.min}-${c.st.max} | token on ${w.pos[0]}` : 'no card');
+    ok('b it costs 10, and the price can go up to every coin they hold', !!c && c.st.min === 10 && c.st.max === 30 && c.price === 10 && /NOT NOW/.test(c.skip), JSON.stringify(c && c.st));
+    if (c) { await sleep(300); await shot(page, 'buy-card'); await page.click('#btn-lm-buy'); }
+    await waitFor(async () => { const x = await st8(); return x.pos[0] === 'br_a_0' && x.gs !== 'MOVING' ? x : null; }, 40000);
+    let r = await stopWalk(), s2 = await st8(), h = heldOn(r.samples, r.hold, 'palm_5');
+    const f5 = s2.flags.find(f => f.node === 'palm_5') || {};
+    ok('b BUY: their flag for 10', s2.own.palm_5 === 0 && s2.coins[0] <= 20 + 3 && s2.coins[0] >= 20, `owner ${s2.own.palm_5}, coins ${s2.coins[0]}`);
+    ok('b the flag goes up in their colour', f5.seat === 0 && f5.raised !== false, JSON.stringify(f5));
+    ok('b the token stands on it >= 3 s while the callout reads', r.hold && r.hold.kind === 'landmark' && h.dur >= 3000 && h.off === 0, JSON.stringify({ ...h, kind: r.hold && r.hold.kind }));
+    ok('b the callout shows what it cost', /−10 coins/.test(h.text), h.text);
+    ok('b then the walk goes on to its landing', s2.pos[0] === 'br_a_0', s2.pos[0]);
+    await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
+
+    // ---- c. A rival who can't buy out pays the passing toll ----
+    await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); state.players[0].coins = 20; });
+    await walk(1, 'palm_3', 3, 8, true);
+    await waitFor(async () => { const x = await st8(); return x.pos[1] === 'br_a_0' && x.gs !== 'MOVING' ? x : null; }, 30000);
+    r = await stopWalk(); s2 = await st8(); h = heldOn(r.samples, r.hold, 'palm_5');
+    ok('c a rival who can\'t buy it out pays the owner 3 in passing', s2.coins[0] === 23 && /−3 coins/.test(h.text) && s2.own.palm_5 === 0, `owner ${s2.coins[0]}, ${h.text}`);
+    ok('c held on the space while it pays', r.hold && r.hold.kind === 'toll' && h.dur >= 3000 && h.off === 0, JSON.stringify({ ...h, kind: r.hold && r.hold.kind }));
+    await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
+
+    // ---- d. A person lands on a rival's: buy them out at a price they pick ----
+    await setOwner('palm_5', 0, 10);
+    await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); state.players[0].coins = 20; });
+    await walk(1, 'palm_3', 2, 40, false);
+    c = await waitFor(async () => { const x = await st8(); if (x.msg && !(await card())) await page.click('#btn-msg-continue').catch(() => {}); return await card(); }, 40000);
+    await stopWalk();
+    ok('d landing on a rival\'s: the card starts one over what they paid, and offers the toll', !!c && c.st.min === 11 && c.price === 11 && /PAY 6 TOLL/.test(c.skip) && /BUY OUT/.test(c.title),
+        c ? `${c.title} | ${c.desc} | ${c.skip} | min ${c.st.min}` : 'no card');
+    w = await st8();
+    ok('d nothing is charged before they choose', w.coins[1] === 40 && w.coins[0] === 20, `${w.coins.join('/')}`);
+    if (c) {
+        await page.click('#btn-lm-plus'); await page.click('#btn-lm-plus');
+        const c2 = await card();
+        ok('d + raises the price they will pay', !!c2 && c2.price === 13 && /BUY FOR 13/.test(c2.buy), c2 && `${c2.price} ${c2.buy}`);
+        await page.click('#btn-lm-minus');
+        const c3 = await card();
+        ok('d − lowers it, never under the least price', !!c3 && c3.price === 12, c3 && String(c3.price));
+        await page.click('#btn-lm-plus');
+        await sleep(300); await shot(page, 'buyout-card');
+        await page.click('#btn-lm-buy');
+        await sleep(1200);
+        w = await st8();
+        ok('d BUY: theirs now, the owner got the 13 they paid, and no toll', w.own.palm_5 === 1 && w.coins[1] === 27 && w.coins[0] === 33 && w.lp.palm_5 === 13, `owner ${w.own.palm_5}, coins ${w.coins.join('/')}, price ${w.lp.palm_5}`);
+        ok('d the card is gone afterwards', !(await card()));
+        await quiet();
+    }
+
+    // ---- e. PAY TOLL instead ----
+    await page.evaluate(async () => { const { state } = await import('/src/core/GameState.js'); state.players[1].coins = 20; });
+    await walk(0, 'palm_3', 2, 40, false);
+    c = await waitFor(async () => { const x = await st8(); if (x.msg && !(await card())) await page.click('#btn-msg-continue').catch(() => {}); return await card(); }, 40000);
+    await stopWalk();
+    ok('e the next buyout has to beat 13', !!c && c.st.min === 14, c && String(c.st.min));
+    if (c) { await page.click('#btn-lm-skip'); await sleep(1200); }
+    w = await st8();
+    ok('e PAY TOLL: 6 to the owner, and it stays theirs', !!c && w.own.palm_5 === 1 && w.coins[0] === 34 && w.coins[1] === 26, `owner ${w.own.palm_5}, coins ${w.coins.join('/')}`);
+    await quiet();
+
+    // ---- f. A bot buys a rival out for more than they paid ----
+    await setOwner('reef_5', 0, 10);
+    await walk(1, 'reef_3', 3, 40, true);
     await waitFor(async () => { const x = await st8(); return x.own.reef_5 === 1 ? x : null; }, 30000);
-    await stopWalk(); s = await st8();
-    ok('e a bot that lands with coins to spare buys it', s.own.reef_5 === 1, `owner ${s.own.reef_5}, coins ${s.coins[1]}`);
+    await stopWalk(); w = await st8();
+    ok('f a bot with coins to spare buys a rival out, paying more than they did', w.own.reef_5 === 1 && w.lp.reef_5 > 10 && w.lp.reef_5 <= 13, `owner ${w.own.reef_5}, price ${w.lp.reef_5}`);
     await shot(page, 'bot-buy');
 
     // ---- f. Rent ----

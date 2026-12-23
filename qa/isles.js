@@ -2,8 +2,9 @@
 // ISLES — Tidal Isles' rules (src/core/Tide.js and its hooks).
 //   The board: every road leads somewhere, the pools fill every blank space,
 //     and every space can be reached from START.
-//   The tide timetable: high, low, high… and only the sandbars ever close.
-//   The first round opens at high tide with the chip on screen.
+//   The tide timetable: low, high, low… (Caleb, Dec 23: start at low tide)
+//     and only the sandbars ever close.
+//   The first round opens at low tide with the chip on screen.
 //   A flooded sandbar at a fork is shown, refused when tapped, never picked by
 //     a bot, and missing from a "pick a space" route.
 //   Low tide: the sandbar can be taken; a chest washes up on a sandbar.
@@ -91,7 +92,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         const opts = Object.values(A.branches()).flat();
         const chip = document.getElementById('tide-chip');
         const round = state.currentRound;
-        const closedAt = lvl => { const keep = state.currentRound; state.currentRound = lvl === 'high' ? 0 : 1;
+        const closedAt = lvl => { const keep = state.currentRound; state.currentRound = lvl === 'high' ? 1 : 0;
             const r = opts.filter(o => T.isClosed(o)).map(o => o.nodeId); state.currentRound = keep; return r; };
         return {
             table: [0, 1, 2, 3, 4, 5].map(T.levelFor),
@@ -101,9 +102,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
             day: R.isles()?.dayPhase(),
         };
     });
-    ok('the tide timetable: high, low, high, low…', t0.table.join() === 'high,low,high,low,high,low', t0.table.join());
+    ok('the tide timetable: low, high, low, high…', t0.table.join() === 'low,high,low,high,low,high', t0.table.join());
     ok('only the four sandbars close, and only at high tide', t0.closedHigh.length === 4 && t0.closedHigh.every(id => id.startsWith('sb_')) && t0.closedLow.length === 0, JSON.stringify([t0.closedHigh, t0.closedLow]));
-    ok('round 1 opens at high tide, sunrise, with the tide chip up', t0.shown === 0 && t0.scene === 'high' && /HIGH TIDE/.test(t0.chip || '') && t0.day === 0, JSON.stringify(t0));
+    ok('round 1 opens at low tide, sunrise, with the tide chip up', t0.shown === 0 && t0.scene === 'low' && /LOW TIDE/.test(t0.chip || '') && t0.day === 0, JSON.stringify(t0));
     await shot(page, 'chip');
 
     // ---- helpers ----
@@ -161,6 +162,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     }, r);
 
     // ---- 4. High tide: the flooded sandbar ----
+    await setRound(1);   // round 2 is the first high tide now
     await walk('palm_1', 3);
     let f = await waitFork();
     const sand = f && f.opts.find(o => o.node === 'sb_palm_0');
@@ -190,7 +192,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (botPick.reach) ok('"pick a space" never routes across a flooded sandbar', !botPick.reach.some(id => id.startsWith('sb_') || id === 'rock'), botPick.reach.join(','));
 
     // ---- 5. Low tide: sandbar, Lantern Rock, the boat ----
-    const lo = await setRound(1);
+    const lo = await setRound(2);
     ok('low tide: a chest washes up on a sandbar', lo.level === 'low' && /^sb_/.test(lo.treasure || ''), JSON.stringify(lo));
     await walk('palm_1', 2);
     f = await waitFork();
@@ -235,7 +237,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         const GC = await import('/src/core/GameController.js');
         const R = await import('/src/engine/Renderer.js');
         (await import('/src/ui/ModalManager.js')).closeAllModals();
-        state.currentRound = 2; state.tideShown = 1; state.activePlayer = 0;
+        state.currentRound = 3; state.tideShown = 2; state.activePlayer = 0;
         state.gameState = 'PRE_ROLL';
         GC.startPreRoll();
         await new Promise(r => setTimeout(r, 400));

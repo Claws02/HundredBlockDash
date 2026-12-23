@@ -175,7 +175,7 @@ function _caption([kind, node, type]) {
         case 'gold':   return type === 'hq'
             ? { ic: meta.ic, title: meta.n, line: 'Walk past it and you collect coins.' }
             : { ic: meta.ic, title: meta.n, line: 'Land exactly here for a big pile of coins.' };
-        case 'landmark': return { ic: '🚩', title: 'LANDMARKS', line: 'Reach a landmark first to claim it and plant your flag. Rivals who pass pay you a toll, and every round it pays you rent.' };
+        case 'landmark': return { ic: '🚩', title: 'LANDMARKS', line: 'Buy a landmark for 10 and your flag goes up. Rivals pay you to pass it, or outbid what you paid to take it.' };
         case 'shop':   return { ic: meta.ic, title: meta.n, line: 'Stop here to spend coins on items you can use on later turns.' };
         case 'junction': {
             const roads = (ActiveMap.branches()?.[node] || []).map(b => b.label).filter(Boolean);

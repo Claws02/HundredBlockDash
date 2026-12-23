@@ -67,7 +67,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const waitPreRoll = async () => { for (let i = 0; i < 120; i++) { if (await gs() === 'PRE_ROLL') return true; await sleep(250); } return false; };
 
     // ---- 1. High tide washes the sandbars ----
-    await roundStart(2, { 0: 'sb_palm_1', 1: 'sb_reef_2', 2: 'rock', 3: 'wreck_4' });
+    await roundStart(3, { 0: 'sb_palm_1', 1: 'sb_reef_2', 2: 'rock', 3: 'wreck_4' });
     await sleep(1600);
     await shot(page, 'washback');
     const toastSeen = await page.evaluate(() => /washed .* back to the island/i.test(document.body.innerText));
@@ -86,7 +86,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok('the banner says the sandbars wash back', /washed back/.test(banner) || toastSeen, banner.replace(/\s+/g, ' ').slice(0, 120));
 
     // ---- 2. Low tide moves nobody ----
-    await roundStart(3, { 0: 'sb_peak_0', 1: 'sb_wreck_2', 2: 'rock', 3: 'palm_1' });
+    await roundStart(4, { 0: 'sb_peak_0', 1: 'sb_wreck_2', 2: 'rock', 3: 'palm_1' });
     await waitPreRoll();
     const p2 = await pos();
     ok('low tide: tokens on the sandbars stay where they are', p2[0] === 'sb_peak_0' && p2[1] === 'sb_wreck_2', JSON.stringify(p2));

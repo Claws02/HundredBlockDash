@@ -112,6 +112,7 @@ export function snapshot(state) {
         // board, to price a fork (a rival's landmark costs a toll) and to know
         // the chest is there at all.
         lm: state.landmarks ? { ...state.landmarks } : null,
+        lp: state.landmarkPrice ? { ...state.landmarkPrice } : null,
         tt: state.tideTreasure || null,
         ts: typeof state.tideShown === 'number' ? state.tideShown : -1,
         // Bonus awards (src/core/Awards.js): drawn and paid on the host, so
@@ -211,6 +212,6 @@ export function signature(snap) {
         snap.buddy && [snap.buddy.nodeId, snap.buddy.roundsLeft],
         snap.bounties.map(b => [b.id, b.prog.join('/')]),
         snap.ov.join('|'),
-        snap.lm ? Object.entries(snap.lm).sort().join(';') : '', snap.tt || '', snap.ts,
+        snap.lm ? Object.entries(snap.lm).sort().join(';') : '', snap.lp ? Object.entries(snap.lp).sort().join(';') : '', snap.tt || '', snap.ts,
     ]);
 }

@@ -2,33 +2,34 @@
 // LANDMARKS — Tidal Isles' places worth going to
 // ============================================================
 // Caleb, Dec 21: on Tidal Isles "district hq" doesn't make sense; he wants
-// somewhere on the map players want to go, but not Mario Party's Star. Picked:
-// "Landmarks you claim: each island's landmark (the hut, the reef arch, the
-// wreck, the volcano) takes your flag when you pass it; rivals who pass a
-// landmark you hold pay you a small toll."
+// somewhere on the map players want to go, but not Mario Party's Star. Picked
+// "Landmarks you claim". Dec 23: "people should have to purchase the landmark
+// for 10 coins. Then others can either pay the fee for passing or buy the other
+// owner out, they just have to pay more than the last person paid (let people
+// select how much they'd like to pay for the landmark)."
 //
 // The rule, with the numbers from the map module (maps/tidal_isles.js
 // LANDMARKS, the one place to tune them):
-//   - passing or landing on an unclaimed landmark claims it: your flag, +claim
-//   - a rival passing a landmark you hold pays you passToll; landing, landToll
-//     (a Shield or the Bodyguard blocks it like any coin loss; a broke player
-//     pays what they have)
-//   - landing on a rival's landmark offers a takeover: pay its owner `takeover`
-//     and your flag goes up instead (a bot takes it if it keeps botKeep coins)
+//   - passing or landing on an unowned landmark offers it for `buy` (10)
+//   - passing or landing on a rival's: pay the toll (passToll / landToll), or
+//     buy it from them for MORE than the last price paid, at a price you pick;
+//     the whole price goes to the owner you bought it from
 //   - passing your own: nothing
 //   - at each round's end every landmark pays its owner `rent`
+//   - a Shield or the Bodyguard blocks a toll like any coin loss; a broke
+//     player pays what they have
 //
 // Pure rules on GameState: who holds what is `state.landmarks` ({ nodeId:
-// seat }), saved with the match by MatchSave and sent to phones in the
-// snapshot. The turn flow around it (the holds, the card) is GameController's;
-// the flags are engine/LandmarkFlags.js, driven through Fx.
+// seat }) and what was last paid `state.landmarkPrice` ({ nodeId: coins }),
+// saved with the match and sent to phones in the snapshot. The turn flow (the
+// holds, the card) is GameController's; the flags are engine/LandmarkFlags.js.
 
 import { state } from './GameState.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import { earnCoins, loseCoins } from './Economy.js';
 import { PLAYER_SLOTS } from '../config/GameConfig.js';
 
-const DEF = { claim: 5, passToll: 3, landToll: 6, takeover: 12, botKeep: 5, rent: 2 };
+const DEF = { buy: 10, passToll: 3, landToll: 6, botKeep: 5, botRaise: 3, rent: 2 };
 
 export function active() {
     return ActiveMap.isGraph() && ActiveMap.has('landmarks') && !!ActiveMap.landmarks();
@@ -38,8 +39,8 @@ export function active() {
 export function cfg() {
     const m = ActiveMap.landmarks() || {};
     return {
-        claim: m.claim ?? DEF.claim, passToll: m.passToll ?? DEF.passToll, landToll: m.landToll ?? DEF.landToll,
-        takeover: m.takeover ?? DEF.takeover, botKeep: m.botKeep ?? DEF.botKeep, rent: m.rent ?? DEF.rent,
+        buy: m.buy ?? DEF.buy, passToll: m.passToll ?? DEF.passToll, landToll: m.landToll ?? DEF.landToll,
+        botKeep: m.botKeep ?? DEF.botKeep, botRaise: m.botRaise ?? DEF.botRaise, rent: m.rent ?? DEF.rent,
     };
 }
 
@@ -70,24 +71,66 @@ export function heldBy(seat) { return nodes().filter(id => ownerOf(id) === seat)
 /** A seat's colour, as '#rrggbb'. */
 export function hexOf(seat) { return (PLAYER_SLOTS[seat] || PLAYER_SLOTS[0]).hex; }
 
-export function reset() { state.landmarks = {}; }
+export function reset() { state.landmarks = {}; state.landmarkPrice = {}; }
 
-/** What this space does to `player`: 'claim' | 'toll' | 'own' | null (not a landmark). */
+/** What this space does to `player`: 'buy' (unowned) | 'toll' | 'own' | null (not a landmark). */
 export function kindFor(player, id) {
     if (!player || !isLandmark(id)) return null;
     const o = ownerOf(id);
-    if (o === null) return 'claim';
+    if (o === null) return 'buy';
     return o === player.id ? 'own' : 'toll';
 }
 
-/** Plant `player`'s flag on an unclaimed landmark and pay the claim. Returns the coins. */
-export function claim(player, id) {
+/** What was last paid for it (0 when nobody has bought it). */
+export function lastPrice(id) {
+    const n = state.landmarkPrice ? state.landmarkPrice[id] : 0;
+    return typeof n === 'number' && n > 0 ? n : 0;
+}
+
+/** The least `player` may pay for it: the price when unowned, else one more than the last price. */
+export function minPrice(id) {
+    return ownerOf(id) === null ? cfg().buy : Math.max(cfg().buy, lastPrice(id)) + 1;
+}
+
+/** Whether `player` can buy it now (not their own, and they have the least price). */
+export function canBuy(player, id) {
+    if (!player || !isLandmark(id)) return false;
+    const o = ownerOf(id);
+    return o !== player.id && player.coins >= minPrice(id);
+}
+
+/**
+ * `player` buys it for `price` (at least minPrice, at most what they hold).
+ * An owner who is bought out is paid the whole price. A purchase, not a hit:
+ * no Shield or Bodyguard stands between a player and a price they chose.
+ * Returns { from (seat or null), price } or null.
+ */
+export function buy(player, id, price) {
+    if (!canBuy(player, id)) return null;
+    const p = Math.max(minPrice(id), Math.min(player.coins, Math.round(+price || 0)));
+    const from = ownerOf(id);
+    player.coins -= p;
+    if (player.awardStats) player.awardStats.coinsSpent = (player.awardStats.coinsSpent || 0) + p;
+    if (from !== null) earnCoins(state.players[from], p);
     if (!state.landmarks) state.landmarks = {};
+    if (!state.landmarkPrice) state.landmarkPrice = {};
     state.landmarks[id] = player.id;
+    state.landmarkPrice[id] = p;
     player.landmarkClaims = (player.landmarkClaims || 0) + 1;
-    const n = cfg().claim;
-    earnCoins(player, n);
-    return n;
+    if (from !== null) player.landmarkTakeovers = (player.landmarkTakeovers || 0) + 1;
+    return { from, price: p };
+}
+
+/**
+ * The bot's bid, or null to pass: the least price plus a little (up to
+ * botRaise over a rival's last price), only if it still keeps botKeep coins.
+ */
+export function botBid(player, id, rand = Math.random) {
+    if (!canBuy(player, id)) return null;
+    const c = cfg(), min = minPrice(id);
+    const bid = ownerOf(id) === null ? min : min + Math.floor(rand() * c.botRaise);
+    const pay = Math.min(bid, player.coins - c.botKeep);
+    return pay >= min ? pay : null;
 }
 
 /**
@@ -106,35 +149,6 @@ export function payToll(player, id, landed) {
         owner.landmarkTolls = (owner.landmarkTolls || 0) + 1;
     }
     return { owner: seat, due, paid, blocked: guard && paid === 0 };
-}
-
-export function takeoverPrice() { return cfg().takeover; }
-
-/** Landing on a rival's landmark with the price in hand. */
-export function canTakeOver(player, id) {
-    const o = ownerOf(id);
-    return o !== null && o !== player.id && player.coins >= cfg().takeover;
-}
-
-/** The bot's rule: take it if it can pay and still keep botKeep coins. */
-export function botTakesOver(player, id) {
-    return canTakeOver(player, id) && player.coins - cfg().takeover >= cfg().botKeep;
-}
-
-/** Pay the owner the price and put `player`'s flag up. Returns { from, price } or null. */
-export function takeOver(player, id) {
-    if (!canTakeOver(player, id)) return null;
-    const from = ownerOf(id);
-    const price = cfg().takeover;
-    // A purchase, not a hit: no Shield or Bodyguard stands between a player
-    // and a price they chose to pay.
-    player.coins -= price;
-    if (player.awardStats) player.awardStats.coinsSpent = (player.awardStats.coinsSpent || 0) + price;
-    earnCoins(state.players[from], price);
-    state.landmarks[id] = player.id;
-    player.landmarkClaims = (player.landmarkClaims || 0) + 1;
-    player.landmarkTakeovers = (player.landmarkTakeovers || 0) + 1;
-    return { from, price };
 }
 
 /** Round's end: every landmark pays its owner. Returns [{ node, seat, amount }]. */
@@ -161,16 +175,16 @@ function _whose(seat) {
 /** The landing card's line for this landmark, from `player`'s seat. */
 export function describe(id, player) {
     const c = cfg(), I = info(id), o = ownerOf(id);
-    if (o === null) return `${I.name}: nobody\u2019s flag yet. Pass or land on it to claim it (+${c.claim}). It pays its owner +${c.rent} every round.`;
-    if (player && o === player.id) return `${I.name}: your flag. Rivals pay you ${c.passToll} to pass and ${c.landToll} to land, and it pays you +${c.rent} every round.`;
-    return `${_whose(o)} ${I.name}. Passing costs ${c.passToll}, landing ${c.landToll}. Land on it to buy it for ${c.takeover}.`;
+    if (o === null) return `${I.name}: nobody\u2019s yet. Buy it for ${c.buy} and rivals pay you to pass it, and it pays you +${c.rent} every round.`;
+    if (player && o === player.id) return `${I.name}: yours. Rivals pay you ${c.passToll} to pass and ${c.landToll} to land, or buy you out for more than ${lastPrice(id)}.`;
+    return `${_whose(o)} ${I.name}. Pay ${c.passToll} to pass (${c.landToll} to land), or buy it for ${minPrice(id)} or more.`;
 }
 
 /** The fork preview's note for a road through this landmark, or null. */
 export function noteFor(id, player) {
     if (!isLandmark(id)) return null;
     const c = cfg(), o = ownerOf(id);
-    if (o === null) return { icon: '\uD83D\uDEA9', name: `Landmark \u00b7 claim +${c.claim}`, rank: 4 };
+    if (o === null) return { icon: '\uD83D\uDEA9', name: `Landmark \u00b7 buy ${c.buy}`, rank: 4 };
     if (player && o === player.id) return { icon: '\uD83D\uDEA9', name: 'Your landmark', rank: 6 };
     return { icon: '\uD83D\uDEA9', name: `${_whose(o)} \u00b7 toll ${c.passToll}`, rank: 4 };
 }
@@ -179,9 +193,9 @@ export function noteFor(id, player) {
 
 /**
  * What a road is worth to a bot for the landmark on it: the first landmark
- * along it, within a few spaces and before the next fork. Chases unclaimed
- * ones, and rivals' ones it could take over; steers off a toll when the roads
- * are otherwise even.
+ * along it, within a few spaces and before the next fork. Chases ones it can
+ * buy (unowned or a rival's); steers off a toll when the roads are otherwise
+ * even.
  */
 export function botRouteTerm(player, fromId, smart = true) {
     if (!active() || !player) return 0;
@@ -190,8 +204,8 @@ export function botRouteTerm(player, fromId, smart = true) {
     for (let i = 0; i < 8 && id && g[id]; i++) {
         if (ActiveMap.isJunction(id)) return 0;
         const k = kindFor(player, id);
-        if (k === 'claim') return smart ? 5 : 3;
-        if (k === 'toll') return botTakesOver(player, id) ? 3 : -3;
+        if (k === 'buy') return botBid(player, id, () => 0.5) !== null ? (smart ? 5 : 3) : 0;
+        if (k === 'toll') return botBid(player, id, () => 0.5) !== null ? 3 : -3;
         if (k === 'own') return 0;
         id = (g[id].next || [])[0];
     }
