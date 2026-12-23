@@ -18,6 +18,7 @@
 // handed to the bot and play carries on.
 
 import * as T from '../claw-core/net/NetTransport.js';
+import * as Relay from './Relay.js';
 import { MSG, PROTOCOL_VERSION, KICK_REASON } from './NetProtocol.js';
 import { MAX_PLAYERS, MIN_PLAYERS, PLAYER_SLOTS } from '../config/GameConfig.js';
 import { cleanName } from './PlayerName.js';
@@ -59,11 +60,21 @@ export function started()   { return _started; }
 
 // ── Opening a room ──────────────────────────────────────────────────────────
 
+// The relay (TURN) for phones that can't link directly (mobile data, guest
+// Wi-Fi), from the shared Cloudflare Worker. The loopback transport needs none.
+// If the Worker can't be reached or the month's cap is spent, rooms still form
+// directly: connectOpts() answers {} and NetTransport keeps its STUN default.
+async function _relayOpts() {
+    if (T.forcedStrategy() === 'local') return {};
+    try { return await Relay.connectOpts(); } catch (e) { return {}; }
+}
+export const relayState = () => Relay.state();
+
 export async function host(displayName) {
     _name = displayName || 'Player 1';
     const code = T.makeRoomCode();
     _wire();
-    const info = await T.connect(code);
+    const info = await T.connect(code, await _relayOpts());
     _role = ROLE.HOST;
     _seat = 0;
     _started = false;
@@ -83,7 +94,7 @@ export async function join(code, displayName) {
     // name it something that is not the same as everybody else's default.
     _name = String(displayName || '').slice(0, 14);
     _wire();
-    const info = await T.connect(code);
+    const info = await T.connect(code, await _relayOpts());
     _role = ROLE.CLIENT;
     _seat = null;
     _started = false;

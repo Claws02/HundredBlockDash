@@ -1,11 +1,13 @@
 # Status: HundredBlockDash
 
-**Updated:** 2026-12-22 · **State:** Active
+**Updated:** 2026-12-23 · **State:** Active
 **One line:** A 2 to 4 player party board game for phones (city board, dice, contracts, Stars) with minigames from claw-core.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
+
+**Cloudflare relay for online rooms (`claude/cloudflare-relay`, Dec 23):** rooms get relay credentials from the Worker shared with CLAWGames, so a phone on mobile data can join one on Wi-Fi (`src/net/Relay.js`, `config/Release.js`). Waits on CI, Caleb's merge, and a Wi-Fi plus cellular phone test.
 
 **Market stall as one CityKit model (`claude/stall-kit`, Dec 22):** `src/engine/StallKit.js`; 1 draw call a stall instead of 29. Waits on CI and a phone look at a shop space. First piece of model batch 2 (`docs/MODEL_UPGRADE.md`).
 

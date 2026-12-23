@@ -18,4 +18,10 @@ export const RELEASE = {
     // phone-to-phone (RELEASE_AUDIT RA-02). Empty = public STUN only.
     // e.g. [{ urls: 'turn:turn.example.com:3478', username: 'u', credential: 'p' }]
     turnServers: [],
+    // The Cloudflare relay (TURN), shared with CLAWGames: the address of CLAW's own
+    // Worker, not a key (the key stays in Cloudflare). It hands each phone relay
+    // credentials for a few hours. ?game=hundred-block-dash counts HBD's relay use
+    // against its own 450 GB a month (CLAWGames has the other 450). src/net/Relay.js.
+    // Empty = no relay (direct links only).
+    turnCredentialsUrl: 'https://claw-turn.calebtlawson.workers.dev/ice?game=hundred-block-dash',
 };
