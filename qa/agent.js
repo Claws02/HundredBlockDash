@@ -425,6 +425,22 @@ window.__QA = (function () {
         setTimeout(() => clearInterval(iv), 120000);
     }
 
+    // Online pages (`?net=local`) come in through the lobby, not startRun, so
+    // they never got the skip above: since the tour waits for a tap (Dec 21),
+    // every net probe sat on the host's first stop until it timed out. Watch
+    // for the tour for the life of the page and end it the same way.
+    if (/[?&]net=local/.test(location.search)) {
+        let seenAt = 0;
+        setInterval(() => {
+            const el = byId('map-tour');
+            if (!el || getComputedStyle(el).display === 'none') { seenAt = 0; return; }
+            if (!seenAt) { seenAt = Date.now(); return; }
+            if (Date.now() - seenAt < 2500) return;
+            seenAt = Date.now();
+            import('/src/engine/Renderer.js').then(R => R.skipFlyover()).catch(() => {});
+        }, 300);
+    }
+
     function startRun(opts) {
         if (!opts.keepBriefing) _autoDismissBriefing();
         if (!opts.keepTour) _autoSkipTour();
