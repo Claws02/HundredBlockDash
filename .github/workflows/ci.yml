@@ -21,6 +21,8 @@ jobs:
         run: bash qa/parsecheck.sh src
       - name: Map contract (every board, theme tokens, Gate hints)
         run: node --no-warnings scripts/check-maps.mjs && node --no-warnings qa/mapcheck.mjs
+      - name: Online relay credentials (fake Cloudflare Worker)
+        run: node --no-warnings qa/relay.mjs
       - name: Web build for Capacitor
         run: node scripts/build-web.js
       - name: Install Playwright Chromium
