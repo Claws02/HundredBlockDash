@@ -88,7 +88,7 @@ async function newPage(ctx, label, errors) {
             }
             if (layer && vis('solo-board')) {
                 a.board = true;
-                // Rows are in seat order (NetMinigame builds the table from the seats).
+                // Rows are RANKED (the winner on top), not in seat order: winRow is a place, not a seat.
                 const w = [...document.querySelectorAll('#solo-rows .solo-row')].findIndex(r => r.classList.contains('is-win'));
                 if (w >= 0) a.winRow = w;
             }
@@ -318,6 +318,11 @@ const diag = page => page.evaluate(async () => {
                 const ack = fl.map(x => x.split(' ')[1] || '').reduce((at, k, i) => (k.startsWith('MINIGAME_ACK|') ? i : at), -1);
                 const nxt = ack >= 0 ? fl.slice(ack).map(x => (x.split(' ')[1] || '').split('|')).find(f => f[0] === 'PRE_ROLL') : null;
                 if (nxt) lastRound.next = { turns: +nxt[5], ap: +nxt[1], from: 'trace' };
+                // The winner as the HOST holds it for the next turn. The
+                // scoreboard's rows are ranked (winner on top), not in seat
+                // order, so the row read above always said seat 0.
+                const ackRow = ack >= 0 ? (fl[ack].split(' ')[1] || '').split('|') : null;
+                if (ackRow && +ackRow[2] >= 0) { lastRound.boardTop = lastRound.winner; lastRound.winner = +ackRow[2]; }
                 log(`after the round: turn ${lastRound.next.turns}, seat ${lastRound.next.ap} up (winner ${lastRound.winner}, round opened at turn ${lastRound.turns}; ${lastRound.next.from || 'sampled'})`);
                 if (lastRound.winner >= 0 && lastRound.next.ap !== lastRound.winner) {
                     const fl = await host.evaluate(() => (window.__flow || []).slice(-40)).catch(() => []);
