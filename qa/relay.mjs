@@ -12,7 +12,7 @@ const URL_ = 'https://claw-turn.example.workers.dev/ice';
 const worker = (body, opts = {}) => { const f = async (u, o) => { f.calls++; f.last = u; if (opts.throws) throw new Error('down'); if (opts.hang) await new Promise((r, j) => o.signal.addEventListener('abort', () => j(new Error('aborted')))); return { json: async () => body }; }; f.calls = 0; return f; };
 const TURN = { urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'turn:turn.cloudflare.com:53?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'], username: 'u', credential: 'c' };
 
-ok(/^https:\/\/claw-turn\.[a-z0-9-]+\.workers\.dev\/ice$/.test(RELEASE.turnCredentialsUrl), `the app points at the shared Worker: ${RELEASE.turnCredentialsUrl}`);
+ok(/^https:\/\/claw-turn\.[a-z0-9-]+\.workers\.dev\/ice\?game=hundred-block-dash$/.test(RELEASE.turnCredentialsUrl), `the app points at the shared Worker, counted as HundredBlockDash: ${RELEASE.turnCredentialsUrl}`);
 
 Relay.resetForTests();
 let f = worker({ relay: 'on', iceServers: [TURN], expiresAt: Date.now() + 6 * 3600e3 });

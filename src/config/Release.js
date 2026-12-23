@@ -20,7 +20,8 @@ export const RELEASE = {
     turnServers: [],
     // The Cloudflare relay (TURN), shared with CLAWGames: the address of CLAW's own
     // Worker, not a key (the key stays in Cloudflare). It hands each phone relay
-    // credentials for a few hours and stops at the monthly cap. src/net/Relay.js.
+    // credentials for a few hours. ?game=hundred-block-dash counts HBD's relay use
+    // against its own 450 GB a month (CLAWGames has the other 450). src/net/Relay.js.
     // Empty = no relay (direct links only).
-    turnCredentialsUrl: 'https://claw-turn.calebtlawson.workers.dev/ice',
+    turnCredentialsUrl: 'https://claw-turn.calebtlawson.workers.dev/ice?game=hundred-block-dash',
 };
