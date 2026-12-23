@@ -94,6 +94,18 @@ async function newPage(ctx, label, errors) {
             }
             if (vis('minigame-layer') && document.querySelector('#minigame-layer canvas')) a.play = true;
         }, 100);
+        // A trace of the flow (state, whose turn, the round winner held for the
+        // next turn, which modal is up), kept on change, so "who went first
+        // after the round" can be read back when it goes wrong.
+        window.__flow = [];
+        import('/src/core/GameState.js').then(({ state: S }) => {
+            let last = '';
+            setInterval(() => {
+                const m = [...document.querySelectorAll('.modal-box')].find(b => b.style.display === 'block');
+                const k = `${S.gameState}|${S.activePlayer}|${S.lastMinigameWinner}|${m ? m.id : ''}|${S.mgContext || ''}`;
+                if (k !== last) { last = k; window.__flow.push(`${Math.round(performance.now() / 100) / 10}s ${k}`); if (window.__flow.length > 80) window.__flow.shift(); }
+            }, 50);
+        });
         window.__gclock = 0;
         let last = performance.now();
         const tick = now => { window.__gclock += Math.min((now - last) / 1000, 0.1); last = now; requestAnimationFrame(tick); };
@@ -299,6 +311,10 @@ const diag = page => page.evaluate(async () => {
             if (lastRound && lastRound.end && !lastRound.next && h.gs === 'PRE_ROLL') {
                 lastRound.next = { turns: h.turns, ap: h.ap };
                 log(`after the round: turn ${h.turns}, seat ${h.ap} up (winner ${lastRound.winner}, round opened at turn ${lastRound.turns})`);
+                if (lastRound.winner >= 0 && h.ap !== lastRound.winner) {
+                    const fl = await host.evaluate(() => (window.__flow || []).slice(-40)).catch(() => []);
+                    log('host flow (gs|ap|lastMinigameWinner|modal|mgContext):\n    ' + fl.join('\n    '));
+                }
             }
 
             // Stall watch: a signature of everything that moves, outside minigames.

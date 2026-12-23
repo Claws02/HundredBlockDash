@@ -135,7 +135,7 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
             const type = forced || N.pickGame(3);
             if (!type) return null;
             window.__mgWinner = undefined;
-            N.hostRun(type, [0, 1], (w, table) => { window.__mgTable = table; window.__mgWinner = w; });
+            N.hostRun(type, [0, 1], (w, table) => { window.__mgTable = table; window.__mgWinner = w; }, { award: true });   // the round's own game pays its places, as GameController's does
             return { type, seats: [0, 1], seat: S.localSeat };
         }, process.env.QA_GAME || null);
         ok('there is a game that can be played across phones', !!started,
