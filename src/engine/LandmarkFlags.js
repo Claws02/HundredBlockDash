@@ -20,6 +20,7 @@
 
 import { state } from '../core/GameState.js';
 import * as Landmarks from '../core/Landmarks.js';
+import { authoredHex, linMaterial } from './BoardLook.js';
 
 const POLE_H = 6.6;          // the pole's height
 const FLAG_W = 2.6, FLAG_H = 1.6;
@@ -98,15 +99,33 @@ function _build(id, at) {
     grp.add(ring);
     grp.traverse(o => { o.castShadow = false; o.receiveShadow = false; });
     grp.userData = { landmark: id };
-    return { grp, flag, ring, flagMat, ringMat, seat: null, y: LOW_Y, anim: null };
+    return { grp, flag, ring, flagMat, ringMat, fin, seat: null, y: LOW_Y, anim: null, ringT: -1, pulse: -1 };
 }
 
-function _paint(f, seat) {
+function _paint(f, seat, grow) {
     f.seat = typeof seat === 'number' ? seat : null;
     const c = _colorOf(f.seat);
     f.flagMat.color.setHex(c);
     f.ringMat.color.setHex(c);
+    // Straight into the linear look (BoardLook), as every other material on the
+    // board is, so a repainted flag is never one frame (or one pass) too bright
+    // and reads back as the colour it was painted.
+    linMaterial(f.flagMat); linMaterial(f.ringMat);
     f.ring.visible = f.seat !== null;
+    // A new owner's ring spreads out from the pole rather than appearing.
+    f.ringT = grow && f.ring.visible ? 0 : -1;
+    f.ring.scale.setScalar(f.ringT >= 0 ? 0.2 : 1);
+    f.ringMat.opacity = 0.85;
+}
+
+/**
+ * The landmark just took money (a toll, a takeover, its rent): the finial
+ * flashes and the ring brightens and swells once, so the eye goes to the flag
+ * the coins went to. Nothing new is made; it rides on tick().
+ */
+export function pulse(id) {
+    const f = _flags.get(id);
+    if (f && !_calm()) f.pulse = 0;
 }
 
 function _place(f, y) { f.y = y; f.flag.position.y = y; }
@@ -140,11 +159,11 @@ export function set(id, seat, animate = true) {
     const f = _flags.get(id);
     if (!f) return;
     const to = typeof seat === 'number' ? seat : null;
-    if (!animate || _calm()) { f.anim = null; _paint(f, to); _place(f, to === null ? LOW_Y : TOP_Y); return; }
+    if (!animate || _calm()) { f.anim = null; _paint(f, to, false); _place(f, to === null ? LOW_Y : TOP_Y); return; }
     // Somebody else's flag comes down first; a pale (nobody's) one just
     // changes colour at the foot of the pole and goes up.
     f.anim = { to, phase: f.seat !== null && f.seat !== to ? 'lower' : 'raise', from: f.y, t: 0 };
-    if (f.anim.phase === 'raise') { _paint(f, to); f.anim.from = Math.min(f.y, LOW_Y); _place(f, f.anim.from); }
+    if (f.anim.phase === 'raise') { _paint(f, to, true); f.anim.from = Math.min(f.y, LOW_Y); _place(f, f.anim.from); }
 }
 
 /** Per frame, from the renderer. `live`: the wave may move. Allocates nothing. */
@@ -153,13 +172,27 @@ export function tick(dt, live) {
     if (live) _waveU.value += dt;
     if (!(dt > 0)) return;
     for (const f of _flags.values()) {
+        if (f.ringT >= 0) {
+            f.ringT += dt;
+            const k = Math.min(1, f.ringT / 0.7), e = 1 - Math.pow(1 - k, 3);
+            f.ring.scale.setScalar(0.2 + 0.8 * e);
+            if (k >= 1) f.ringT = -1;
+        }
+        if (f.pulse >= 0) {
+            f.pulse += dt;
+            const k = Math.min(1, f.pulse / 0.6), b = Math.sin(k * Math.PI);
+            f.fin.scale.setScalar(1 + 0.9 * b);
+            if (f.ringT < 0) f.ring.scale.setScalar(1 + 0.18 * b);
+            f.ringMat.opacity = 0.85 + 0.15 * b;
+            if (k >= 1) { f.pulse = -1; f.fin.scale.setScalar(1); f.ringMat.opacity = 0.85; if (f.ringT < 0) f.ring.scale.setScalar(1); }
+        }
         const a = f.anim;
         if (!a) continue;
         a.t += dt;
         if (a.phase === 'lower') {
             const k = Math.min(1, a.t / LOWER_S);
             _place(f, a.from + (LOW_Y - a.from) * k);
-            if (k >= 1) { _paint(f, a.to); a.phase = 'raise'; a.from = LOW_Y; a.t = 0; }
+            if (k >= 1) { _paint(f, a.to, true); a.phase = 'raise'; a.from = LOW_Y; a.t = 0; }
         } else {
             const k = Math.min(1, a.t / RAISE_S), e = k * k * (3 - 2 * k);
             const top = a.to === null ? LOW_Y : TOP_Y;
@@ -181,7 +214,10 @@ export function flagTop(id, out) {
 /** QA: [{ node, seat, color, y, raised, ring, moving }]. */
 export function qaInfo() {
     const out = [];
-    for (const [id, f] of _flags) out.push({ node: id, seat: f.seat, color: f.flagMat.color.getHex(), y: +f.y.toFixed(2),
-        raised: f.y > TOP_Y - 0.05, ring: f.ring.visible, moving: !!f.anim, shown: !!(_root && _root.parent) });
+    // The colour as authored: the linear look (BoardLook) converts a material's
+    // colour in place, so reading it back gives the linear value.
+    for (const [id, f] of _flags) out.push({ node: id, seat: f.seat, color: authoredHex(f.flagMat), y: +f.y.toFixed(2),
+        raised: f.y > TOP_Y - 0.05, ring: f.ring.visible, moving: !!f.anim, shown: !!(_root && _root.parent),
+        ringScale: +f.ring.scale.x.toFixed(2), pulsing: f.pulse >= 0, pole: (() => { const v = new THREE.Vector3(); f.grp.children[0].getWorldPosition(v); return [+v.x.toFixed(2), +v.z.toFixed(2)]; })() });
     return out;
 }

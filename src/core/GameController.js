@@ -705,6 +705,8 @@ export function startPreRoll() {
                 // The camera glides to them; once it is there, a beat, then the drag.
                 Fx.play('follow', { seat: w.seat }, () => Director.hold('PASS_RESUME', () => {
                     if (!state.gameStarted) return;
+                    // The water breaks over them where they stood, then drags them.
+                    Fx.play('isles', { splash: wp.pos });
                     wp.pos = w.to;
                     wp._lastDistrictEntered = null;
                     Fx.play('forcedTravel', { seat: w.seat, to: w.to, path: w.path, style: 'drag' },
@@ -1127,6 +1129,7 @@ function _checkPassThroughShop(player, nodeId, stepsLeft, continueMove) {
                     line: `${player.name}\u2019s flag goes up.`, color: Landmarks.hexOf(player.id) }, next);
             } else {
                 const r = Landmarks.payToll(player, nodeId, false);
+                if (r.paid > 0) Fx.play('landmarkCoins', { node: nodeId, seat: player.id, owner: r.owner, amount: r.paid });
                 const owner = state.players[r.owner];
                 UIManager.animateCoinDisplay(player.id, player.coins);
                 if (owner) UIManager.animateCoinDisplay(owner.id, owner.coins);
@@ -1229,7 +1232,7 @@ function _onLand(player) {
         const chest = Tide.claimTreasure(player.pos);
         if (chest) {
             earnCoins(player, chest);
-            Fx.play('isles', { treasure: null });
+            Fx.play('isles', { treasure: null, treasureHow: 'claim' });
             Fx.play('coinPop', { node: player.pos, seat: player.id, big: true });
             UIManager.toast(`🪙 ${player.name} found the treasure chest: +${chest} coins!`, '#fbbf24', { urgent: true });
             UIManager.animateCoinDisplay(player.id, player.coins);
@@ -1713,11 +1716,14 @@ export function resolveSpaceEffect(p, spaceType, space) {
             }
             if (k === 'own') return `${I.icon} Your ${I.name}. Rivals pay you to pass it, and it pays you every round.`;
             const r = Landmarks.payToll(p, p.pos, true);
+            if (r.paid > 0) Fx.play('landmarkCoins', { node: p.pos, seat: p.id, owner: r.owner, amount: r.paid });
             const o = state.players[r.owner];
             let msg = r.blocked ? `${I.icon} ${o.name}\u2019s ${I.name}: toll blocked!` : `${I.icon} ${o.name}\u2019s ${I.name}: -${r.paid} toll.`;
             if (p.isBot) {
                 if (Landmarks.botTakesOver(p, p.pos)) {
+                    const was = Landmarks.ownerOf(p.pos);
                     const t = Landmarks.takeOver(p, p.pos);
+                    if (t) Fx.play('landmarkCoins', { node: p.pos, seat: p.id, owner: was, amount: t.price });
                     Fx.play('landmarkFlag', { node: p.pos, seat: p.id });
                     msg += ` Bought it for ${t.price}!`;
                 }
@@ -1963,7 +1969,9 @@ export function landmarkOfferBuy() {
     const id = _pendingLandmarkNode; _pendingLandmarkNode = null;
     if (id && p && Landmarks.canTakeOver(p, id)) {
         const from = state.players[Landmarks.ownerOf(id)];
+        const was = Landmarks.ownerOf(id);
         const t = Landmarks.takeOver(p, id);
+        if (t) Fx.play('landmarkCoins', { node: id, seat: p.id, owner: was, amount: t.price });
         if (t) {
             Fx.play('landmarkFlag', { node: id, seat: p.id });
             UIManager.toast(`\uD83D\uDEA9 ${p.name} bought the ${Landmarks.info(id).name} from ${from ? from.name : 'its owner'} for ${t.price}.`, Landmarks.hexOf(p.id));
@@ -2380,7 +2388,7 @@ function _onRoundEnd() {
         const rent = Landmarks.payRent();
         if (rent.length) {
             const by = {};
-            rent.forEach(r => { by[r.seat] = (by[r.seat] || 0) + r.amount; });
+            rent.forEach(r => { by[r.seat] = (by[r.seat] || 0) + r.amount; Fx.play('landmarkCoins', { node: r.node, seat: null, owner: r.seat, amount: r.amount }); });
             UIManager.toast('\uD83D\uDEA9 Landmark rent: ' + Object.entries(by).map(([s, n]) => `${state.players[s].name} +${n}`).join(', '), '#fbbf24');
             UIManager.updateUI();
         }

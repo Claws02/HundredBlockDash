@@ -134,6 +134,25 @@ const FX = {
     // treasure: node id or null, animate }. Any key left out is left alone.
     boatRide:     (a, done) => Renderer.boatRide(_seat(a.seat), a.to, done || (() => {})),
     // A landmark changes hands: { node, seat (or null), animate }.
+    // Money and a landmark: { node, seat (who pays; null for rent), owner, amount }.
+    // A toll or a takeover: coins arc from the payer's token up to the flag,
+    // which flashes as they land. Rent: coins rise off the flag for its owner.
+    landmarkCoins: (a, done) => {
+        const top = Renderer.landmarkFlagTop(a.node);
+        const payer = typeof a.seat === 'number' ? _seat(a.seat) : null;
+        if (!top) { done && done(); return; }
+        if (payer && payer.mesh) {
+            Renderer.tokenReact(payer, 'flinch', 0.2);
+            SetPieces.coinTransfer(payer.mesh.position.clone().setY(1.4), top, a.amount || 3, 0.85, () => {
+                Renderer.landmarkPulse(a.node);
+                if (typeof a.owner === 'number') Renderer.tokenReact(_seat(a.owner), 'cheer', 0.2);
+            });
+        } else {
+            Renderer.landmarkPulse(a.node);
+            SetPieces.coinTransfer(top.clone(), top.clone().add(new THREE.Vector3(0, 3.2, 0)), a.amount || 2, 0.7);
+        }
+        done && done();
+    },
     landmarkFlag: (a, done) => { Renderer.landmarkFlag(a.node, typeof a.seat === 'number' ? a.seat : null, a.animate !== false); done && done(); },
     isles:        (a, done) => {
         const I = Renderer.isles();
@@ -141,7 +160,8 @@ const FX = {
             const anim = a.animate !== false;
             if (a.tide) I.setTide(a.tide, anim);
             if (typeof a.day === 'number') I.setDayPhase(a.day, anim);
-            if ('treasure' in a) I.showTreasure(a.treasure || null);
+            if (a.splash) I.splash(a.splash);
+            if ('treasure' in a) I.showTreasure(a.treasure || null, anim ? (a.treasureHow || (a.treasure ? 'rise' : 'sink')) : 'snap');
         }
         done && done();
     },

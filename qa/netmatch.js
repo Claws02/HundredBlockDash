@@ -42,6 +42,9 @@ const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
 const FULL = process.env.QA_FULL === '1';
 const BUDGET_S = parseInt(process.env.QA_BUDGET || (FULL ? '7200' : '3000'), 10);
 const STALL_MS = 20000;
+// QA_MAP=tidal_isles plays the same match on Tidal Isles (forks with the tide,
+// the boat, landmarks and their takeover card, the chest).
+const MAP = process.env.QA_MAP || 'city_circuit';
 
 const pass = [], fail = [], notes = [];
 const ok = (n, c, d) => (c ? pass : fail).push(`${n}${d ? ` — ${d}` : ''}`);
@@ -91,6 +94,18 @@ async function newPage(ctx, label, errors) {
             }
             if (vis('minigame-layer') && document.querySelector('#minigame-layer canvas')) a.play = true;
         }, 100);
+        // A trace of the flow (state, whose turn, the round winner held for the
+        // next turn, which modal is up), kept on change, so "who went first
+        // after the round" can be read back when it goes wrong.
+        window.__flow = [];
+        import('/src/core/GameState.js').then(({ state: S }) => {
+            let last = '';
+            setInterval(() => {
+                const m = [...document.querySelectorAll('.modal-box')].find(b => b.style.display === 'block');
+                const k = `${S.gameState}|${S.activePlayer}|${S.lastMinigameWinner}|${m ? m.id : ''}|${S.mgContext || ''}|${S.totalTurns}`;
+                if (k !== last) { last = k; window.__flow.push(`${Math.round(performance.now() / 100) / 10}s ${k}`); if (window.__flow.length > 80) window.__flow.shift(); }
+            }, 50);
+        });
         window.__gclock = 0;
         let last = performance.now();
         const tick = now => { window.__gclock += Math.min((now - last) / 1000, 0.1); last = now; requestAnimationFrame(tick); };
@@ -196,10 +211,10 @@ const diag = page => page.evaluate(async () => {
         await host.waitForFunction(() => !document.getElementById('btn-lobby-start').disabled, null, { timeout: 15000 });
         await host.click('#btn-lobby-start');
         await host.waitForSelector('#map-select', { state: 'visible', timeout: 10000 });
-        await host.click('[data-map-id="city_circuit"]');
+        await host.click(`[data-map-id="${MAP}"]`);
         await host.click('[data-city-rounds="6"]');
         await host.click('#btn-map-confirm');
-        log(`room ${code}, City Circuit 6 rounds started`);
+        log(`room ${code}, ${MAP} 6 rounds started`);
 
         // ---- boot: past the flyover and the briefing --------------------------
         const bootEnd = Date.now() + 240000;
@@ -295,7 +310,19 @@ const diag = page => page.evaluate(async () => {
             const lastRound = rounds[rounds.length - 1];
             if (lastRound && lastRound.end && !lastRound.next && h.gs === 'PRE_ROLL') {
                 lastRound.next = { turns: h.turns, ap: h.ap };
-                log(`after the round: turn ${h.turns}, seat ${h.ap} up (winner ${lastRound.winner}, round opened at turn ${lastRound.turns})`);
+                // The round's end is noticed from the screens, two quiet polls
+                // later; on a slow runner the host can already have played the
+                // winner's turn by then. Read the first roll after the round's
+                // result off the host's own flow trace instead.
+                const fl = await host.evaluate(() => (window.__flow || []).slice()).catch(() => []);
+                const ack = fl.map(x => x.split(' ')[1] || '').reduce((at, k, i) => (k.startsWith('MINIGAME_ACK|') ? i : at), -1);
+                const nxt = ack >= 0 ? fl.slice(ack).map(x => (x.split(' ')[1] || '').split('|')).find(f => f[0] === 'PRE_ROLL') : null;
+                if (nxt) lastRound.next = { turns: +nxt[5], ap: +nxt[1], from: 'trace' };
+                log(`after the round: turn ${lastRound.next.turns}, seat ${lastRound.next.ap} up (winner ${lastRound.winner}, round opened at turn ${lastRound.turns}; ${lastRound.next.from || 'sampled'})`);
+                if (lastRound.winner >= 0 && lastRound.next.ap !== lastRound.winner) {
+                    const fl = await host.evaluate(() => (window.__flow || []).slice(-40)).catch(() => []);
+                    log('host flow (gs|ap|lastMinigameWinner|modal|mgContext):\n    ' + fl.join('\n    '));
+                }
             }
 
             // Stall watch: a signature of everything that moves, outside minigames.
@@ -392,9 +419,17 @@ const diag = page => page.evaluate(async () => {
             after.length > 0 && after.every(r => r.next.turns === r.turns && r.next.ap === r.winner),
             JSON.stringify(rounds.map(r => ({ kind: r.kind, opened: r.turns, winner: r.winner, next: r.next }))));
         const last = rounds[rounds.length - 1];
+        // From the host's own trace: once the last minigame's result is up, the
+        // next thing is the end of the match, never another roll. (Judged from
+        // the screens alone, a duel that ran into the final round on a slow
+        // runner read as one long round that opened a turn early.)
+        const flowEnd = await host.evaluate(() => (window.__flow || []).slice()).catch(() => []);
+        const keys = flowEnd.map(x => ((x.split(' ')[1] || '').split('|')[0]));
+        const lastAck = keys.lastIndexOf('MINIGAME_ACK');
+        const afterAck = lastAck >= 0 ? keys.slice(lastAck) : [];
         ok('no turn starts after the final round',
-            !!last && winSeen.every(Boolean) && fin[0].turns === last.turns && fin[0].gs !== 'PRE_ROLL',
-            last ? `final round opened at turn ${last.turns}; host now turn ${fin[0].turns}, ${fin[0].gs}` : 'no round');
+            winSeen.every(Boolean) && lastAck >= 0 && !afterAck.includes('PRE_ROLL') && !afterAck.includes('ROLLING') && fin[0].gs !== 'PRE_ROLL',
+            `after the last result: ${[...new Set(afterAck)].join(' > ')}; host now turn ${fin[0].turns}, ${fin[0].gs}` + (last ? `; last screen-read round opened at turn ${last.turns}` : ''));
         ok('the host reaches the end of the match', !!hostOverAt || fin[0].gs === 'GAME_OVER',
             `host ${fin[0].gs}, round ${fin[0].round}/${fin[0].rounds}`);
         ok('the match-end screen appears on both pages', winSeen.every(Boolean),

@@ -105,6 +105,15 @@ export function snapshot(state) {
         // but the effect is a one-off: a client that joined late, or replayed a
         // dropped frame, needs the standing fact as well.
         starNode: state.starNode || null,
+        // Tidal Isles. Whose flag is on each landmark, where the chest is, and
+        // which round's tide has been shown. The flags and the chest are also
+        // played as effects, but an effect is a one-off: a phone that joined
+        // late, rejoined or missed a frame needs the standing facts to draw the
+        // board, to price a fork (a rival's landmark costs a toll) and to know
+        // the chest is there at all.
+        lm: state.landmarks ? { ...state.landmarks } : null,
+        tt: state.tideTreasure || null,
+        ts: typeof state.tideShown === 'number' ? state.tideShown : -1,
         // Bonus awards (src/core/Awards.js): drawn and paid on the host, so
         // every phone reveals the same two with the same winners.
         // The board event in play this round (src/core/BoardEvents.js), picked
@@ -202,5 +211,6 @@ export function signature(snap) {
         snap.buddy && [snap.buddy.nodeId, snap.buddy.roundsLeft],
         snap.bounties.map(b => [b.id, b.prog.join('/')]),
         snap.ov.join('|'),
+        snap.lm ? Object.entries(snap.lm).sort().join(';') : '', snap.tt || '', snap.ts,
     ]);
 }

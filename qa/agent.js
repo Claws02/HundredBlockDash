@@ -310,6 +310,11 @@ window.__QA = (function () {
             const b = Math.random() < 0.8 ? byId('btn-star-buy') : byId('btn-star-skip');
             return tap(b, 'star offer') && 'STAR_OFFER';
         }
+        // Tidal Isles' takeover card: weighted to BUY for the same reason.
+        if (visId('landmark-offer-modal')) {
+            const b = Math.random() < 0.7 ? byId('btn-lm-buy') : byId('btn-lm-skip');
+            return tap(b, 'landmark offer') && 'LANDMARK_OFFER';
+        }
         if (visId('shop-modal')) {
             const buys = [...byId('shop-items-list').querySelectorAll('.btn-buy:not([disabled])')];
             if (buys.length && Math.random() < 0.55) return tap(buys[Math.floor(Math.random() * buys.length)], 'buy') && 'BUY';
@@ -418,6 +423,22 @@ window.__QA = (function () {
             import('/src/engine/Renderer.js').then(R => R.skipFlyover()).catch(() => {});
         }, 200);
         setTimeout(() => clearInterval(iv), 120000);
+    }
+
+    // Online pages (`?net=local`) come in through the lobby, not startRun, so
+    // they never got the skip above: since the tour waits for a tap (Dec 21),
+    // every net probe sat on the host's first stop until it timed out. Watch
+    // for the tour for the life of the page and end it the same way.
+    if (/[?&]net=local/.test(location.search)) {
+        let seenAt = 0;
+        setInterval(() => {
+            const el = byId('map-tour');
+            if (!el || getComputedStyle(el).display === 'none') { seenAt = 0; return; }
+            if (!seenAt) { seenAt = Date.now(); return; }
+            if (Date.now() - seenAt < 2500) return;
+            seenAt = Date.now();
+            import('/src/engine/Renderer.js').then(R => R.skipFlyover()).catch(() => {});
+        }, 300);
     }
 
     function startRun(opts) {

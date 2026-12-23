@@ -135,7 +135,7 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
             const type = forced || N.pickGame(3);
             if (!type) return null;
             window.__mgWinner = undefined;
-            N.hostRun(type, [0, 1], (w, table) => { window.__mgTable = table; window.__mgWinner = w; });
+            N.hostRun(type, [0, 1], (w, table) => { window.__mgTable = table; window.__mgWinner = w; }, { award: true });   // the round's own game pays its places, as GameController's does
             return { type, seats: [0, 1], seat: S.localSeat };
         }, process.env.QA_GAME || null);
         ok('there is a game that can be played across phones', !!started,
@@ -285,9 +285,14 @@ const gs = page => page.evaluate(async () => (await import('/src/core/GameState.
                     && (firstOf(list, 'COINS') < 0 || f < firstOf(list, 'COINS'));
             }),
             JSON.stringify(shown.map(list => list.filter(b => b.kicker === 'FINAL SCORE').map(b => b.margin))));
+        // The in-page record is sampled, and on a slow runner it can miss the
+        // switch to the coins screen on one page; the rows read off that page's
+        // scoreboard (above) are the other witness to the same screen.
+        const coinsSeen = (list, i) => list.some(b => b.kicker === 'COINS' && b.rows.length === 2 && b.rows.some(r => /🪙/.test(r)))
+            || ((boards[i] && boards[i].rows) || []).filter(r => /🪙/.test(r.score || '')).length === 2;
         ok('a coins screen follows on both devices',
-            shown.every(list => list.some(b => b.kicker === 'COINS' && b.rows.length === 2 && b.rows.some(r => /🪙/.test(r)))),
-            JSON.stringify(shown.map(list => list.filter(b => b.kicker === 'COINS').map(b => b.rows))));
+            shown.every(coinsSeen),
+            JSON.stringify(shown.map(list => list.filter(b => b.kicker === 'COINS').map(b => b.rows))) + ' rows ' + JSON.stringify(boards.map(b => (b.rows || []).map(r => r.score))));
         await host.screenshot({ path: path.join(__dirname, 'shot-netmg-coins.png') });
 
         // ---- and the round LETS GO ------------------------------------------

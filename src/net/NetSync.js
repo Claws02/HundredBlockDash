@@ -40,6 +40,7 @@ import * as ReadyGate from './ReadyGate.js';
 import { cleanName } from './PlayerName.js';
 import * as BoardEventsUI from '../ui/BoardEventsUI.js';
 import * as BoardEvents from '../core/BoardEvents.js';
+import * as Tide from '../core/Tide.js';
 
 const SNAP_HZ = 20;
 
@@ -228,6 +229,9 @@ function _apply(s) {
     // Players
     _syncPlayers(s.p);
 
+    // Tidal Isles
+    _syncIsles(s);
+
     if (tilesChanged) Renderer.updateSingleTile();
     _reconcile(s);
     UIManager.updateUI();
@@ -322,6 +326,41 @@ function _hideIfStale(id, shouldBeGone) {
     if (!el || el.style.display === 'none' || getComputedStyle(el).display === 'none') return;
     const closer = CLOSERS[id];
     if (closer) closer(); else el.style.display = 'none';
+}
+
+// Tidal Isles' standing facts: the landmarks' owners, the chest and the tide.
+// The host plays each change as an effect (the flag going up, the chest washing
+// up, the water rising), and those replay here. This is the way back to the
+// truth for a phone that missed one: a late join, a rejoin, a dropped frame. It
+// only ever puts right what is WRONG, and never while an effect is still
+// playing it out, so it does not fight the animation.
+let _islesFix = null;
+function _syncIsles(s) {
+    if (!('lm' in s)) return;
+    state.landmarks = s.lm ? { ...s.lm } : {};
+    state.tideTreasure = s.tt || null;
+    if (typeof s.ts === 'number') state.tideShown = s.ts;
+    // Give the effects a moment to land before checking the picture.
+    if (_islesFix) return;
+    _islesFix = setTimeout(() => {
+        _islesFix = null;
+        try {
+            const F = Renderer.landmarkFlags && Renderer.landmarkFlags();
+            if (F) for (const f of F.qaInfo()) {
+                const want = typeof state.landmarks[f.node] === 'number' ? state.landmarks[f.node] : null;
+                if (f.seat !== want && !f.moving) Renderer.landmarkFlag(f.node, want, false);
+            }
+            const I = Renderer.isles && Renderer.isles();
+            if (I) {
+                const q = I.qaInfo();
+                if (!q.chestAnim && (!!state.tideTreasure) !== q.chest) I.showTreasure(state.tideTreasure || null, 'snap');
+                if (state.tideShown >= 0) {
+                    const want = Tide.levelFor(state.tideShown);
+                    if (q.tide !== want && q.tideStill) I.setTide(want, false);
+                }
+            }
+        } catch (e) { /* the board may be mid-rebuild; the next snapshot tries again */ }
+    }, 2600);
 }
 
 function _syncPlayers(list) {
