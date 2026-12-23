@@ -114,7 +114,12 @@ export const DISTRICT_DOMINANCE_BONUS  = 15;
 export const FULL_CIRCUIT_BONUSES     = [25, 15, 8]; // diminishing per circuit
 export const CONTRACT_COUNT           = 3;
 export const MAX_ALLIES               = 2;
-export const ALLY_TURNS               = 3; // turns before an ally expires
+// Turns a won buddy stays, counted in its HOLDER's own turns (the turn it was
+// won on doesn't count). Was 3, which was gone before a power had paid twice;
+// Caleb (Dec 21): "optimize this to make people want buddies".
+export const ALLY_TURNS               = 5;
+// The Banker's round-end interest: 1 coin for every BANKER_PER held (was 10).
+export const BANKER_PER               = 5;
 export const DUEL_BET_OPTIONS         = [1, 3, 5, 8, 10];
 // Landing on a DUEL hands you a stake before the bet is set. Without it a
 // player on zero coins met a bet screen with every option disabled and no way
@@ -225,25 +230,29 @@ export const ALLIES = {
     cabbie:    {
         icon: '🚕', name: 'The Cabbie',
         powerType: 'active',
-        desc: 'Once per round, ride to any junction — change districts for free.',
+        desc: 'Once per round, ride to any junction for free — change districts without walking.',
+        example: 'Tap 🚕 before you roll to hop to a fork anywhere on the board.',
         turns: ALLY_TURNS,
     },
     vendor:    {
         icon: '🌮', name: 'Street Vendor',
         powerType: 'coin_bonus',
         desc: '+2 extra coins every time you land on a coin space.',
+        example: 'A coin space pays 5 instead of 3. A big coin space pays 10.',
         turns: ALLY_TURNS,
     },
     banker:    {
         icon: '💼', name: 'The Banker',
         powerType: 'interest',
-        desc: 'At each round end, collect 1 coin for every 10 you are holding.',
+        desc: `At each round end, collect 1 coin for every ${BANKER_PER} you are holding.`,
+        example: `Holding 23 coins? +${Math.floor(23 / BANKER_PER)} at every round end.`,
         turns: ALLY_TURNS,
     },
     bodyguard: {
         icon: '🦺', name: 'The Bodyguard',
         powerType: 'shield_all',
         desc: 'Blocks your next 3 hits — coin losses and Anchor traps alike.',
+        example: 'A fine, a trap or an Anchor costs one block instead of your coins.',
         turns: ALLY_TURNS,
         shieldCharges: 3,
     },
@@ -251,6 +260,7 @@ export const ALLIES = {
         icon: '📈', name: 'The Investor',
         powerType: 'contract_x2',
         desc: 'The first Bounty you claim each round pays double.',
+        example: 'A 12-coin Bounty pays 24 — once every round.',
         turns: ALLY_TURNS,
     },
 };
@@ -346,6 +356,8 @@ export const SPACE_META = {
     plinth:      { ic: '⭐', n: 'TERRITORY OFFICE', e: 0x2a2000, c: 0xfbbf24, geo: null      },
     // Tidal Isles: Lantern Rock, the lighthouse in the middle of the lagoon.
     lighthouse:  { ic: '🗼', n: 'LANTERN ROCK',   e: 0x0a2a30, c: 0x22d3ee, geo: null         },
+    // Tidal Isles: an island's landmark, claimed by passing it (core/Landmarks.js).
+    landmark:    { ic: '🚩', n: 'LANDMARK',       e: 0x2a1a08, c: 0xfbbf24, geo: null         },
 };
 
 export const SPACE_DESCS = {
@@ -370,6 +382,9 @@ export const SPACE_DESCS = {
     hq:          'District HQ! First visit: +15 coins. Revisit: +5 coins.',
     duel:        'DUEL! Take 3 coins to ante up, set a bet, then compete in a minigame. Winner takes the pot!',
     lighthouse:  'Lantern Rock. The keeper pays you for the walk out \u2014 +10 coins \u2014 and the lighthouse boat takes you to any island.',
+    // The numbers live with the map (maps/tidal_isles.js LANDMARKS); the
+    // landing card says them through Landmarks.describe().
+    landmark:    'A landmark. Pass it first to plant your flag. Rivals pay you a toll to pass or land on it, and it pays you every round.',
     plinth:      'A Territory Office. If the Sheriff\u2019s Star is here and you can post the bond, it is yours \u2014 passing is enough, you do not have to land on it.',
     start:       'Back at the start of the City Ring Road.',
     finish:      'The Crown. Reach it for the finish bonus — but the most coins still wins.',
@@ -713,7 +728,8 @@ export const HQ_META = {
     mine: { name: 'Cinder Office',        icon: '⛏️' },
     ranch:{ name: 'Longhorn Office',      icon: '🐎' },
     bad:  { name: 'Boot Hill Office',     icon: '🏜️' },
-    // Tidal Isles: each island's Harbour is its HQ.
+    // Tidal Isles has no HQs (its landmarks replaced them, core/Landmarks.js);
+    // these names are only for a map view or win chip that asks by region.
     palm:  { name: 'Palm Cove Harbour',     icon: '🌴' },
     reef:  { name: 'Coral Reef Harbour',    icon: '🪸' },
     wreck: { name: 'Shipwreck Harbour',     icon: '🏴‍☠️' },

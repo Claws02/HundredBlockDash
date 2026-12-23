@@ -216,6 +216,9 @@ window.__QA = (function () {
             if (b) return tap(b, 'ally arrival') && 'ALLY_ARRIVAL';
         }
 
+        // 3a'. BUDDY WON card — a person's holds until tapped.
+        if (visId('buddy-won') && vis(byId('btn-buddy-won'))) return tap(byId('btn-buddy-won'), 'buddy won') && 'BUDDY_WON';
+
         // 3b. City briefing (shown once, before the first roll)
         if (visId('city-briefing')) {
             // Take the map tour some of the time so that path gets exercised too.
@@ -229,6 +232,9 @@ window.__QA = (function () {
         // the Cabbie's teleport picker still uses the card overlay.
         if (visId('junction-layer')) {
             const arrows = [...byId('junction-arrows').querySelectorAll('[data-node]')];
+            // A tap previews a road; GO takes it (ui/ForkChoice.js).
+            const go = byId('btn-junction-go');
+            if (go && !go.hidden && vis(go) && Math.random() < 0.85) return tap(go, 'junction go') && 'BRANCH';
             if (arrows.length) {
                 if (Math.random() < 0.15 && vis(byId('btn-junction-map'))) {
                     return tap(byId('btn-junction-map'), 'junction scout') && 'JUNCTION_MAP';

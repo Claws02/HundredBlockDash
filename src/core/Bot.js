@@ -15,6 +15,7 @@ import { state } from './GameState.js';
 import * as Targeting from './Targeting.js';
 import { ITEMS, DISTRICT_SHOPS, MAX_INV, MAX_ALLIES, DUEL_BET_OPTIONS } from '../config/GameConfig.js';
 import * as Renderer from '../engine/Renderer.js';
+import * as Landmarks from './Landmarks.js';
 import * as ActiveMap from '../config/ActiveMap.js';
 import * as Stars from './Stars.js';
 
@@ -140,6 +141,9 @@ function _branchScore(player, opt) {
     s += ActiveMap.botBias()[dist] || 0;
     // Tidal Isles: a chest washed up on the sandbars is worth the wade.
     if (opt.tidal && state.tideTreasure) s += 3;
+    // ...and a landmark to claim (or to buy from a rival) is worth the road;
+    // a rival's toll is worth avoiding when the roads are otherwise even.
+    s += Landmarks.botRouteTerm(player, opt.nodeId, profile().smart);
     return s;
 }
 

@@ -38,6 +38,7 @@ export const FEATURE_DEFAULTS = Object.freeze({
     realms:       false,   // per-space biome re-skinning (linear boards)
     routeChoice:  true,    // junctions ask which way
     tide:         false,   // the tide turns every round (Tidal Isles, src/core/Tide.js)
+    landmarks:    false,   // claimable landmarks with tolls (Tidal Isles, src/core/Landmarks.js)
 });
 
 export const FEATURE_KEYS = Object.keys(FEATURE_DEFAULTS);

@@ -69,6 +69,8 @@ export function makePlayer(id) {
         cabbieUsedThisRound: false,
         _lastDistrictEntered: null,
         awardStats: { hazardsHit: 0, spacesMoved: 0, coinsSpent: 0 },
+        // Tidal Isles' landmarks (core/Landmarks.js): flags planted, tolls taken in.
+        landmarkClaims: 0, landmarkTolls: 0, landmarkTakeovers: 0,
     };
 }
 
@@ -198,6 +200,8 @@ export const state = {
     tideShown:           -1,
     tideTreasure:        null,
     tideTreasureLast:    null,
+    // Tidal Isles' landmarks (Landmarks.js): { nodeId: seat } for each one held.
+    landmarks:           {},
     allySpawnCountdown:  0,     // turns until next buddy spawns (0 = spawn now)
     // Set when a buddy lands on the board at the close of a round; consumed by
     // maybeTriggerMinigame(), which waits for the player to press through the
@@ -260,6 +264,7 @@ export function resetPlayers() {
         p.cabbieUsedThisRound = false;
         p._lastDistrictEntered = null;
         p.awardStats = { hazardsHit: 0, spacesMoved: 0, coinsSpent: 0 };   // src/core/Awards.js
+        p.landmarkClaims = 0; p.landmarkTolls = 0; p.landmarkTakeovers = 0;   // src/core/Landmarks.js
     });
     state.matchSeed          = Math.floor(Math.random() * 0x7fffffff) >>> 0;   // src/core/MatchRng.js
     state.bonusAwards        = null;   // drawn at the end (src/core/Awards.js)
@@ -282,6 +287,7 @@ export function resetPlayers() {
     state.tideShown          = -1;
     state.tideTreasure       = null;
     state.tideTreasureLast   = null;
+    state.landmarks          = {};
     state.allySpawnCountdown = 0;
     state.pendingAllyReveal  = null;
     state.pendingBuddyDeparture = null;

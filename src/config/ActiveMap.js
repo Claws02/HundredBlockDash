@@ -52,6 +52,7 @@ export function isHub(key)    { return !!key && key === active().hub; }
 // per-map surface src/core/Stars.js reads — it never imports a map file.
 export function stars()       { return active().stars || null; }
 export function tide()        { return active().tide || null; }
+export function landmarks()   { return active().landmarks || null; }
 export function plinths()     { return active().stars?.plinths || []; }
 
 // The final score, as the map defines it: { value, tiebreak: [...] }. City and

@@ -35,10 +35,30 @@ export const REGION_NAMES = {
     lagoon: 'the Sandbars',
 };
 
-// The four islands are the regions a lap goes round (their Harbours are the
-// HQs). The sandbars are their own region but not one of the four: the circuit
-// bonus asks for the four Harbours, the same as City's four HQs.
+// The four islands are the regions a lap goes round. The sandbars are their own
+// region but not one of the four. There are no HQs on this board and no circuit
+// bonus: each island has a LANDMARK you claim instead (below, core/Landmarks.js).
 export const REGION_KEYS = ['palm', 'reef', 'wreck', 'peak'];
+
+// ---- Landmarks (core/Landmarks.js, docs/TIDAL_ISLES.md §4b) -----------------
+// Caleb, Dec 21: "district hq" doesn't make sense here; he wants somewhere on
+// the map players want to go, but not Mario Party's Star. Each island's
+// landmark (<isle>_5) takes the flag of whoever passes it first. Every number
+// of the rule is here, in one place, so it is easy to tune.
+export const LANDMARKS = {
+    claim:     5,   // passing or landing on an unclaimed landmark: your flag, +5
+    passToll:  3,   // a rival walking past a landmark you hold pays you 3
+    landToll:  6,   // ...landing on it pays you 6
+    takeover:  12,  // landing on a rival's landmark: pay its owner 12 and it is yours
+    botKeep:   5,   // a bot takes over only if it keeps at least this many coins
+    rent:      2,   // at each round's end every landmark pays its owner 2
+    nodes: {
+        palm_5:  { name: 'Beach Hut',  icon: '\uD83D\uDED6', isle: 'palm' },
+        reef_5:  { name: 'Reef Arch',  icon: '\uD83E\uDEB8', isle: 'reef' },
+        wreck_5: { name: 'The Wreck',  icon: '\u2693',       isle: 'wreck' },
+        peak_5:  { name: 'Volcano',    icon: '\uD83C\uDF0B', isle: 'peak' },
+    },
+};
 
 const _ISLE = {
     palm:  { name: 'Palm Cove',     icon: '\uD83C\uDF34', short: 'PALM COVE' },
@@ -75,7 +95,7 @@ G.palm_1  = { id: 'palm_1', type: 'shop', district: 'palm', shopDistrict: 'palm'
 G.palm_2  = { id: 'palm_2', type: null, district: 'palm', next: ['fk_palm'] };
 G.palm_3  = { id: 'palm_3', type: null, district: 'palm', next: ['palm_4'] };
 G.palm_4  = { id: 'palm_4', type: null, district: 'palm', next: ['palm_5'] };
-G.palm_5  = { id: 'palm_5', type: 'hq', district: 'palm', isHQ: true, next: ['br_a_0'] };
+G.palm_5  = { id: 'palm_5', type: 'landmark', district: 'palm', isLandmark: true, next: ['br_a_0'] };
 G.br_a_0  = { id: 'br_a_0', type: null, district: 'coast', next: ['br_a_1'] };
 G.br_a_1  = { id: 'br_a_1', type: null, district: 'coast', next: ['br_a_2'] };
 G.br_a_2  = { id: 'br_a_2', type: null, district: 'coast', next: ['reef_0'] };
@@ -84,7 +104,7 @@ G.reef_1  = { id: 'reef_1', type: null, district: 'reef', next: ['reef_2'] };
 G.reef_2  = { id: 'reef_2', type: null, district: 'reef', next: ['fk_reef'] };
 G.reef_3  = { id: 'reef_3', type: null, district: 'reef', next: ['reef_4'] };
 G.reef_4  = { id: 'reef_4', type: null, district: 'reef', next: ['reef_5'] };
-G.reef_5  = { id: 'reef_5', type: 'hq', district: 'reef', isHQ: true, next: ['br_b_0'] };
+G.reef_5  = { id: 'reef_5', type: 'landmark', district: 'reef', isLandmark: true, next: ['br_b_0'] };
 G.br_b_0  = { id: 'br_b_0', type: null, district: 'coast', next: ['br_b_1'] };
 G.br_b_1  = { id: 'br_b_1', type: 'shop', district: 'coast', shopDistrict: 'coast', next: ['br_b_2'] };
 G.br_b_2  = { id: 'br_b_2', type: null, district: 'coast', next: ['wreck_0'] };
@@ -93,7 +113,7 @@ G.wreck_1 = { id: 'wreck_1', type: 'shop', district: 'wreck', shopDistrict: 'wre
 G.wreck_2 = { id: 'wreck_2', type: null, district: 'wreck', next: ['fk_wreck'] };
 G.wreck_3 = { id: 'wreck_3', type: null, district: 'wreck', next: ['wreck_4'] };
 G.wreck_4 = { id: 'wreck_4', type: null, district: 'wreck', next: ['wreck_5'] };
-G.wreck_5 = { id: 'wreck_5', type: 'hq', district: 'wreck', isHQ: true, next: ['br_c_0'] };
+G.wreck_5 = { id: 'wreck_5', type: 'landmark', district: 'wreck', isLandmark: true, next: ['br_c_0'] };
 G.br_c_0  = { id: 'br_c_0', type: null, district: 'coast', next: ['br_c_1'] };
 G.br_c_1  = { id: 'br_c_1', type: null, district: 'coast', next: ['br_c_2'] };
 G.br_c_2  = { id: 'br_c_2', type: null, district: 'coast', next: ['peak_0'] };
@@ -102,7 +122,7 @@ G.peak_1  = { id: 'peak_1', type: null, district: 'peak', next: ['peak_2'] };
 G.peak_2  = { id: 'peak_2', type: null, district: 'peak', next: ['fk_peak'] };
 G.peak_3  = { id: 'peak_3', type: null, district: 'peak', next: ['peak_4'] };
 G.peak_4  = { id: 'peak_4', type: null, district: 'peak', next: ['peak_5'] };
-G.peak_5  = { id: 'peak_5', type: 'hq', district: 'peak', isHQ: true, next: ['br_d_0'] };
+G.peak_5  = { id: 'peak_5', type: 'landmark', district: 'peak', isLandmark: true, next: ['br_d_0'] };
 G.br_d_0  = { id: 'br_d_0', type: null, district: 'coast', next: ['br_d_1'] };
 G.br_d_1  = { id: 'br_d_1', type: 'start', district: 'coast', next: ['br_d_2'] };
 G.br_d_2  = { id: 'br_d_2', type: null, district: 'coast', next: ['palm_0'] };
@@ -256,13 +276,15 @@ export default {
     gateNode: null,
     gateThreshold: 15,
     tide:    TIDE,
+    landmarks: LANDMARKS,
     features: {
         bounties:      true,
         buddies:       true,
         duels:         true,
         gate:          false,
-        hqBonus:       true,
-        circuitBonus:  true,
+        hqBonus:       false,   // no HQs here: the landmarks replaced them
+        circuitBonus:  false,
+        landmarks:     true,
         stars:         false,
         roundLimit:    true,
         finishBonus:   false,

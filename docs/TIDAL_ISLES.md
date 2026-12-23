@@ -80,9 +80,19 @@ Fork to the opposite island by the lagoon: 3 + 1 + 1 = 5 steps.
 | `peak` | Smoke Peak | NW | a small volcano: the richest island, and the reds |
 | `lagoon` | the Sandbars | the four sandbars and Lantern Rock | shells (big coins) and the treasure chest |
 
-Each island has a **Harbour** (the City HQ): visit all four on one lap for the
-circuit bonus, exactly as City's HQs work, so the bounties and the bot's route
-choice carry over unchanged.
+Each island has a **landmark** on its fifth space (Beach Hut, Reef Arch, The
+Wreck, Volcano). They replace the Harbours / District HQs, which didn't fit a
+beach map. Rules (numbers in `LANDMARKS`, `tidal_isles.js`):
+
+- **Claim:** the first player to pass or land on an unowned landmark claims it,
+  +5 coins, and their flag goes up.
+- **Toll:** a rival who passes pays the owner 3; a rival who lands pays 6.
+- **Take over:** after paying the land toll, the rival may buy the landmark for
+  12 coins (a yes / NOT NOW card for people; bots buy when they'd keep 5+ coins).
+- **Rent:** at the end of each round every owner gets 2 per landmark.
+- Every claim, toll and takeover holds the token on the space with a callout,
+  like every other pass-through action. Bots value landmarks at forks.
+- The HQ and circuit bounties drop out automatically (hqBonus/circuitBonus off).
 
 ## 4. The tide
 

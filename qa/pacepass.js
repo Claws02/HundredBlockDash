@@ -4,9 +4,10 @@
 //   where the buddy is ... the game currently feels very rushed."
 //   (qa/pacing.js is the older turn-ORDER probe; this one is about holds.)
 //
-//   a. The map tour (City Circuit, Tidal Isles): each caption holds >= 3.5 s
-//      unless tapped, a tap moves on exactly one stop, SKIP ends it, there is a
-//      buddy stop, and the last stop says how you win.
+//   a. The map tour (City Circuit, Tidal Isles): a caption stays up until a
+//      tap (checked: still up after 8 s with no tap), a tap moves on exactly one
+//      stop, SKIP ends it, there is a buddy stop, and the last stop says how you
+//      win.
 //   b. The buddy chip: which buddy, where, and the right number of spaces from
 //      the player whose turn it is; it follows the turn, hides with no buddy,
 //      and stacks under the round pill / tide chip without overlapping. The
@@ -48,7 +49,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
         const pr = MT.progress();
         return { title: el.querySelector('.mt-title').textContent, line: el.querySelector('.mt-line').textContent,
                  hint: (el.querySelector('.mt-hint') || {}).textContent || '',
-                 out: el.querySelector('.mt-cap').classList.contains('mt-out'), i: pr ? pr.i : -1, n: pr ? pr.n : 0, hold: pr ? pr.hold : 0 };
+                 out: el.querySelector('.mt-cap').classList.contains('mt-out'), i: pr ? pr.i : -1, n: pr ? pr.n : 0, tapOnly: pr ? pr.tapOnly : false, up: pr ? pr.up : 0 };
     }).catch(() => null);
     const waitFor = async (fn, ms, every = 120) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await fn(); if (v) return v; await page.waitForTimeout(every); } return null; };
     const gs = () => page.evaluate(() => window.__QA.snapshot().gameState).catch(() => '');
@@ -66,22 +67,10 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
             const MT = await import('/src/engine/MapTour.js');
             return MT.buildStops().map(s => ({ kind: s[0], ...MT.captionFor(s) }));
         });
-        // Two stops left to run out on their own: how long is each caption up?
-        const natural = [];
-        let cur = first, since = Date.now();
-        while (natural.length < 2) {
-            const c = await cap();
-            if (!c) break;
-            if (c.out || c.i !== cur.i) {
-                natural.push({ title: cur.title, wall: +((Date.now() - since) / 1000).toFixed(2), hold: cur.hold });
-                const nx = await waitFor(async () => { const d = await cap(); return d ? (!d.out ? d : null) : 'gone'; }, 30000, 60);
-                if (!nx || nx === 'gone') break;
-                cur = nx; since = Date.now();
-            }
-            await page.waitForTimeout(60);
-        }
-        ok(`a ${tag}: each caption stays up >= 3.5 s when nobody taps`, natural.length === 2 && natural.every(s => s.wall >= 3.5 && s.hold >= 3.5),
-            JSON.stringify(natural));
+        // Nobody taps for 8 s: the first caption is still the one up.
+        let cur = first, moved = false;
+        { const t0 = Date.now(); while (Date.now() - t0 < 8000) { const c = await cap(); if (!c || c.out || c.i !== first.i) { moved = true; break; } cur = c; await page.waitForTimeout(250); } }
+        ok(`a ${tag}: a caption stays up until a tap (8 s with no tap)`, !moved && cur.tapOnly, JSON.stringify({ moved, i: cur.i, up: cur.up, tapOnly: cur.tapOnly }));
         ok(`a ${tag}: the caption tells you to tap for the next stop`, /tap/i.test(cur.hint), cur.hint);
         // A tap (not on SKIP) moves on exactly one stop.
         await page.waitForTimeout(700);

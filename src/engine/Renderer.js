@@ -12,6 +12,7 @@ import * as ThemeTokens from '../config/ThemeTokens.js';
 import * as Stars from '../core/Stars.js';
 import * as Settings from '../core/Settings.js';
 import * as CityKit from './CityKit.js';
+import { marketStall } from './StallKit.js';
 import { buildRealmLife } from './RealmLife.js';
 import * as ShadowFit from './ShadowFit.js';
 import { createCharacterMesh, _tint, _roundedBox, _eyeball, _mkMat } from '../claw-core/engine/CharacterModels.js';
@@ -23,6 +24,7 @@ import { layoutFor } from '../config/layouts/index.js';
 import { settleScenery } from './SceneryClear.js';
 import * as JunctionTrails from './JunctionTrails.js';
 import * as IslesScene from './IslesScene.js';
+import * as LandmarkFlags from './LandmarkFlags.js';
 import * as BuddyBeacon from './BuddyBeacon.js';
 
 let scene, camera, renderer, clock;
@@ -1287,56 +1289,11 @@ function _buildHBDGateMesh(idx, pos) {
     boardGrp.add(gateGrp); tileMeshes.push(gateGrp);
 }
 
-// A market stall, shared by both boards' shop spaces; the caller adds the sign.
-// `seed` varies the fruit from one stall to the next.
+// A market stall, shared by every board's shop spaces; the caller adds the sign.
+// `seed` varies the fruit from one stall to the next. The model is one CityKit
+// mesh (src/engine/StallKit.js): one draw call where the old one was 29.
 function _addMarketStall(shopGrp, awningColor, seed) {
-    // A market stall, not a table: a counter with a front panel in the
-    // district's colour, four posts, a striped awning tipped toward the road
-    // and a few goods on the top. The group's local -x faces the road (it
-    // stands on the road's right, +x), so the counter runs along local z and
-    // the shopper side is -x. It used to be a slab on four legs with the
-    // awning lying flat on top, which from the play camera read as a pink table.
-    const wood   = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.85 });
-    const top    = new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.7 });
-    const panel  = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.6, emissive: awningColor, emissiveIntensity: 0.12 });
-    const post   = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.5, metalness: 0.5 });
-    const white  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
-    const stripe = new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.6, emissive: awningColor, emissiveIntensity: 0.18 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 2.8), wood);
-    body.position.set(0, 0.5, 0); body.castShadow = true; shopGrp.add(body);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 2.5), panel);
-    face.position.set(-0.58, 0.55, 0); shopGrp.add(face);
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.1, 3.0), top);
-    slab.position.set(-0.08, 1.05, 0); slab.castShadow = true; shopGrp.add(slab);
-    const postGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8);
-    [[-0.62, -1.42], [-0.62, 1.42], [0.55, -1.42], [0.55, 1.42]].forEach(([x, z]) => {
-        const p = new THREE.Mesh(postGeo, post);
-        // The road-side posts are shorter, so the awning tips toward the shopper.
-        const h = x < 0 ? 2.2 : 2.6;
-        p.scale.y = h / 2.5; p.position.set(x, h / 2, z); shopGrp.add(p);
-    });
-    // Awning: six bands across the stall, district colour and white in turn.
-    const awning = new THREE.Group();
-    awning.position.set(-0.05, 2.42, 0); awning.rotation.z = Math.atan2(0.4, 1.3);
-    for (let i = 0; i < 6; i++) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.07, 3.2 / 6), i % 2 ? white : stripe);
-        band.position.z = -1.6 + (i + 0.5) * (3.2 / 6); band.castShadow = true; awning.add(band);
-    }
-    // A scalloped valance along the road edge.
-    for (let i = 0; i < 8; i++) {
-        const v = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 3.2 / 8 - 0.04), i % 2 ? white : stripe);
-        v.position.set(-0.86, -0.12, -1.6 + (i + 0.5) * (3.2 / 8)); awning.add(v);
-    }
-    shopGrp.add(awning);
-    // Goods on the counter: crates of fruit and a couple of jars.
-    const GOODS = [0xef4444, 0xf59e0b, 0x22c55e, 0xa855f7];
-    for (let i = 0; i < 4; i++) {
-        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.55), wood);
-        crate.position.set(-0.15, 1.19, -1.05 + i * 0.7); shopGrp.add(crate);
-        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8),
-            new THREE.MeshStandardMaterial({ color: GOODS[(i + (seed % 4)) % 4], roughness: 0.55 }));
-        fruit.scale.set(1.1, 0.55, 1.2); fruit.position.set(-0.15, 1.33, -1.05 + i * 0.7); shopGrp.add(fruit);
-    }
+    shopGrp.add(marketStall(awningColor, seed));
 }
 
 function _buildHBDShopMesh(idx, pos) {
@@ -2170,11 +2127,10 @@ export function endSwapCinematic() {
         p.mesh.scale.setScalar(1);
         placeToken(p);
     });
-    if (state.cameraState === 'CINEMATIC') {
-        state.cameraState = 'FOLLOW';
-        resetCameraSmoothing();
-        snapCameraToActive();
-    }
+    // The saucer finishes over the square the mover LEFT, which can be the far
+    // side of the board from where the mover now stands. The follow camera
+    // carries the view there in its lifted transit rather than cutting to it.
+    easeBackToFollow();
 }
 
 // ============================================================
@@ -2217,6 +2173,68 @@ export function endCinematic() {
     resetCameraSmoothing();
     snapCameraToActive();
 }
+
+// Hand the camera back WITHOUT a cut, for a set piece that ends while play is
+// still going on around the token (the HQ crane mid-walk, the Star's comet, a
+// landing's set piece under its card). The follow camera picks up from wherever
+// the shot left it: an ordinary ease when it is close, its lifted transit when
+// it is far (CAM_CUT). Caleb, Dec 21: "the game should never have random cuts
+// to new areas, it should all flow together."
+export function easeBackToFollow(onArrive) {
+    if (state.cameraState !== 'CINEMATIC') { if (onArrive) onArrive(); return; }
+    glideToFollow(onArrive);
+}
+
+// Take the camera from wherever it is to the follow shot in one eased move:
+// position and aim travel together (the follow lerp moves them at different
+// rates, and on a slow phone a crane coming down swung the aim 30 units off
+// the token on the way). Lifted over the city when it is far (CAM_CUT), flat
+// when it is near. The transit re-aims at the token every frame, so the token
+// may already be moving. `onArrive` runs once the camera is there (or after
+// 2.5 s at the most, so nothing can wait on a glide that was cut short).
+// `keepHeading`: the heading was just set on purpose (aimAlongRoad at a fork).
+export function glideToFollow(onArrive, { keepHeading = false } = {}) {
+    if (!camera) { if (onArrive) onArrive(); return; }
+    _arrived();                     // a glide still under way hands over its wait
+    state.cameraState = 'FOLLOW';
+    _catchUp = 0;
+    if (!keepHeading) _camFwdInit = false;
+    const p = _followed();
+    let far = false;
+    if (p && p.mesh) {
+        const raw = keepHeading ? null : _rawHeading(p);
+        if (raw) { _camFwd.copy(raw); _camFwdInit = true; }
+        const { pos } = _followPose(p);
+        far = !isNaN(pos.x) && camera.position.distanceTo(pos) > CAM_CUT;
+    }
+    const rm = _reduceMotion();
+    _camTransit = { t: 0, dur: rm ? (far ? 0.22 : 0.3) : (far ? 0.6 : 0.7), lift: rm || !far ? 0 : 12,
+                    fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone() };
+    if (onArrive) {
+        let called = false;
+        const once = () => { if (called) return; called = true; clearTimeout(timer); onArrive(); };
+        const timer = setTimeout(once, 2500);
+        _camTransit.onArrive = once;
+    }
+}
+// Run (once) whatever is waiting on the current transit.
+function _arrived() {
+    const cb = _camTransit && _camTransit.onArrive;
+    if (_camTransit) _camTransit.onArrive = null;
+    if (cb) cb();
+}
+
+// Who the follow camera follows. Normally the player whose turn it is; the
+// tide washing ANOTHER player back off a sandbar at the start of a round points
+// it at them for their drag, then hands it back (Fx 'forcedTravel' with
+// follow). Null is the active player.
+let _followSeat = null;
+export function setFollowSeat(seat) {
+    _followSeat = (typeof seat === 'number' && state.players[seat]) ? seat : null;
+    _catchUp = 0;
+}
+export function followSeat() { return _followSeat; }
+function _followed() { return state.players[_followSeat != null ? _followSeat : state.activePlayer]; }
 
 // Total run time, so the caller can size its beat from the animation rather
 // than guessing a number that then drifts out of sync with it.
@@ -2438,7 +2456,7 @@ let   _camFwdInit = false;
 const _tmpGround  = new THREE.Vector3();
 const _tmpHead    = new THREE.Vector3();
 
-export function resetCameraSmoothing() { _camFwdInit = false; _camTransit = null; _catchUp = 0; }
+export function resetCameraSmoothing() { _arrived(); _camFwdInit = false; _camTransit = null; _catchUp = 0; }
 
 // Which way is this player facing, per the board itself?
 function _rawHeading(p) {
@@ -2525,7 +2543,34 @@ export function focusJunction(junctionId, fromNodeId, anchorIds = []) {
     junctionCam.look.copy(c).addScaledVector(fwd, -r * 0.35);
     junctionCam.pos.copy(c).addScaledVector(fwd, -(r * 1.05 + 12));
     junctionCam.pos.y = r * 2.1 + 18;
+    _fitJunction(pts);
     junctionCam.active = true;
+}
+
+// Pull the fork shot back until every point it frames is on the visible board
+// (a phone held upright sees little across; the fork's lit landings must all
+// be in shot, under the top HUD and over the fork's one line). Done once per
+// shot with a scratch camera, never per frame.
+let _fitCam = null;
+function _fitJunction(pts) {
+    if (!camera || !pts.length) return;
+    if (!_fitCam) _fitCam = new THREE.PerspectiveCamera();
+    _fitCam.fov = camera.fov; _fitCam.aspect = camera.aspect; _fitCam.near = 0.5; _fitCam.far = 5000;
+    _fitCam.updateProjectionMatrix();
+    const off = junctionCam.pos.clone().sub(junctionCam.look);
+    for (let k = 0; k < 10; k++) {
+        _fitCam.position.copy(junctionCam.look).add(off);
+        _fitCam.lookAt(junctionCam.look);
+        _fitCam.updateMatrixWorld();
+        let worst = 0;
+        for (const p of pts) {
+            _tmpNdc.copy(p).project(_fitCam);
+            worst = Math.max(worst, Math.abs(_tmpNdc.x) / 0.82, _tmpNdc.y > 0 ? _tmpNdc.y / 0.6 : -_tmpNdc.y / 0.55);
+        }
+        if (worst <= 1) break;
+        off.multiplyScalar(Math.min(1.6, 1.05 + (worst - 1) * 0.8));
+    }
+    junctionCam.pos.copy(junctionCam.look).add(off);
 }
 
 // ---- Fork markers -------------------------------------------------------------
@@ -2575,6 +2620,8 @@ export function showJunctionTrails(roads) {
     })));
 }
 export function junctionTrailInfo() { return JunctionTrails.describe(); }
+/** One road previewed at the fork: it stays bright, the others dim (null: none). */
+export function junctionTrailFocus(nodeId) { JunctionTrails.focus(nodeId); }
 /** [{ nodeId, x, y }] — each road's landing pin on screen (map-view taps). */
 export function junctionLandingScreens() {
     return JunctionTrails.landings().map(l => {
@@ -2949,7 +2996,7 @@ function _loop(ts) {
     });
 
     if (_cityLive.length) _animateCityLife(time, dt);
-    if (_isIsles()) IslesScene.update(time, dt);
+    if (_isIsles()) { IslesScene.update(time, dt); LandmarkFlags.tick(dt, !_batteryOn && !_reduceMotion()); }
     // Realm life stands still while the match is paused (dt is 0) and under
     // Battery saver, like the city's traffic.
     if (_realmLife) _realmLife.tick(_batteryOn ? 0 : dt, _reduceMotion(), camera && camera.position);
@@ -3017,7 +3064,7 @@ function _loop(ts) {
 
     const cs = state.cameraState;
     if (cs === 'FOLLOW') {
-        const p = state.players[state.activePlayer];
+        const p = _followed();
         if (p?.mesh?.position && camera) {
             const raw = _rawHeading(p);
             if (raw) {
@@ -3055,7 +3102,7 @@ function _loop(ts) {
                 _camHelper.position.copy(to.pos);
                 _camHelper.lookAt(to.look);
                 camera.quaternion.slerpQuaternions(tr.fromQuat, _camHelper.quaternion, e);
-                if (k >= 1) _camTransit = null;
+                if (k >= 1) { _arrived(); _camTransit = null; }
             } else {
                 // The token must be in the shot. A landing once framed a bare
                 // ground plane and a tower with nobody in it (RELEASE_AUDIT
@@ -4725,6 +4772,10 @@ function _buildCityScene() {
             reduceMotion: () => { try { return !!Settings.get('reduceMotion'); } catch (e) { return false; } },
             batterySaver: () => { try { return !!Settings.get('batterySaver'); } catch (e) { return false; } },
         });
+        // The landmarks' flags, drawn from state (so a resumed match comes
+        // back with its flags up).
+        LandmarkFlags.sync(_cityEnvGroup, id => ({ pos: getPos(id) }),
+            () => { try { return !!Settings.get('reduceMotion') || !!Settings.get('batterySaver'); } catch (e) { return false; } });
         return;
     }
     if (_isClover()) { _buildTerritoryGround(); _buildTerritoryCentre(); }
@@ -4908,6 +4959,9 @@ function _isClover() { return ActiveMap.layout()?.kind === 'clover'; }
 function _isIsles()  { return ActiveMap.layout()?.scene === 'isles'; }
 /** The Tidal Isles scene, for the game side (tide, day, treasure). */
 export function isles() { return _isIsles() ? IslesScene : null; }
+// A landmark changes hands (Fx 'landmarkFlag'): lower the old flag, raise the new.
+export function landmarkFlag(id, seat, animate = true) { if (_isIsles()) LandmarkFlags.set(id, seat, animate); }
+export function landmarkFlags() { return _isIsles() ? LandmarkFlags : null; }
 
 // THE LIGHTHOUSE BOAT. From Lantern Rock the token steps into the island's
 // boat, rides it across the lagoon between two sandbars to the island's
@@ -6913,6 +6967,7 @@ export function cleanup() {
     _tileIcons.length = 0;
     floatingIcons.length = 0;
     activeAnims.length = 0;
+    _followSeat = null;
     if (renderer) { renderer.dispose(); renderer = null; }
 }
 

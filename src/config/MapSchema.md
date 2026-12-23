@@ -55,6 +55,7 @@ export default defineMap({
 | `hub` | graph | Zone key of the main road. |
 | `regionKeys`, `regionNames` | no | The zones a lap goes through, and their display names. |
 | zones / `hq` | — | A node with `isHQ: true` is its zone's HQ. With `features.hqBonus` every region needs one. |
+| `landmarks` | landmarks | With `features.landmarks`: `{ claim, passToll, landToll, takeover, botKeep, rent, nodes: { <nodeId>: { name, icon, isle } } }`. Every listed node is a `'landmark'` space (check-maps). Rules: `src/core/Landmarks.js`. |
 | `shopProfile` | — | A shop node's `shopDistrict` (or its zone) picks a rack in `DISTRICT_SHOPS`: an item list, or `null`/absent for the full rack. |
 | `gate` | gate | `features.gate`, `gateNode` (a `'gate'` space; linear boards compute it) and `gateThreshold`, rolled on `GATE_NUM_DICE` dice. Copy never types the number: bounty hints say `{gate}` and the Gate screen reads the map. |
 | `bountyTags` | no | What the board offers the bounty deck. A card with `needs: ['duel']` deals only where the tags include `'duel'`. Left out, tags come from features: `coins shop minigame item` always, plus `duel` `buddy` `gate` `hq` `circuit` `stars`, and `region:<key>` per region. A card with `maps: [...]` is pinned to those boards. |
@@ -62,7 +63,7 @@ export default defineMap({
 | `layout.scene` | no | **The renderer hook.** Names a scene module the renderer runs for this board (Tidal Isles: `'isles'` → `src/engine/IslesScene.js`, with `build`/`update`). Without one the board gets the generic dressing in `MapDefaults.GENERIC_SCENE`: the standard tiles and paths, the zone palettes, civic props. |
 | `features` | yes | Flags read through `ActiveMap.has()`. Every key is listed with its default in `MapDefaults.FEATURE_DEFAULTS`; an unknown key fails the check. |
 | `score(p)` | yes | `{ value, tiebreak: [...] }` for the win screen. |
-| `stars`, `tide`, ... | no | A board's own rule block, read through one `ActiveMap` accessor (`stars()`, `tide()`). Rules never import a map file. |
+| `stars`, `tide`, `landmarks`, ... | no | A board's own rule block, read through one `ActiveMap` accessor (`stars()`, `tide()`, `landmarks()`). Rules never import a map file. |
 
 ## Zone palettes (theme tokens)
 
@@ -82,7 +83,8 @@ Unique ids and a module per card; topology and flags; every `next` exists;
 forks have 2+ ways and their buttons point at real ways out; every space is
 reachable from the start, and on a round-count board leads back round; the
 Gate can be rolled and sits on a gate space (or before the finish); at least
-one shop and only real items on a rack; an HQ per region with `hqBonus`; pools
+one shop and only real items on a rack; an HQ per region with `hqBonus`; a
+`'landmark'` space for every node `landmarks.nodes` lists; pools
 sized to their slots; a palette per zone; at least `CONTRACT_COUNT x 2` valid
 bounties, none naming a region or HQ the board lacks, and no hint with an
 unreplaced `{token}`.

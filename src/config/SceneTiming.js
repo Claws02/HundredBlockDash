@@ -54,6 +54,22 @@ export const SCENE = {
     // The token has arrived and the camera is on it. This is the window in which
     // you see WHERE you are, before anything is done to you.
     LAND_ARRIVE:     500,
+    // Something happens to a token MID-WALK (an HQ or Harbour paying out as it
+    // is passed, Lantern Rock, a bot buying at a shop it walks past, a buddy
+    // taken in passing, a Star the bond cannot cover): the token STOPS on that
+    // space, the camera stays on it, and the moment plays with its amount on
+    // screen for this long before the walk goes on (src/core/PassHold.js).
+    // Caleb, Dec 21: "Any action that happens during a move needs to have the
+    // character stay at that action until it is done ... it should all flow
+    // together." The payout used to toast and the walk carried straight on, and
+    // the HQ's crane shot stayed behind while the token walked out of it. A
+    // human can tap through it once it has been up 0.6 s.
+    PASS_ACTION:    2000,
+    // After anything that took the camera off the walking token mid-move (the
+    // HQ crane, the Star's comet, a minigame, the tide dragging another player)
+    // the camera eases back onto the token for this long before its next step,
+    // so the walk never sets off from a shot that is still travelling.
+    PASS_RESUME:     700,
 
     // ── The payoff ───────────────────────────────────────────────────────────
     // THE important one. The result card must own the screen for this long

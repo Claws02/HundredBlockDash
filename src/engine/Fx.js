@@ -29,10 +29,13 @@ import * as Renderer from './Renderer.js';
 import * as Scenes from '../ui/Scenes.js';
 import * as BotDuelCard from '../ui/BotDuelCard.js';
 import * as MapTour from './MapTour.js';
+import * as PassMoment from './PassMoment.js';
 import { state } from '../core/GameState.js';
 import { ALLIES } from '../config/GameConfig.js';
 import * as UIManager from '../ui/UIManager.js';
 import * as BuddyChip from '../ui/BuddyChip.js';
+import * as BuddyWonCard from '../ui/BuddyWonCard.js';
+import * as BuddyPower from '../ui/BuddyPower.js';
 
 const _seat = id => state.players[id];
 // The token the effect is about reacts too, when the effect names a seat.
@@ -87,7 +90,23 @@ const FX = {
         if (thief && victim) UIManager.toast(`${ALLIES[a.type]?.icon || '🤝'} ${thief.name} stole ${victim.name}'s buddy!`, '#f97316', { urgent: true });
         SetPieces.buddySteal(thief, victim, a.type, done || (() => {}));
     },
+    // A buddy won (or taken by passing): the card with the buddy's figure and
+    // what it does. Named by a seat and a buddy type. `done` is the host's
+    // continuation and runs when the card comes down; phase 'close' is the host
+    // telling every other phone that it has.
+    buddyWon:     (a, done) => {
+        if (a.phase === 'close') { BuddyWonCard.hideNow(); done && done(); return; }
+        _react(a, 'cheer');
+        BuddyWonCard.show(a, done);
+    },
+    // A buddy's power paying out: "🌮 Vendor +2" over the holder's token.
+    // { seat, type, kind: coins|interest|blocked|double|ride, amount?, left? }
+    buddyPower:   (a, done) => { BuddyPower.show(a); done && done(); },
     hqPayout:     (a, done) => { _crowd(a.seat, 'slump'); SetPieces.hqPayout(_seat(a.seat), a.amount, done || (() => {})); },
+    // A token stopped mid-walk for something (core/PassHold.js): the payout or
+    // glow on it, and the callout naming it and the amount. Named by seat and
+    // plain values; `done(tookCamera)` is the host's.
+    passHold:     (a, done) => PassMoment.play(a, done),
     duelFaceoff:  (a, done) => SetPieces.duelFaceoff(_seat(a.a), _seat(a.b), done || (() => {})),
     swap:         (a, done) => Renderer.playSwapCinematic(_seat(a.a), _seat(a.b), done || (() => {})),
     // Moving spaces. Named by seat and node ids, so a phone that joined flies
@@ -95,6 +114,10 @@ const FX = {
     // rules (p.pos) only when its own copy lands; a client's copy is the look.
     boostBurst:   (a, done) => SetPieces.boostBurst(_seat(a.seat), done || (() => {})),
     forcedTravel: (a, done) => SetPieces.forcedTravel(_seat(a.seat), a.to, a.path, a.style, done || (() => {})),
+    // Point the follow camera at a seat that is not the one whose turn it is
+    // (the tide washing someone back off a sandbar), or back ({ seat: null }).
+    // `done` once the camera has glided there.
+    follow:       (a, done) => { Renderer.setFollowSeat(a.seat); Renderer.glideToFollow(done || null); },
     // Star Territory. Both are named entirely by DATA a client can resolve on
     // its own — a seat, two node ids — so the comet crosses every device's
     // board, which is the whole point of beat 4: it is how the OTHER player
@@ -110,6 +133,8 @@ const FX = {
     // the board's state as a set piece: { tide: 'low'|'high', day: 0..1,
     // treasure: node id or null, animate }. Any key left out is left alone.
     boatRide:     (a, done) => Renderer.boatRide(_seat(a.seat), a.to, done || (() => {})),
+    // A landmark changes hands: { node, seat (or null), animate }.
+    landmarkFlag: (a, done) => { Renderer.landmarkFlag(a.node, typeof a.seat === 'number' ? a.seat : null, a.animate !== false); done && done(); },
     isles:        (a, done) => {
         const I = Renderer.isles();
         if (I) {
