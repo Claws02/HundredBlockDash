@@ -20,7 +20,7 @@
 
 import { state } from '../core/GameState.js';
 import * as Landmarks from '../core/Landmarks.js';
-import { authoredHex } from './BoardLook.js';
+import { authoredHex, linMaterial } from './BoardLook.js';
 
 const POLE_H = 6.6;          // the pole's height
 const FLAG_W = 2.6, FLAG_H = 1.6;
@@ -107,6 +107,10 @@ function _paint(f, seat, grow) {
     const c = _colorOf(f.seat);
     f.flagMat.color.setHex(c);
     f.ringMat.color.setHex(c);
+    // Straight into the linear look (BoardLook), as every other material on the
+    // board is, so a repainted flag is never one frame (or one pass) too bright
+    // and reads back as the colour it was painted.
+    linMaterial(f.flagMat); linMaterial(f.ringMat);
     f.ring.visible = f.seat !== null;
     // A new owner's ring spreads out from the pole rather than appearing.
     f.ringT = grow && f.ring.visible ? 0 : -1;

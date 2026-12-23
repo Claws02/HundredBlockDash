@@ -419,9 +419,17 @@ const diag = page => page.evaluate(async () => {
             after.length > 0 && after.every(r => r.next.turns === r.turns && r.next.ap === r.winner),
             JSON.stringify(rounds.map(r => ({ kind: r.kind, opened: r.turns, winner: r.winner, next: r.next }))));
         const last = rounds[rounds.length - 1];
+        // From the host's own trace: once the last minigame's result is up, the
+        // next thing is the end of the match, never another roll. (Judged from
+        // the screens alone, a duel that ran into the final round on a slow
+        // runner read as one long round that opened a turn early.)
+        const flowEnd = await host.evaluate(() => (window.__flow || []).slice()).catch(() => []);
+        const keys = flowEnd.map(x => ((x.split(' ')[1] || '').split('|')[0]));
+        const lastAck = keys.lastIndexOf('MINIGAME_ACK');
+        const afterAck = lastAck >= 0 ? keys.slice(lastAck) : [];
         ok('no turn starts after the final round',
-            !!last && winSeen.every(Boolean) && fin[0].turns === last.turns && fin[0].gs !== 'PRE_ROLL',
-            last ? `final round opened at turn ${last.turns}; host now turn ${fin[0].turns}, ${fin[0].gs}` : 'no round');
+            winSeen.every(Boolean) && lastAck >= 0 && !afterAck.includes('PRE_ROLL') && !afterAck.includes('ROLLING') && fin[0].gs !== 'PRE_ROLL',
+            `after the last result: ${[...new Set(afterAck)].join(' > ')}; host now turn ${fin[0].turns}, ${fin[0].gs}` + (last ? `; last screen-read round opened at turn ${last.turns}` : ''));
         ok('the host reaches the end of the match', !!hostOverAt || fin[0].gs === 'GAME_OVER',
             `host ${fin[0].gs}, round ${fin[0].round}/${fin[0].rounds}`);
         ok('the match-end screen appears on both pages', winSeen.every(Boolean),
