@@ -108,12 +108,15 @@ const GL = ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader',
         const iv = setInterval(() => {
             const card = document.getElementById('space-info-card');
             const modal = document.getElementById('msg-modal');
+            const callout = document.getElementById('pass-callout');
             log.push({
                 t: Math.round(performance.now() - t0),
                 coins: p.coins,
                 tile: card && getComputedStyle(card).display !== 'none',
-                result: modal && getComputedStyle(modal).display !== 'none'
-                        && getComputedStyle(document.getElementById('modal-overlay')).display !== 'none',
+                // A coin space shows its result over the token now (no card).
+                result: (modal && getComputedStyle(modal).display !== 'none'
+                        && getComputedStyle(document.getElementById('modal-overlay')).display !== 'none')
+                        || (!!callout && callout.classList.contains('up')),
             });
         }, 25);
         GC.resolveSpace(p);
