@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-24 · Board look: warm key light, cool rim, a brighter race board and a soft vignette
+
+- **Did:** fix 7 of the Dec 24 review ("lighting is flat and dark"), towards Caleb's "push the look". The sun is a touch golden on both boards (HBD `0xffe6b8`, City `0xffeccc`) and the rim light a clearer, stronger blue (HBD 0.36 → 0.5, City 0.5 → 0.65), so tokens and buildings have a warm side and a cool side. The race board's exposure goes 1.05 → 1.12. A soft vignette darkens the screen's edges over the board so the eye goes to the tokens; it is CSS on `#game-container`, costs the GPU nothing and takes no taps (`engine/Renderer.js`, `css/styles.css`).
+- **Verified:** see the PR.
+- **Left:** a phone check in daylight and in a dark room; the numbers are first guesses.
+
 ## 2026-12-24 · The six Dec 24 fixes in one PR (#187)
 
 - **Did:** Caleb asked to merge PRs #181 to #186 into one. They were merged into `claude/dec24-better` unchanged; only this log and the probe list in `shots.yml` clashed, and both keep every line. Together the boards run a little heavier on CI's software GL, so four probes that read the clock or a frame too early were steadied (none changes the game): `resumepause` waits for a settled human roll, `fastbots` times its re-time check from when the hold began and allows for the runner's timer lag, `winscreen` waits for the crown's transition, `movespaces` (from #184) leaves the picture hold out of its 15 s budget.

@@ -893,7 +893,9 @@ function _buildCrownBeacon(pos) {
 // the sun, and the tone-mapping exposure, per map.
 const HBD_LIGHTS  = { ambient: 0.2, hemi: 0.85, sun: 1.25 };
 const CITY_LIGHTS = { ambient: 0.2, hemi: 0.55, sun: 1.8 };
-const HBD_EXPOSURE = 1.05, CITY_EXPOSURE = 1.0;
+// Dec 24 look pass: the race board read dark on a phone, so it opens up a
+// little; City keeps 1.0 (its daylight is already bright).
+const HBD_EXPOSURE = 1.12, CITY_EXPOSURE = 1.0;
 let _hemi = null;
 let _sunLight = null;   // the board's sun, for a scene that moves it (IslesScene)
 
@@ -969,7 +971,10 @@ export function init(container) {
     scene.add(new THREE.AmbientLight(isHBD ? 0x9977bb : 0xdfe6f0, L ? L.ambient : (isHBD ? 0.52 : 0.75)));
     _hemi = Look.LOOK ? Look.makeHemi(isHBD) : null;
     if (_hemi) { _hemi.intensity = L.hemi; scene.add(_hemi); }
-    const sun = new THREE.DirectionalLight(isHBD ? 0xfff4d0 : 0xfff8e8, L ? L.sun : (isHBD ? 1.05 : 1.55));
+    // A warm key and a cool rim (Dec 24 look pass): the sun is a touch golden
+    // and the rim a clearer blue, so a token or a building has a warm side and
+    // a cool side instead of one flat value.
+    const sun = new THREE.DirectionalLight(isHBD ? 0xffe6b8 : 0xffeccc, L ? L.sun : (isHBD ? 1.05 : 1.55));
     sun.position.set(isHBD ? 20 : 60, 60, isHBD ? 30 : -30); sun.castShadow = true;
     sun.shadow.camera.left = sun.shadow.camera.bottom = isHBD ? -30 : -100;
     sun.shadow.camera.right = sun.shadow.camera.top = isHBD ? 30 : 100;
@@ -985,7 +990,7 @@ export function init(container) {
     // spent on what is on screen rather than on the whole city at once. HBD
     // keeps the fixed window its realms were lit against.
     if (isHBD) ShadowFit.detach(); else ShadowFit.attach(sun);
-    const rimLight = new THREE.DirectionalLight(isHBD ? 0x4466ee : 0x88bbff, isHBD ? 0.36 : 0.5);
+    const rimLight = new THREE.DirectionalLight(isHBD ? 0x5a7cff : 0x8ec2ff, isHBD ? 0.5 : 0.65);
     rimLight.position.set(-25, 15, -35);
     scene.add(rimLight);
 

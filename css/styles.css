@@ -46,6 +46,13 @@ body { background: transparent; }
 
 #game-container { position: absolute; inset: 0; z-index: 1; display: none; }
 #game-container canvas { display: block; width: 100vw !important; height: 100vh !important; outline: none; }
+/* A soft vignette over the board (Dec 24 look pass): the edges of the screen
+   fall a little darker so the eye goes to the middle, where the tokens are.
+   It is drawn by the page, costs the GPU nothing, and never takes a tap. */
+#game-container::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+    background: radial-gradient(ellipse 85% 75% at 50% 52%, rgba(10,5,24,0) 58%, rgba(10,5,24,.34) 100%);
+}
 
 #ui-layer { position: absolute; inset: 0; z-index: 10; pointer-events: none; display: none; }
 #minigame-layer { position: fixed; inset: 0; z-index: 100; background: rgba(20, 8, 38, 0.98); display: none; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); padding-top: env(safe-area-inset-top); }
