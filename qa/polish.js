@@ -84,10 +84,11 @@ const toPreRoll = async (page, budget = 400) => {
         };
     });
     await page.screenshot({ path: path.join(__dirname, 'shot-charselect.png') });
+    // The roster grows (12 by Dec 24), so the check is every card, not a count.
     ok('picker: every character card carries a 3D portrait',
-        picker.n === 9 && picker.withShot === 9, JSON.stringify(picker));
-    ok('picker: the nine portraits are nine different renders',
-        picker.distinct === 9, `${picker.distinct} distinct of ${picker.n}`);
+        picker.n >= 9 && picker.withShot === picker.n, JSON.stringify(picker));
+    ok('picker: every portrait is its own render',
+        picker.distinct === picker.n, `${picker.distinct} distinct of ${picker.n}`);
     ok('picker: the emoji fallback steps aside when a render lands',
         picker.emojiHidden === picker.withShot, JSON.stringify(picker));
 
@@ -306,7 +307,8 @@ const toPreRoll = async (page, budget = 400) => {
                      x: Math.round(r.x), y: Math.round(r.y) };
         });
         return {
-            tiles: document.querySelectorAll('.ws-tile').length,
+            // Award tiles (BonusAwards) ride in the same grid; count the stats.
+            tiles: document.querySelectorAll('.ws-tile:not(.ws-award)').length,
             chips: document.querySelectorAll('.ws-chip').length,
             scrollable: stats.every(s => getComputedStyle(s).overflowY === 'auto'),
             innerScrolls: getComputedStyle(inner).overflowY === 'auto',

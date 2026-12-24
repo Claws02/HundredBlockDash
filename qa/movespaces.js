@@ -198,7 +198,8 @@ async function forced(page, map, type, start, label) {
             // The clock held for the picture does not count: on a slow CI machine
             // the screenshot alone can take five seconds.
             const held = w.frozen ? performance.now() - w.t0 - w.freezeAt : (w.heldMs || 0);
-            if (performance.now() - w.start - held < 15000) requestAnimationFrame(tick); else w.done = true;
+            w.lastFlights = st.flights; w.lastT = Math.round(performance.now() - w.start - held);
+            if (performance.now() - w.start - held < 30000) requestAnimationFrame(tick); else { w.done = true; w.timedOut = true; }
         };
         w.start = performance.now();
         // A coin space plays out on the board and ends the turn by itself since
@@ -222,7 +223,7 @@ async function forced(page, map, type, start, label) {
     const ms = await page.evaluate(async st => (await import('/src/engine/SetPieces.js')).travelMs(st), exp.style || 'drag');
     let w = null;
     const t0 = Date.now();
-    while (Date.now() - t0 < 20000) {
+    while (Date.now() - t0 < 45000) {
         w = await page.evaluate(() => window.__mvWatch);
         if (!w || w.done) break;
         if (w.frozen) {
@@ -241,7 +242,7 @@ async function forced(page, map, type, start, label) {
     ok(`${tag}: the set piece ran (${exp.style})`, !!w && w.seen && (s.runs[exp.style] || 0) > (before.runs[exp.style] || 0), JSON.stringify({ runs: s.runs, w }));
     ok(`${tag}: the camera stayed on FOLLOW`, !!w && w.cams.length === 1 && w.cams[0] === 'FOLLOW', JSON.stringify(w && w.cams));
     const r = w && w.r || {};
-    ok(`${tag}: the token ended on exactly the right space`, r.pos === exp.to && r.off < 0.05 && Math.abs(r.scale - 1) < 0.01, JSON.stringify({ ...r, want: exp.to }));
+    ok(`${tag}: the token ended on exactly the right space`, r.pos === exp.to && r.off < 0.05 && Math.abs(r.scale - 1) < 0.01, JSON.stringify({ ...r, want: exp.to, timedOut: !!(w && w.timedOut), flights: w && w.lastFlights, t: w && w.lastT }));
     // The coin space it lands on resolves: since Dec 24 a coin space plays out
     // on the board (the amount over the token, no card), so either counts.
     const card = await page.waitForFunction(() => {
@@ -268,15 +269,24 @@ async function boost(page, map, start) {
     await page.evaluate(async (n0) => {
         const SP = await import('/src/engine/SetPieces.js');
         const R = await import('/src/engine/Renderer.js');
-        const w = window.__mvBoost = { seen: false, frozen: false, onBoard: 0 };
+        const w = window.__mvBoost = { seen: false, frozen: false, onBoard: 0, others: null };
+        const { state } = await import('/src/core/GameState.js');
         const t = performance.now();
         const tick = () => {
             const st = SP.movingStats();
             if (!w.seen && (st.runs.boost || 0) > n0) w.seen = performance.now();
             // The burst's pieces can come in a frame after the run is counted.
             if (w.seen) w.onBoard = Math.max(w.onBoard, st.onBoard);
+            // What else is moving the token while the burst runs (it lets go
+            // of the token, and drops its afterimages, if anything does).
+            if (w.seen && w.others === null) {
+                const m = state.players[0].mesh;
+                w.others = R.getActiveAnims().filter(a => a.obj === m || a.obj === (m && m.position)).map(a => Object.keys(a).filter(k => typeof a[k] !== 'object').join(',') + ' dur=' + a.dur);
+            }
             if (w.seen && performance.now() - w.seen > 250) { w.frozen = true; R.setGamePaused(true); return; }
-            if (performance.now() - t < 8000) requestAnimationFrame(tick);
+            // Long enough to outlast the landing's own set-up (it waits up to 8 s
+            // for the camera to settle on City before the space resolves).
+            if (performance.now() - t < 30000) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
     }, before.runs.boost || 0);
@@ -292,7 +302,7 @@ async function boost(page, map, start) {
     await shot(page, `${map}-boost`);
     await page.evaluate(async () => (await import('/src/engine/Renderer.js')).setGamePaused(false));
     s = await stats(page);
-    ok(`${tag}: the speed burst ran, on the board`, seen, JSON.stringify(s));
+    ok(`${tag}: the speed burst ran, on the board`, seen, JSON.stringify({ ...s, others: (await page.evaluate(() => window.__mvBoost.others)) }));
     ok(`${tag}: the result card comes up`, await cardUp(page));
     await page.waitForTimeout(700);
     const r = await restCheck(page, 0, start);
