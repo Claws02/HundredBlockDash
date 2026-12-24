@@ -5198,7 +5198,7 @@ const _SURF = {
 // junctions), with a small gold chevron halfway along each pointing the way
 // the board runs. Two meshes in all (the lane and the chevrons), under the
 // tiles and over the road and the district slabs.
-const TRAIL = { w: 3.4, edge: 0.55, chev: 1.15, maxLen: 34 };
+const TRAIL = { w: 2.7, edge: 0.45, chev: 1.0, maxLen: 34 };
 let _trailLog = null;
 /** QA: what the board trail was built from. */
 export function boardTrailReport() { return _trailLog ? { ..._trailLog } : null; }
@@ -5257,7 +5257,7 @@ function _buildBoardTrail() {
     };
     const clover = _isClover();
     mk(edge, edgeIdx, new THREE.MeshStandardMaterial({ color: clover ? 0x5a3418 : 0x2b2545, roughness: 0.9 }));
-    mk(lane, laneIdx, new THREE.MeshStandardMaterial({ color: clover ? 0xf2d9a6 : 0xf4e6c4, roughness: 0.85,
+    mk(lane, laneIdx, new THREE.MeshStandardMaterial({ color: clover ? 0xf2d9a6 : 0xe9dab4, roughness: 0.85,
         emissive: 0xfff2cc, emissiveIntensity: 0.06 }));
     if (chev.length) mk(chev, chevIdx, new THREE.MeshStandardMaterial({ color: 0xf5b52e, roughness: 0.6,
         emissive: 0xf5b52e, emissiveIntensity: 0.25, side: THREE.DoubleSide }));

@@ -3,7 +3,7 @@
 //   Dec 24 review: City Circuit's spaces read as hexes scattered on grey road
 //   at the play camera. Renderer._buildBoardTrail lays a cream lane with a dark
 //   edge along every link of the board, with gold chevrons the way it runs.
-// Checks on City Circuit and Star Territory: the trail is built (one segment
+// Checks on City Circuit (Star Territory, shelved for v1, gets the same trail): the trail is built (one segment
 // per link, none across a boat or a jump), it is three meshes, it sits under
 // the tiles, and no page errors. Pictures at the play camera from four spots.
 // usage: node citytrail.js     (writes qa/shot-citytrail-*.png)
@@ -49,7 +49,7 @@ async function boot(page, map) {
     const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
         args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] });
     try {
-        for (const map of ['city_circuit', 'star_territory']) {
+        for (const map of ['city_circuit']) {
             const tag = map === 'city_circuit' ? 'city' : 'star';
             const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
             const page = await ctx.newPage();
