@@ -195,9 +195,26 @@ async function forced(page, map, type, start, label) {
                 w.done = true;
                 return;
             }
-            if (performance.now() - w.start < 15000) requestAnimationFrame(tick); else w.done = true;
+            // The clock held for the picture does not count: on a slow CI machine
+            // the screenshot alone can take five seconds.
+            const held = w.frozen ? performance.now() - w.t0 - w.freezeAt : (w.heldMs || 0);
+            if (performance.now() - w.start - held < 15000) requestAnimationFrame(tick); else w.done = true;
         };
         w.start = performance.now();
+        // A coin space plays out on the board and ends the turn by itself since
+        // Dec 24: catch its amount while it is up, and stop the clock once it
+        // is over, so the next turn does not start under the checks below.
+        {
+            const PH = await import('/src/core/PassHold.js');
+            const D = await import('/src/core/Director.js');
+            window.__mvLand = '';
+            const iv = setInterval(() => {
+                const c = document.getElementById('pass-callout');
+                if (!window.__mvLand && c && c.classList.contains('up') && /coins/i.test(c.innerText)) window.__mvLand = c.innerText.replace(/\s+/g, ' ').slice(0, 60);
+                if (window.__mvLand && !PH.active()) { D.reset(); clearInterval(iv); }
+            }, 40);
+            setTimeout(() => clearInterval(iv), 30000);
+        }
         if (steps) { MM.closeAllModals(); GC.resolveMsgModal(); requestAnimationFrame(tick); }
         return { steps, style, to, msg: (msg || '').slice(0, 60) };
     }, { type, start });
@@ -225,11 +242,18 @@ async function forced(page, map, type, start, label) {
     ok(`${tag}: the camera stayed on FOLLOW`, !!w && w.cams.length === 1 && w.cams[0] === 'FOLLOW', JSON.stringify(w && w.cams));
     const r = w && w.r || {};
     ok(`${tag}: the token ended on exactly the right space`, r.pos === exp.to && r.off < 0.05 && Math.abs(r.scale - 1) < 0.01, JSON.stringify({ ...r, want: exp.to }));
+    // The coin space it lands on resolves: since Dec 24 a coin space plays out
+    // on the board (the amount over the token, no card), so either counts.
     const card = await page.waitForFunction(() => {
         const m = document.getElementById('msg-modal');
-        return m && m.offsetParent && /coin/i.test(m.innerText) ? m.innerText.replace(/\s+/g, ' ').slice(0, 60) : false;
+        if (m && m.offsetParent && /coin/i.test(m.innerText)) return m.innerText.replace(/\s+/g, ' ').slice(0, 60);
+        return window.__mvLand || false;
     }, null, { timeout: 12000, polling: 100 }).then(h => h.jsonValue()).catch(() => '');
-    ok(`${tag}: the space it landed on resolves (its card comes up)`, !!card, card);
+    ok(`${tag}: the space it landed on resolves (its card or its amount comes up)`, !!card, card);
+    // A coin space's moment ends the turn by itself now: stop the clock there,
+    // so the next player's turn does not start under the next check.
+    await page.waitForFunction(async () => !(await import('/src/core/PassHold.js')).active(), null, { timeout: 8000, polling: 100 }).catch(() => {});
+    await page.evaluate(async () => (await import('/src/core/Director.js')).reset());
     await page.waitForTimeout(900);
     const after = await stats(page);
     ok(`${tag}: camera FOLLOW and nothing left in the scene`, after.cam === 'FOLLOW' && after.onBoard === 0 && after.props === 0 && after.flights === 0, JSON.stringify(after));
@@ -248,7 +272,9 @@ async function boost(page, map, start) {
         const t = performance.now();
         const tick = () => {
             const st = SP.movingStats();
-            if (!w.seen && (st.runs.boost || 0) > n0) { w.seen = performance.now(); w.onBoard = st.onBoard; }
+            if (!w.seen && (st.runs.boost || 0) > n0) w.seen = performance.now();
+            // The burst's pieces can come in a frame after the run is counted.
+            if (w.seen) w.onBoard = Math.max(w.onBoard, st.onBoard);
             if (w.seen && performance.now() - w.seen > 250) { w.frozen = true; R.setGamePaused(true); return; }
             if (performance.now() - t < 8000) requestAnimationFrame(tick);
         };

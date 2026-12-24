@@ -165,7 +165,13 @@ const AIM_MAX = 18;
     }, { seat, from, n, hold, plain });
     const stopWalk = () => page.evaluate(async () => {
         const S = window.__fh; clearInterval(S.iv);
-        const h = (await import('/src/core/PassHold.js')).lastHold();
+        // A coin space the walk ends on ends the turn by itself since Dec 24:
+        // stop the clock so the next turn does not start under the next walk.
+        (await import('/src/core/Director.js')).reset();
+        // The walk's own hold, not the landing's: a coin space the walk ends on
+        // now holds the token too (kind 'land', quick landings, Dec 24).
+        const PH = await import('/src/core/PassHold.js');
+        const h = PH.recentHolds().filter(x => x.kind !== 'land' && x.start >= S.t0).shift() || null;
         // The hold's own start and end, on the samples' clock.
         S.samples.hold = h && h.end ? { start: Math.round(h.start - S.t0), end: Math.round(h.end - S.t0), kind: h.kind } : null;
         return { samples: S.samples, hold: S.samples.hold };
@@ -174,7 +180,9 @@ const AIM_MAX = 18;
         const { state } = await import('/src/core/GameState.js');
         const PH = await import('/src/core/PassHold.js');
         const p = state.players[state.activePlayer];
-        return { pos: p.pos, gs: state.gameState, held: PH.active(), n: window.__fh ? window.__fh.samples.length : 0 };
+        const last = PH.lastHold();
+        return { pos: p.pos, gs: state.gameState, held: PH.active(), landHold: PH.active() && !!last && last.kind === 'land',
+                 n: window.__fh ? window.__fh.samples.length : 0 };
     });
     const waitFork = async () => waitFor(() => page.evaluate(() => { const l = document.getElementById('junction-layer'); return !!l && l.style.display !== 'none' && !!document.querySelector('#junction-arrows .j-arrow'); }), 15000, 150);
 
@@ -227,7 +235,7 @@ const AIM_MAX = 18;
             if (onFork && !forked && await page.evaluate(() => { const l = document.getElementById('junction-layer'); return !!l && l.style.display !== 'none'; })) {
                 forked = true; await sleep(600); await onFork();
             }
-            if (w.pos === land && w.gs !== 'MOVING' && !w.held) break;
+            if (w.pos === land && ((w.gs !== 'MOVING' && !w.held) || w.landHold)) break;
             await sleep(150);
         }
         await sleep(400);

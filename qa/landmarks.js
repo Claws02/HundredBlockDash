@@ -86,7 +86,8 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
         const PH = await import('/src/core/PassHold.js');
         const PC = await import('/src/ui/PassCallout.js');
         (await import('/src/ui/ModalManager.js')).closeAllModals();
-        for (const id of ['palm_4', 'reef_4', 'br_a_0']) if (state.board[id] && state.board[id].type !== 'landmark') state.board[id].type = 'coin';
+        // Quiet landings: a card and nothing more ('start'; a coin space ends the turn by itself since Dec 24).
+        for (const id of ['palm_4', 'reef_4', 'br_a_0']) if (state.board[id] && state.board[id].type !== 'landmark') state.board[id].type = 'start';
         state.allyOnMap = null; state.players.forEach(q => { q.allies = []; });
         state.activePlayer = seat;
         const p = state.players[seat];
@@ -106,7 +107,10 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
     }, { seat, from, n, coins, bot });
     const stopWalk = () => page.evaluate(async () => {
         const S = window.__lm; clearInterval(S.iv);
-        const h = (await import('/src/core/PassHold.js')).lastHold();
+        // The walk's own hold: a coin space the walk ends on holds the token
+        // too since Dec 24 (kind 'land', quick landings), and comes after it.
+        const PH = await import('/src/core/PassHold.js');
+        const h = PH.recentHolds().filter(x => x.kind !== 'land' && x.start >= S.t0).shift() || PH.lastHold();
         return { samples: S.samples, hold: h && h.end ? { start: Math.round(h.start - S.t0), end: Math.round(h.end - S.t0), kind: h.kind } : null };
     });
     const st8 = () => page.evaluate(async () => {
@@ -184,7 +188,9 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
     r = await stopWalk(); s2 = await st8(); h = heldOn(r.samples, r.hold, 'palm_5');
     ok('c a rival who can\'t buy it out pays the owner 3 in passing', s2.coins[0] === 23 && /−3 coins/.test(h.text) && s2.own.palm_5 === 0, `owner ${s2.coins[0]}, ${h.text}`);
     ok('c held on the space while it pays', r.hold && r.hold.kind === 'toll' && h.dur >= 3000 && h.off === 0, JSON.stringify({ ...h, kind: r.hold && r.hold.kind }));
-    await page.evaluate(async () => { (await import('/src/ui/ModalManager.js')).closeAllModals(); });
+    // The coin space it walked on to ends the turn by itself now: stop the
+    // clock so the next turn (and a round's rent) does not run under section d.
+    await page.evaluate(async () => { (await import('/src/core/Director.js')).reset(); (await import('/src/ui/ModalManager.js')).closeAllModals(); });
 
     // ---- d. A person lands on a rival's: buy them out at a price they pick ----
     await setOwner('palm_5', 0, 10);

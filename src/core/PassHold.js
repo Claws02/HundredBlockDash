@@ -34,6 +34,7 @@ import * as PassCallout from '../ui/PassCallout.js';
 const TAP_MIN_MS = 600;
 let _live = null;
 let _last = null;    // { kind, start, end } of the latest hold (performance.now ms), for the probe
+const _recent = [];  // the last few, oldest first (a walk's pass hold, then its landing's)
 
 function _off(run) {
     if (run.onTap) document.removeEventListener('pointerdown', run.onTap, true);
@@ -55,6 +56,7 @@ export function hold(player, args, cont) {
     const run = { floor: false, fx: false, took: false, done: false, h: null, onTap: null };
     _live = run;
     _last = { kind: args.kind, start: performance.now(), end: 0 };
+    _recent.push(_last); if (_recent.length > 8) _recent.shift();
     const mark = _last;
     const go = () => {
         if (run.done || !run.floor || !run.fx) return;
@@ -89,3 +91,6 @@ export function active() { return !!_live; }
 
 /** The latest hold: { kind, start, end } in performance.now ms; end 0 while it runs (for the probe). */
 export function lastHold() { return _last ? { ..._last } : null; }
+
+/** The last few holds, oldest first: [{ kind, start, end }] (for the probe). */
+export function recentHolds() { return _recent.map(h => ({ ...h })); }
