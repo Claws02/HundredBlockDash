@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-24 · Map tour: the race board opens down the road
+
+- **Did:** From the Dec 24 review (Caleb: "make it 100 times better", weighted to look): the map tour's first stop fitted the whole Hundred Block Dash ribbon on screen from straight above, which on a phone held upright is a dark green field with a hairline in it. That is the first thing a new player sees of the board. On a linear board the first stop is now a three-quarter shot from behind the start, looking down the first stretch as it winds into the first realm (`engine/MapTour.js`, `_pose`). City and Tidal Isles keep their overview.
+- **Verified:** `mapintro` 19/19 (run 51544013183), with a new check that the race board opens behind the start rather than from above, and a picture of it.
+- **Left:** Phone check: start a Hundred Block Dash match and look at the first tour stop.
+
 ## 2026-12-23 · Tidal Isles: buy a landmark for 10, outbid to take one, low tide first
 
 - **Did:** Caleb: "When I landed on a landmark, I couldn't really read it fast enough. Also can we start the game out at low tide? Also people should have to purchase the landmark for 10 coins. Then others can either pay the fee for passing or buy the other owner out, they just have to pay more than the last person paid (let people select how much they'd like to pay for the landmark)." The match now starts at low tide (`TIDE.first: 'low'`). Landmarks are no longer claimed for free: an unowned one costs 10; a rival's costs at least one more than its owner last paid, and the buyer picks the price on the card with − / + (up to every coin they hold); the whole price goes to the former owner. Passing or landing on a rival's offers BUY OUT or PAY TOLL (3 passing, 6 landing); an unowned one offers BUY or NOT NOW; passing pauses the walk for the card. Bots buy when they'd keep 5 coins and bid up to 2 over the least. Landmark callouts hold 3.4 s instead of 2 (`SCENE.PASS_LANDMARK`), and the other phone times the same hold. The price paid travels in the online snapshot (`lp`), so a later buyer's least price is right on every phone (`core/Landmarks.js`, `GameController`, `ui/ModalManager.showLandmarkOffer`, `docs/TIDAL_ISLES.md`, map tour caption).
