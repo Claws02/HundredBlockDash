@@ -118,10 +118,23 @@ const READ_WIN = () => {
         lines: svg ? svg.querySelectorAll('polyline').length : 0,
         title: (document.querySelector('.win-chart-title') || {}).textContent || '',
         total: (document.getElementById('win-total') || {}).textContent || '',
-        portraitImg: (document.getElementById('win-portrait') || {}).classList?.contains('is-on') || false,
+        portraitImg: !!document.querySelector('#win-podium .wp-top .wp-face.is-on'),
+        podium: [...document.querySelectorAll('#win-podium .wp-spot')].map(sp => sp.dataset.place + ':' + sp.querySelector('.wp-score b').textContent).join(' '),
+        crown: document.querySelectorAll('#win-podium .wp-top .wp-crown').length,
         faces: document.querySelectorAll('#win-cards .win-face.is-on').length,
         confetti: document.getElementById('win-confetti').children.length,
     };
+};
+
+// The podium rises first (WinScreen.js marks it data-done); a picture of it,
+// then MATCH DETAILS opened so the stat cards can be measured.
+const PODIUM_THEN_DETAILS = async (page, file) => {
+    await page.waitForFunction(() => { const p = document.getElementById('win-podium'); return p && p.dataset.done; }, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(200);
+    if (file) await page.screenshot({ path: file });
+    await page.evaluate(() => { const b = document.getElementById('btn-win-details'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => { const i = document.getElementById('win-inner'); if (i) i.scrollTop = 0; });
 };
 
 (async () => {
@@ -289,6 +302,7 @@ const READ_WIN = () => {
             // The 3D pieces are painted a moment after the screen is up.
             await page.waitForFunction(n => document.querySelectorAll('#win-cards .win-face.is-on').length >= n, n, { timeout: 12000 }).catch(() => {});
             await page.waitForTimeout(700);
+            await PODIUM_THEN_DETAILS(page, path.join(__dirname, `shot-screens-podium-${label}-${V.tag}.png`));
             const w = await readWin();
             await page.screenshot({ path: path.join(__dirname, `shot-screens-win-${label}-${V.tag}.png`) });
             ok(`${V.tag} win ${label}: opens upright on an upright phone`, w.portrait);
@@ -301,6 +315,7 @@ const READ_WIN = () => {
             ok(`${V.tag} win ${label}: ROTATE (≥44 px) overlaps nothing`, w.rotSize >= 44 && w.overlaps.length === 0, `${w.rotSize}px; ${w.overlaps.join(', ')}`);
             ok(`${V.tag} win ${label}: no text under 14 px`, w.small === 0, `${w.small}`);
             ok(`${V.tag} win ${label}: the winner's total and their 3D piece on the podium`, /\d/.test(w.total) && w.portraitImg && w.faces === n, `"${w.total}" portrait=${w.portraitImg} faces=${w.faces}`);
+            ok(`${V.tag} win ${label}: the podium stands 2nd then 1st, the winner crowned`, /^1:\d+ 0:\d+/.test(w.podium) && w.crown >= 1, `${w.podium} crown ${w.crown}`);
             if (map === 'city_circuit') ok(`${V.tag} win ${label}: City still charts coins, one dot per round per player`, /COINS.*ROUND/.test(w.title) && w.dots === 6 * n && w.lines === n, `"${w.title}" ${w.dots} dots, ${w.lines} lines`);
             else ok(`${V.tag} win ${label}: HBD still charts the race`, /RACE/.test(w.title) && w.lines === n, `"${w.title}" ${w.lines} lines`);
             return w;
@@ -387,7 +402,9 @@ const READ_WIN = () => {
             await p4.evaluate(FORCE_WIN, { map });
             await p4.waitForFunction(() => document.querySelectorAll('#win-cards .win-face.is-on').length >= 4, null, { timeout: 15000 }).catch(() => {});
             await p4.waitForTimeout(700);
+            await PODIUM_THEN_DETAILS(p4, path.join(__dirname, `shot-screens-podium-${label}-${V.tag}.png`));
             const ww = await p4.evaluate(READ_WIN);
+            ok(`${V.tag} win ${label}: three places on the podium, the winner crowned, scores counted up`, /^1:\d+ 0:\d+ 2:\d+$/.test(ww.podium) && ww.crown === 1 && ww.portraitImg, `${ww.podium} crown ${ww.crown}`);
             await p4.screenshot({ path: path.join(__dirname, `shot-screens-win-${label}-${V.tag}.png`) });
             ok(`${V.tag} win ${label}: four ranked cards, 1ST to 4TH`, ww.cards === 4 && ww.ranks === '1ST 2ND 3RD 4TH', ww.ranks);
             ok(`${V.tag} win ${label}: no stat label cut off (${ww.labels} labels)`, ww.labels >= 16 && ww.cutLabels.length === 0, ww.cutLabels.join(', '));

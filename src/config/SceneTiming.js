@@ -81,6 +81,10 @@ export const SCENE = {
     // human turn the card also waits for a tap; this floor is what protects the
     // bot's turns and stops the next scene starting underneath.
     LAND_RESULT:    3000,
+    // A plain coin or fine space: no card, the amount over the token while the
+    // coins burst and the HUD counts (GameController, QUICK_LANDINGS). The
+    // player whose token it is can tap on after 0.6 s.
+    LAND_QUICK:     1700,
     // A bot turn has no tap to wait for, so this is the whole readable window.
     // Deliberately equal to LAND_RESULT: you should be able to read what your
     // opponent got just as easily as what you got.

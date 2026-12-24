@@ -27,6 +27,7 @@
 // ============================================================
 
 import { SCENE, ACK_SKIP } from '../config/SceneTiming.js';
+import * as Tempo from './Tempo.js';
 
 const _beats   = new Map();   // beat name → performance.now() when it began
 const _pending = new Map();   // handle → { timer, fn, due }
@@ -61,7 +62,7 @@ export function remaining(name) {
     const t0 = _beats.get(name);
     if (t0 === undefined) return 0;
     const target = _floor(name) * (_acked ? ACK_SKIP : 1);
-    return Math.max(0, target - (performance.now() - t0));
+    return Math.max(0, (target - (performance.now() - t0)) / (Tempo.rate() || 1));
 }
 
 // Run `fn` once the named beat has had its floor. If the beat already ran long,
@@ -89,17 +90,31 @@ export function wait(ms, fn) {
 // stale id for cancel().
 function _schedule(fn, ms) {
     const handle = _nextHandle++;
-    const entry = { fn, due: performance.now() + Math.max(0, ms), timer: null };
+    // `left` is what the beat still owes at 1×; a bot turn played fast
+    // (core/Tempo.js) spends it `r` times quicker.
+    const entry = { fn, left: Math.max(0, ms), armedAt: 0, r: 1, timer: null };
     _pending.set(handle, entry);
     if (!_pausedAt) _arm(handle, entry);
     return handle;
 }
 function _arm(handle, entry) {
+    entry.armedAt = performance.now();
+    entry.r = Tempo.rate() || 1;
     entry.timer = setTimeout(() => {
         _pending.delete(handle);
         try { entry.fn(); } catch (e) { console.error('[Director] beat continuation failed:', e); }
-    }, Math.max(0, Math.round(entry.due - performance.now())));
+    }, Math.max(0, Math.round(entry.left / entry.r)));
 }
+// Take off what the beat has already spent since it was last armed.
+function _consume(entry) {
+    entry.left = Math.max(0, entry.left - (performance.now() - entry.armedAt) * entry.r);
+}
+// A bot turn sped up or slowed down: every pending beat keeps what it owes and
+// runs out at the new rate.
+Tempo.onChange(() => {
+    if (_pausedAt) return;
+    _pending.forEach((e, h) => { clearTimeout(e.timer); _consume(e); _arm(h, e); });
+});
 
 // The player tapped through — compress what's left of the current floor.
 export function ack() { _acked = true; }
@@ -118,14 +133,14 @@ export function cancel(id) {
 export function pause() {
     if (_pausedAt) return;
     _pausedAt = performance.now();
-    _pending.forEach(e => clearTimeout(e.timer));
+    _pending.forEach(e => { clearTimeout(e.timer); _consume(e); });
 }
 export function resume() {
     if (!_pausedAt) return;
     const gap = performance.now() - _pausedAt;
     _pausedAt = 0;
     _beats.forEach((t0, k) => _beats.set(k, t0 + gap));
-    _pending.forEach((e, h) => { e.due += gap; _arm(h, e); });
+    _pending.forEach((e, h) => _arm(h, e));
 }
 export function isPaused() { return !!_pausedAt; }
 

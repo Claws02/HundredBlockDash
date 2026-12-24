@@ -4,6 +4,7 @@ import * as ModalManager from './ui/ModalManager.js';
 import * as MinigameManager from './claw-core/minigames/MinigameManager.js';
 import { isDealt } from './config/MinigameRoster.js';
 import * as Settings from './core/Settings.js';
+import * as Tempo from './core/Tempo.js';
 import * as Onboarding from './ui/Onboarding.js';
 import * as PauseMenu from './ui/PauseMenu.js';
 import * as MatchSave from './core/MatchSave.js';
@@ -32,6 +33,7 @@ window.addEventListener('unhandledrejection', e => {
 
 // Wire all managers with the controller reference
 Settings.init();          // load + apply audio/motion prefs before anything plays
+Tempo.init();             // hold the board (or Settings › Fast bot turns) to hurry a bot's turn
 // Music: the menu theme until a match starts; silent while a minigame plays.
 Audio.setMusicGate(() => !gameState.mgActive);
 Audio.setMusicMood('menu');

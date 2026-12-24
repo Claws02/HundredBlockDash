@@ -1436,6 +1436,7 @@ export function resolveSpace(p) {
         // RESOLVE — now do the thing. The coins are marked first so the
         // result card can show what the space did as one signed number.
         ModalManager.markLanding(p.id, p.coins, space.type);
+        const coinsBefore = p.coins;
         const msg = resolveSpaceEffect(p, space.type, space);
         UIManager.updateUI();
         // null means the effect took the screen for itself (shop, duel, a
@@ -1467,6 +1468,28 @@ export function resolveSpace(p) {
                 Director.begin('LAND_RESULT');
                 return;
             }
+            // A plain coin or fine space plays out on the board: the token
+            // stands on it, the coins burst (already fired by the effect), the
+            // amount shows over it and the HUD counts, then the turn goes on.
+            // No card and no tap: the result card used to own the screen for
+            // every landing (3 s and a tap on yours, 4 s on each bot's), which
+            // made the plainest space in the game the slowest moment of a turn.
+            if (QUICK_LANDINGS.has(space.type) && !ovr && !state.pendingForcedMove && !_landmarkOffer) {
+                const delta = p.coins - coinsBefore;
+                const good = delta > 0;
+                UIManager.animateCoinDisplay(p.id, p.coins);
+                UIManager.hideSpaceInfoCard();           // the callout names the space itself
+                ModalManager.markLanding(-1, 0, null);   // no card will read it
+                PassHold.hold(p, {
+                    kind: 'land', amount: delta, icon: iconChar, title: titleName,
+                    line: delta === 0 && !good && /Shield/.test(msg || '') ? 'Your Shield blocked it.' : '',
+                    color: good ? '#fbbf24' : '#f87171', beat: 'LAND_QUICK',
+                }, () => {
+                    if (!state.gameStarted || state.gameState === 'GAME_OVER') return;
+                    resolveMsgModal();
+                });
+                return;
+            }
             // Owner tier: the card is this player's, the opponent gets the
             // headline on their own edge — first line only, so it stays one
             // glanceable strip.
@@ -1489,6 +1512,9 @@ export function resolveSpace(p) {
         else thenShow();
     });
 }
+
+// Landings that resolve on the board with no result card (see the landing beat above).
+const QUICK_LANDINGS = new Set(['coin', 'coin_big', 'lose', 'lose_big', 'trap']);
 
 export function resolveSpaceEffect(p, spaceType, space) {
     // "The opponent" at two seats. At three or four, each hostile space names

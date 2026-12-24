@@ -114,7 +114,39 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
        && /Player 1/.test(view.legend)
        && (MAP === 'city_circuit' ? /rounds:/ : /turns:/).test(view.legend),
        view.legend.replace(/\n/g, ' | '));
+    // The podium: rises 3rd, 2nd, 1st, then the crown; the stat cards folded away.
+    const pod0 = await page.evaluate(() => ({
+        done: !!document.getElementById('win-podium').dataset.done,
+        cardsShown: document.getElementById('win-cards').offsetParent !== null,
+    }));
+    await page.waitForFunction(() => document.getElementById('win-podium').dataset.done, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(250);
+    const pod = await page.evaluate(() => {
+        const spots = [...document.querySelectorAll('#win-podium .wp-spot')];
+        const step = sp => sp.querySelector('.wp-step').getBoundingClientRect();
+        return {
+            places: spots.map(sp => sp.dataset.place).join(','),
+            heights: spots.map(sp => Math.round(step(sp).height)),
+            scores: spots.map(sp => sp.querySelector('.wp-score b').textContent + '/' + sp.querySelector('.wp-score').dataset.to),
+            crown: getComputedStyle(document.querySelector('#win-podium .wp-crown')).opacity,
+            names: spots.map(sp => sp.querySelector('.wp-name').textContent),
+        };
+    });
+    ok('podium: it is still rising when the screen first shows (it animates in)', !pod0.done, JSON.stringify(pod0));
+    ok('podium: 2nd then 1st, the winner on the tallest step', pod.places === '1,0' && pod.heights[1] > pod.heights[0] + 10, JSON.stringify(pod));
+    ok('podium: each score counted up to the final total', pod.scores.every(x => x.split('/')[0] === x.split('/')[1]), pod.scores.join(' '));
+    ok('podium: the crown has landed', +pod.crown > 0.9, pod.crown);
+    ok('MATCH DETAILS: the stat cards start folded away', !pod0.cardsShown);
     await page.screenshot({ path: path.join(__dirname, `shot-win-portrait-${MAP}.png`) });
+    await page.evaluate(() => document.getElementById('btn-win-details').click());
+    await page.waitForTimeout(700);
+    const det = await page.evaluate(() => ({ shown: document.getElementById('win-cards').offsetParent !== null,
+        cards: document.querySelectorAll('#win-cards .win-card').length,
+        exp: document.getElementById('btn-win-details').getAttribute('aria-expanded') }));
+    ok('MATCH DETAILS: one tap opens a card per player', det.shown && det.cards === 2 && det.exp === 'true', JSON.stringify(det));
+    await page.screenshot({ path: path.join(__dirname, `shot-win-details-${MAP}.png`) });
+    await page.evaluate(() => { document.getElementById('btn-win-details').click(); document.getElementById('win-inner').scrollTop = 0; });
+    await page.waitForTimeout(300);
 
     // ROTATE turns it for the table
     await page.evaluate(() => document.getElementById('btn-win-rotate').click());
