@@ -102,13 +102,18 @@ async function botTurnMs(page) {
             const t0 = performance.now();
             const fired = new Promise(r => D.wait(3000, () => r(performance.now() - t0)));
             await new Promise(r => setTimeout(r, 1000));
+            const heldAt = performance.now() - t0;
             T.setHeldForTests(true);
             const rateNow = T.rate();
             const ms = await fired;
             T.setHeldForTests(false); state.activePlayer = was; state.gameState = gs;
-            return { ms: Math.round(ms), rateNow, mg: !!state.mgActive };
+            // What it should take: the time before the hold at 1x, the rest at 3x.
+            // Measured from when the hold really began, because a busy CI page
+            // runs its own one-second timer late.
+            const want = heldAt + (3000 - heldAt) / 3;
+            return { ms: Math.round(ms), want: Math.round(want), heldAt: Math.round(heldAt), rateNow, mg: !!state.mgActive };
         });
-        ok('a 3 s beat held from 1 s in ends well short of 3 s (1.7 s at 3x, plus the runner timer lag)', retime.ms > 1450 && retime.ms < 2500, JSON.stringify(retime));
+        ok('a 3 s beat held from 1 s in ends well short of 3 s (the rest of it at 3x)', retime.rateNow === 3 && retime.ms < 2900 && retime.ms < retime.want + 500 && retime.ms > retime.want - 150, JSON.stringify(retime));
 
         // 3. a hop at 3x
         const hop = await S(page, async () => {
