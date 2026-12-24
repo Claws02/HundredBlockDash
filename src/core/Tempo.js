@@ -65,7 +65,7 @@ function _pill() {
     if (!_pillEl) {
         const css = document.createElement('style');
         css.textContent = `
-#tempo-pill { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 112px); z-index: 240;
+#tempo-pill { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 104px); z-index: 240; white-space: nowrap;
     transform: translateX(-50%); display: none; pointer-events: none; padding: 6px 14px; border-radius: 999px;
     background: rgba(14,11,30,.86); border: 1px solid rgba(255,255,255,.22); color: #fde68a;
     font-family: 'Bebas Neue', 'Arial Narrow', Impact, sans-serif; font-size: calc(18px * var(--ts, 1)); letter-spacing: 1.5px;
@@ -80,7 +80,7 @@ body.reduce-motion #tempo-pill.up { animation: none; }`;
         document.body.appendChild(_pillEl);
     }
     const up = _rate > 1;
-    _pillEl.textContent = _rate >= HOLD_RATE ? '⏩ ×3 · LET GO TO SLOW' : '⏩ FAST BOTS';
+    _pillEl.textContent = _rate >= HOLD_RATE ? '⏩ 3× SPEED' : '⏩ FAST BOTS';
     _pillEl.classList.toggle('up', up && (_held || _rate === FAST_RATE));
 }
 

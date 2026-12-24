@@ -138,7 +138,9 @@ async function botTurnMs(page) {
         });
         await page.screenshot({ path: path.join(__dirname, 'shot-fastbots-held.png') });
         ok('a real press-and-hold on a bot turn plays it at 3×', held.rate === 3, `rate ${held.rate}`);
-        ok('the pill says it is hurrying', /×3/.test(held.pill), held.pill);
+        ok('the pill says it is hurrying', /3×/.test(held.pill), held.pill);
+        const pillBox = await page.evaluate(() => { const r = document.getElementById('tempo-pill').getBoundingClientRect(); const bar = document.querySelector('#player-bar-0, .player-bar, [id^="pbar"]'); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, vw: innerWidth, vh: innerHeight }; });
+        ok('the pill sits low and on screen, clear of the round pill', pillBox.top > pillBox.vh * 0.6 && pillBox.bottom < pillBox.vh && pillBox.left >= 0 && pillBox.right <= pillBox.vw, JSON.stringify(pillBox));
         const fast = await botTurnMs(page);
         await page.mouse.up();
         await page.waitForTimeout(300);
