@@ -20,7 +20,8 @@ import * as Settings from './Settings.js';
 
 export const HOLD_RATE = 3;
 export const FAST_RATE = 2;
-const HOLD_DELAY_MS = 220;      // a press shorter than this is a tap, not a hold
+const HOLD_DELAY_MS = 220;
+const BOARD_STATES = new Set(['PRE_ROLL', 'ROLLING', 'MOVING', 'ACKNOWLEDGE', 'SHOP', 'GATE', 'BOUNTIES']);      // a press shorter than this is a tap, not a hold
 
 let _held = false;
 let _rate = 1;
@@ -30,7 +31,9 @@ const _subs = [];
 function _botTurn() {
     if (!state.gameStarted || state.localSeat !== null || state.netReplica) return false;
     const p = state.players && state.players[state.activePlayer];
-    return !!(p && p.isBot) && !state.mgActive && state.gameState !== 'GAME_OVER' && state.gameState !== 'INIT';
+    if (!p || !p.isBot || state.mgActive) return false;
+    // The board only: not a minigame's intro or result, not the end.
+    return BOARD_STATES.has(state.gameState);
 }
 
 /** The rate right now: 1, FAST_RATE or HOLD_RATE. */

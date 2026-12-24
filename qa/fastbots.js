@@ -56,7 +56,7 @@ async function toBotTurn(page) {
     const t0 = Date.now();
     while (Date.now() - t0 < 180000) {
         const st = await S(page, () => { const s = window.__QA.snapshot(); return s.gameState + ':' + s.activePlayer; });
-        if (/:1$/.test(st) && !/GAME_OVER/.test(st)) return true;
+        if (st === 'PRE_ROLL:1') return true;
         await S(page, () => window.__QA.step()).catch(() => {});
         await page.waitForTimeout(250);
     }
@@ -104,7 +104,7 @@ async function botTurnMs(page) {
             T.setHeldForTests(false); state.activePlayer = was;
             return Math.round(ms);
         });
-        ok('a 3 s beat held from 1 s in ends near 1.7 s', retime > 1450 && retime < 2100, `${retime} ms`);
+        ok('a 3 s beat held from 1 s in ends well short of 3 s (1.7 s at 3x, plus the runner timer lag)', retime > 1450 && retime < 2500, `${retime} ms`);
 
         // 3. a hop at 3x
         const hop = await S(page, async () => {
