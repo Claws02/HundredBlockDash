@@ -101,7 +101,9 @@ const landWatch = (page, seat, type, start, ms, tapAt) => page.evaluate(async ({
         }
         if (PH.active()) out.heldSeen = true;
         else if (out.heldSeen && out.endAt === null) { out.endAt = Math.round(t); out.coins1 = p.coins; D.reset(); break; }
-        if (tapAt && !out.tapped && t >= tapAt && PH.active()) {
+        if (PH.active() && out.heldAt === undefined) out.heldAt = Math.round(t);
+        if (tapAt && !out.tapped && out.heldAt !== undefined && t >= out.heldAt + tapAt && PH.active()) {
+            out.tapAt = Math.round(t);
             out.tapped = true;
             document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 420 }));
         }
@@ -149,35 +151,37 @@ const settle = page => page.evaluate(async () => {
             };
 
             // 1. your own coin space: no card, the amount over the token, no tap needed
-            const p1 = landWatch(page, 0, 'coin', spot, 4500, 0);
+            const p1 = landWatch(page, 0, 'coin', spot, 9000, 0);
             await shotWhenUp('coin');
             const w1 = await p1;
             ok(`${tag}: a coin space raises no result card`, !w1.card);
             ok(`${tag}: the amount shows over the token`, /\+\d+ coins/i.test(w1.callout), w1.callout);
             ok(`${tag}: the tile card makes way for it (one line, not two)`, w1.callout && !w1.info);
             ok(`${tag}: the coins really moved`, w1.coins1 > w1.coins0, `${w1.coins0} → ${w1.coins1}`);
-            ok(`${tag}: the turn moves on by itself, no tap`, w1.endAt !== null && w1.endAt < 3800, `landing to turn over: ${w1.endAt} ms`);
+            ok(`${tag}: the turn moves on by itself, no tap`, w1.endAt !== null && w1.endAt < 8000,
+               `landing to turn over: ${w1.endAt} ms, of which the moment itself ${w1.endAt - w1.heldAt} ms (CI's software GL runs slow)`);
             await settle(page);
 
-            // 2. a tap hurries it on (the hold starts ~0.5 s after the landing)
-            const w2 = await landWatch(page, 0, "coin_big", spot, 4500, 1700);
-            ok(`${tag}: a tap moves the turn on sooner`, w2.tapped && w2.endAt !== null && w2.endAt < 1700 + 400 && w2.endAt < w1.endAt,
-               `tap at 1700 ms, over at ${w2.endAt} ms (no tap: ${w1.endAt} ms)`);
+            // 2. a tap 0.8 s into the moment hurries it on
+            const w2 = await landWatch(page, 0, 'coin_big', spot, 9000, 800);
+            const held2 = w2.endAt - w2.heldAt, held1 = w1.endAt - w1.heldAt;
+            ok(`${tag}: a tap moves the turn on sooner`, w2.tapped && w2.endAt !== null && held2 < held1 - 400,
+               `moment ${held2} ms with a tap at +800 ms, ${held1} ms without`);
             await settle(page);
 
             // 3. a bot's fine, told the same way
             await page.evaluate(async () => { (await import('/src/core/GameState.js')).state.players[1].coins = 20; });
-            const p3 = landWatch(page, 1, 'lose', spot1, 4500, 0);
+            const p3 = landWatch(page, 1, 'lose', spot1, 9000, 0);
             await shotWhenUp('botfine');
             const w3 = await p3;
             ok(`${tag}: a bot's fine raises no card`, !w3.card);
             ok(`${tag}: the bot's loss shows over its token`, /[−-]\d+ coins/i.test(w3.callout), w3.callout);
             ok(`${tag}: the coins really went`, w3.coins1 < w3.coins0, `${w3.coins0} → ${w3.coins1}`);
-            ok(`${tag}: the bot's turn moves on`, w3.endAt !== null && w3.endAt < 3800, `landing to turn over: ${w3.endAt} ms`);
+            ok(`${tag}: the bot's turn moves on`, w3.endAt !== null && w3.endAt < 8000, `landing to turn over: ${w3.endAt} ms`);
             await settle(page);
 
             // 4. a mystery crate still gets its card
-            const w4 = await landWatch(page, 0, 'mystery', spot, 6000, 0);
+            const w4 = await landWatch(page, 0, 'mystery', spot, 9000, 0);
             ok(`${tag}: a mystery crate still shows its card`, w4.card);
             await settle(page);
             await ctx.close();

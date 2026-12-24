@@ -165,6 +165,9 @@ const AIM_MAX = 18;
     }, { seat, from, n, hold, plain });
     const stopWalk = () => page.evaluate(async () => {
         const S = window.__fh; clearInterval(S.iv);
+        // A coin space the walk ends on ends the turn by itself since Dec 24:
+        // stop the clock so the next turn does not start under the next walk.
+        (await import('/src/core/Director.js')).reset();
         // The walk's own hold, not the landing's: a coin space the walk ends on
         // now holds the token too (kind 'land', quick landings, Dec 24).
         const PH = await import('/src/core/PassHold.js');
