@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-24 · The checks that were red on main pass again
+
+- **Did:** Caleb asked (Dec 24) to fix the checks that were already failing on main. None was a game bug; each probe had fallen behind the game or the runner. `polish`: the character picker has 12 characters now, not 9, so it checks every card has its own portrait instead of a count; the win cards' tile count skips the bonus-award tiles that now share the grid. `movespaces`: the City boost watcher stopped looking after 8 s, while City's landing set-up can spend up to 8 s waiting for the camera before the space resolves, so it never saw the burst; it now watches for 30 s. The City anchor and launch watchers gave a flight 15 s on a runner where the flight plus its screenshot can take longer; they give it 30 s and report why if it still runs out.
+- **Verified:** see the PR.
+- **Left:** nothing from this list.
+
 ## 2026-12-24 · Board look: warm key light, cool rim, a brighter race board and a soft vignette
 
 - **Did:** fix 7 of the Dec 24 review ("lighting is flat and dark"), towards Caleb's "push the look". The sun is a touch golden on both boards (HBD `0xffe6b8`, City `0xffeccc`) and the rim light a clearer, stronger blue (HBD 0.36 → 0.5, City 0.5 → 0.65), so tokens and buildings have a warm side and a cool side. The race board's exposure goes 1.05 → 1.12. A soft vignette darkens the screen's edges over the board so the eye goes to the tokens; it is CSS on `#game-container`, costs the GPU nothing and takes no taps (`engine/Renderer.js`, `css/styles.css`).

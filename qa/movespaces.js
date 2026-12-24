@@ -284,7 +284,9 @@ async function boost(page, map, start) {
                 w.others = R.getActiveAnims().filter(a => a.obj === m || a.obj === (m && m.position)).map(a => Object.keys(a).filter(k => typeof a[k] !== 'object').join(',') + ' dur=' + a.dur);
             }
             if (w.seen && performance.now() - w.seen > 250) { w.frozen = true; R.setGamePaused(true); return; }
-            if (performance.now() - t < 8000) requestAnimationFrame(tick);
+            // Long enough to outlast the landing's own set-up (it waits up to 8 s
+            // for the camera to settle on City before the space resolves).
+            if (performance.now() - t < 30000) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
     }, before.runs.boost || 0);
