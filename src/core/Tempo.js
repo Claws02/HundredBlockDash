@@ -20,8 +20,8 @@ import * as Settings from './Settings.js';
 
 export const HOLD_RATE = 3;
 export const FAST_RATE = 2;
-const HOLD_DELAY_MS = 220;
-const BOARD_STATES = new Set(['PRE_ROLL', 'ROLLING', 'MOVING', 'ACKNOWLEDGE', 'SHOP', 'GATE', 'BOUNTIES']);      // a press shorter than this is a tap, not a hold
+const HOLD_DELAY_MS = 220;      // a press shorter than this is a tap, not a hold
+const BOARD_STATES = new Set(['PRE_ROLL', 'ROLLING', 'MOVING', 'ACKNOWLEDGE', 'SHOP', 'GATE', 'BOUNTIES']);
 
 let _held = false;
 let _rate = 1;
