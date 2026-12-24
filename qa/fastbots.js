@@ -95,16 +95,29 @@ async function botTurnMs(page) {
             const D = await import('/src/core/Director.js');
             const { state } = await import('/src/core/GameState.js');
             const T = await import('/src/core/Tempo.js');
-            const was = state.activePlayer; state.activePlayer = 1;
+            // A bot's board turn, held still for the test: the live match must
+            // not wander into a minigame or the end of a round under it.
+            const was = state.activePlayer, gs = state.gameState;
+            state.activePlayer = 1; state.gameState = 'PRE_ROLL';
             const t0 = performance.now();
             const fired = new Promise(r => D.wait(3000, () => r(performance.now() - t0)));
             await new Promise(r => setTimeout(r, 1000));
+            const heldAt = performance.now() - t0;
             T.setHeldForTests(true);
+            const rateNow = T.rate();
             const ms = await fired;
-            T.setHeldForTests(false); state.activePlayer = was;
-            return Math.round(ms);
+            T.setHeldForTests(false); state.activePlayer = was; state.gameState = gs;
+            // What it should take: the time before the hold at 1x, the rest at 3x.
+            // Measured from when the hold really began, because a busy CI page
+            // runs its own one-second timer late.
+            const want = heldAt + (3000 - heldAt) / 3;
+            return { ms: Math.round(ms), want: Math.round(want), heldAt: Math.round(heldAt), rateNow, mg: !!state.mgActive };
         });
-        ok('a 3 s beat held from 1 s in ends well short of 3 s (1.7 s at 3x, plus the runner timer lag)', retime > 1450 && retime < 2500, `${retime} ms`);
+        // The page's own 1 s timer shows how late this runner fires timers
+        // (heldAt - 1000); the beat's timer is late by about as much. Unhurried,
+        // it would end at 3 s plus that lag.
+        const lag = Math.max(0, retime.heldAt - 1000);
+        ok('a 3 s beat held from 1 s in ends well short of 3 s (the rest of it at 3x)', retime.rateNow === 3 && retime.ms < 3000 + lag - 600 && retime.ms < retime.want + lag + 250 && retime.ms > retime.want - 150, JSON.stringify({ ...retime, lag }));
 
         // 3. a hop at 3x
         const hop = await S(page, async () => {

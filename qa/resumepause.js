@@ -188,8 +188,17 @@ const shot = n => path.join(__dirname, `shot-resumepause-${n}.png`);
     ok('bot turn: the bot carries on and the turn passes', s.activePlayer !== held.activePlayer || s.totalTurns > held.totalTurns, `${held.activePlayer}/${held.totalTurns} -> ${s.activePlayer}/${s.totalTurns}`);
 
     // ---- 3. WebGL context lost while away -------------------------------
-    s = await playUntil(x => x.gameState === 'PRE_ROLL' && !x.activeIsBot, 240000);
-    const yours3 = s.gameState === 'PRE_ROLL' && !s.activeIsBot;
+    // Your roll, and settled: since Dec 24 a coin space ends the turn by itself,
+    // so a round can close (and its minigame start) a moment after a PRE_ROLL
+    // flashes up. Wait until it is still your roll two seconds later.
+    const mine = x => x.gameState === 'PRE_ROLL' && !x.activeIsBot && !x.mgActive;
+    for (let k = 0; k < 8; k++) {
+        s = await playUntil(mine, 240000);
+        await page.waitForTimeout(2000);
+        const again = await snap();
+        if (mine(again) && again.totalTurns === s.totalTurns) { s = again; break; }
+    }
+    const yours3 = mine(s);
     await leave();
     const lost = await page.evaluate(async () => {
         // The board's canvas (Renderer.init puts it in #game-container).

@@ -128,6 +128,7 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
             places: spots.map(sp => sp.dataset.place).join(','),
             heights: spots.map(sp => Math.round(step(sp).height)),
             scores: spots.map(sp => sp.querySelector('.wp-score b').textContent + '/' + sp.querySelector('.wp-score').dataset.to),
+            crowned: document.getElementById('win-podium').classList.contains('wp-crowned') || document.getElementById('win-podium').classList.contains('wp-still'),
             crown: getComputedStyle(document.querySelector('#win-podium .wp-crown')).opacity,
             names: spots.map(sp => sp.querySelector('.wp-name').textContent),
         };
@@ -135,7 +136,10 @@ const ok = (n, c, d) => (c ? pass : fail).push(n + (d ? ` — ${d}` : ''));
     ok('podium: it is still rising when the screen first shows (it animates in)', !pod0.done, JSON.stringify(pod0));
     ok('podium: 2nd then 1st, the winner on the tallest step', pod.places === '1,0' && pod.heights[1] > pod.heights[0] + 10, JSON.stringify(pod));
     ok('podium: each score counted up to the final total', pod.scores.every(x => x.split('/')[0] === x.split('/')[1]), pod.scores.join(' '));
-    ok('podium: the crown has landed', +pod.crown > 0.9, pod.crown);
+    // The crown's drop is a CSS transition; on a heavy board CI's software GL can
+    // hold frames back, so give the transition time to finish before reading it.
+    const crownOp = pod.crowned ? await page.waitForFunction(() => +getComputedStyle(document.querySelector('#win-podium .wp-crown')).opacity > 0.9, null, { timeout: 4000 }).then(() => 1).catch(() => pod.crown) : pod.crown;
+    ok('podium: the crown has landed', pod.crowned && +crownOp > 0.9, `crowned ${pod.crowned}, opacity ${crownOp}`);
     ok('MATCH DETAILS: the stat cards start folded away', !pod0.cardsShown);
     await page.screenshot({ path: path.join(__dirname, `shot-win-portrait-${MAP}.png`) });
     await page.evaluate(() => document.getElementById('btn-win-details').click());
