@@ -237,6 +237,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         const GC = await import('/src/core/GameController.js');
         const R = await import('/src/engine/Renderer.js');
         (await import('/src/ui/ModalManager.js')).closeAllModals();
+        // Nothing left over from the landings above (a coin space ends its turn by itself since Dec 24).
+        (await import('/src/core/Director.js')).reset();
         state.currentRound = 3; state.tideShown = 2; state.activePlayer = 0;
         state.gameState = 'PRE_ROLL';
         GC.startPreRoll();
