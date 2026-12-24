@@ -3,6 +3,7 @@
 // ============================================================
 
 import { state } from '../core/GameState.js';
+import * as Tempo from '../core/Tempo.js';
 import { SPACE_META, DISTRICT_BIOMES, getBiomeForDistrict, HBD_BIOMES, getBiomeForSpace, ALLIES, CHAR_ICONS, HBD_DEFAULT_CONFIG } from '../config/GameConfig.js';
 import { SCENE } from '../config/SceneTiming.js';
 import * as Physics from './Physics.js';
@@ -3022,9 +3023,12 @@ function _loop(ts) {
 
     Physics.step(dt);
 
+    // A bot turn played fast (core/Tempo.js) moves the board's animations at
+    // the same rate as its beats; the map tour and the opening flyover never.
+    const tempo = Tempo.rate();
     for (let i = activeAnims.length - 1; i >= 0; i--) {
         const a = activeAnims[i];
-        a.t = (a.t || 0) + dt;
+        a.t = (a.t || 0) + (a.isTour || a.isTourHold || a.isFlyover ? dt : dt * tempo);
         const p    = a.dur > 0 ? Math.min(a.t / a.dur, 1) : 1;
         const ease = a.isHop ? _hopEase(p) : 1 - Math.pow(1 - p, 3);
         if (a.obj && a.to) {

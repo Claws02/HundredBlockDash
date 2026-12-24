@@ -156,6 +156,10 @@ function _buildSettings() {
                     <span>🌀 Reduce motion</span>
                     <input type="checkbox" class="set-toggle" id="set-motion">
                 </label>
+                <label class="set-row">
+                    <span>⏩ Fast bot turns <small class="set-note">or hold the board during a bot's turn</small></span>
+                    <input type="checkbox" class="set-toggle" id="set-fastbots">
+                </label>
                 <div class="set-row set-row-stack">
                     <span id="set-ts-label">🔠 Text size</span>
                     <div class="set-seg" role="radiogroup" aria-labelledby="set-ts-label">
@@ -192,6 +196,7 @@ function _buildSettings() {
         Settings.set('textScale', +btn.dataset.ts); _syncSettingsUI(); sfx('countdown');
     }));
     document.getElementById('set-battery').addEventListener('change', e => Settings.set('batterySaver', e.target.checked));
+    document.getElementById('set-fastbots').addEventListener('change', e => Settings.set('fastBots', e.target.checked));
     const music = document.getElementById('set-music');
     music.addEventListener('input', () => Settings.set('music', music.value / 100));
     document.getElementById('set-howto').addEventListener('click', () => { closeSettings(); openHowToPlay(); });
@@ -210,6 +215,7 @@ function _syncSettingsUI() {
     document.getElementById('set-haptics').checked = s.haptics;
     document.getElementById('set-motion').checked  = s.reduceMotion;
     document.getElementById('set-battery').checked = !!s.batterySaver;
+    document.getElementById('set-fastbots').checked = !!s.fastBots;
     document.getElementById('set-music').value     = Math.round((s.music ?? 0.5) * 100);
     document.querySelectorAll('.set-seg-btn[data-ts]').forEach(b => {
         const on = Math.abs(+b.dataset.ts - (+s.textScale || 1)) < 0.01;

@@ -140,7 +140,10 @@ const waitFor = async (fn, ms, every = 300) => { const t = Date.now(); while (Da
     if (card) {
         await guest.click('#btn-lm-plus'); await sleep(200);
         await guest.click('#btn-lm-buy');
-        const d = await waitFor(async () => { const s = await Promise.all(pages.map(look)); return s.every(x => x.lm.palm_5 === 1) ? s : null; }, 15000);
+        // The owner and the coins can reach the guest in different snapshots, a
+        // frame apart: wait until both pages agree on both before reading them.
+        const d = await waitFor(async () => { const s = await Promise.all(pages.map(look));
+            return s.every(x => x.lm.palm_5 === 1 && x.coins[0] === s[0].coins[0] && x.coins[1] === s[0].coins[1]) ? s : null; }, 15000);
         ok('d BUY from the guest\'s phone makes it the guest\'s on both pages', !!d, d ? '' : JSON.stringify((await look(host)).lm));
         ok('d at the guest\'s price (12): the host got it, on both pages', !!d && d.every(x => x.coins[0] === 32 && x.coins[1] === 28), d ? d.map(x => x.coins.join('/')).join(' | ') : '');
         await sleep(3000);

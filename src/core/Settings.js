@@ -11,7 +11,7 @@ import { setMutedAll, setVolume, setHapticsEnabled, setMusicLevel } from '../cla
 // shadows off and caps the board's resolution; music is the music bus's own
 // level, separate from sound effects (RELEASE_AUDIT A-03, RA-03, VA-01).
 const DEFAULTS = { muted: false, volume: 0.8, reduceMotion: false, haptics: true,
-                   textScale: 1, batterySaver: false, music: 0.5 };
+                   textScale: 1, batterySaver: false, music: 0.5, fastBots: false };
 const _listeners = [];
 /** Call fn(settings) after every change, and once now. */
 export function onChange(fn) { _listeners.push(fn); try { fn({ ..._settings }); } catch (e) {} }
