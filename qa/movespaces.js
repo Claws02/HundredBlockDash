@@ -198,6 +198,20 @@ async function forced(page, map, type, start, label) {
             if (performance.now() - w.start < 15000) requestAnimationFrame(tick); else w.done = true;
         };
         w.start = performance.now();
+        // A coin space plays out on the board and ends the turn by itself since
+        // Dec 24: catch its amount while it is up, and stop the clock once it
+        // is over, so the next turn does not start under the checks below.
+        {
+            const PH = await import('/src/core/PassHold.js');
+            const D = await import('/src/core/Director.js');
+            window.__mvLand = '';
+            const iv = setInterval(() => {
+                const c = document.getElementById('pass-callout');
+                if (!window.__mvLand && c && c.classList.contains('up') && /coins/i.test(c.innerText)) window.__mvLand = c.innerText.replace(/\s+/g, ' ').slice(0, 60);
+                if (window.__mvLand && !PH.active()) { D.reset(); clearInterval(iv); }
+            }, 40);
+            setTimeout(() => clearInterval(iv), 30000);
+        }
         if (steps) { MM.closeAllModals(); GC.resolveMsgModal(); requestAnimationFrame(tick); }
         return { steps, style, to, msg: (msg || '').slice(0, 60) };
     }, { type, start });
@@ -230,8 +244,7 @@ async function forced(page, map, type, start, label) {
     const card = await page.waitForFunction(() => {
         const m = document.getElementById('msg-modal');
         if (m && m.offsetParent && /coin/i.test(m.innerText)) return m.innerText.replace(/\s+/g, ' ').slice(0, 60);
-        const c = document.getElementById('pass-callout');
-        return c && c.classList.contains('up') && /coins/i.test(c.innerText) ? c.innerText.replace(/\s+/g, ' ').slice(0, 60) : false;
+        return window.__mvLand || false;
     }, null, { timeout: 12000, polling: 100 }).then(h => h.jsonValue()).catch(() => '');
     ok(`${tag}: the space it landed on resolves (its card or its amount comes up)`, !!card, card);
     // A coin space's moment ends the turn by itself now: stop the clock there,
