@@ -3,6 +3,11 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-24 · Win screen: a podium instead of a grid of numbers
+
+- **Did:** Caleb, Dec 24: "make it 100 times better", weighting the look, pacing, effects and fun. The result screen opened on a stat card per player, 10 to 40 numbers before the chart. It now opens on a podium: the top three stand on steps in their seat colour (2nd | 1st | 3rd; two players: 2nd | 1st), each with their own 3D piece, name and score. The places rise in turn, 3rd, then 2nd, then 1st, each score counting up as its step lands with a sound, then the crown drops onto the winner and gold rays turn behind them. A tie for the top stands both on the top step, crowned. The stat cards are folded behind a MATCH DETAILS button under the race chart; one tap opens them and scrolls to them. Reduce Motion shows it all at once (`core/WinScreen.js` `_buildPodium`, `_setDetails`; `index.html`; `css/screens.css`; the old single-portrait hero is gone).
+- **Verified:** see the PR.
+- **Left:** the 4th player in a four-player match has no step (they are on the chart and in MATCH DETAILS). Phone check: finish a match and watch the podium rise; tap MATCH DETAILS.
 ## 2026-12-24 · Map tour: the race board opens down the road
 
 - **Did:** From the Dec 24 review (Caleb: "make it 100 times better", weighted to look): the map tour's first stop fitted the whole Hundred Block Dash ribbon on screen from straight above, which on a phone held upright is a dark green field with a hairline in it. That is the first thing a new player sees of the board. On a linear board the first stop is now a three-quarter shot from behind the start, looking down the first stretch as it winds into the first realm (`engine/MapTour.js`, `_pose`). City and Tidal Isles keep their overview.
