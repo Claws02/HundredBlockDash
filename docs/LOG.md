@@ -3,6 +3,11 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-24 · Map tour: the race board opens down the road
+
+- **Did:** From the Dec 24 review (Caleb: "make it 100 times better", weighted to look): the map tour's first stop fitted the whole Hundred Block Dash ribbon on screen from straight above, which on a phone held upright is a dark green field with a hairline in it. That is the first thing a new player sees of the board. On a linear board the first stop is now a three-quarter shot from behind the start, looking down the first stretch as it winds into the first realm (`engine/MapTour.js`, `_pose`). City and Tidal Isles keep their overview.
+- **Verified:** `mapintro` 19/19 (run 51544013183), with a new check that the race board opens behind the start rather than from above, and a picture of it.
+- **Left:** Phone check: start a Hundred Block Dash match and look at the first tour stop.
 ## 2026-12-24 · Coin and fine spaces play out on the board
 
 - **Did:** From the Dec 24 review (Caleb: "make it 100 times better", weighted to pacing, look, effects and fun): every landing raised the result card, so the plainest space in the game was the slowest moment of a turn (3 s and a CONTINUE tap on your own turn, 4 s on every bot's). A coin, big coin, fine, big fine or trap space now plays out on the board: the token stands on it, the coins burst (the existing `coinPop`/`finePop`), the signed amount shows over the token in the pass-hold callout, the HUD counts, and the turn goes on by itself after `SCENE.LAND_QUICK` (1.7 s; the player whose token it is can tap on after 0.6 s). The tile card makes way for the callout so the space isn't named twice. Every other space keeps its card. It goes through `PassHold` with `kind: 'land'`, so pause, a rematch and online replay already cover it (`GameController`, `QUICK_LANDINGS`).
