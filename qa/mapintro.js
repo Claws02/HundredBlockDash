@@ -144,6 +144,16 @@ const shot = (page, name) => page.screenshot({ path: path.join(__dirname, `shot-
     await boot();
     await page.evaluate(() => window.__QA.startRun({ mode: '1p', difficulty: 'medium', map: 'hundred_block_dash', players: 2, keepTour: true }));
     ok('2 a new Hundred Block Dash match opens with the map tour', await waitTour());
+    // The opening stop: a three-quarter shot down the first stretch, not the
+    // whole ribbon from straight above (Dec 24). Picture it once the camera is there.
+    await page.waitForTimeout(3500);
+    await shot(page, 'hbd-board');
+    const openCam = await page.evaluate(async () => {
+        const R = await import('/src/engine/Renderer.js');
+        const c = R.getCamera(), a = R.getPos(0);
+        return { y: +(c.position.y - a.y).toFixed(1), d: +Math.hypot(c.position.x - a.x, c.position.z - a.z).toFixed(1) };
+    });
+    ok('2 the race board opens on a three-quarter shot behind the start, not from straight above', openCam.y < 45 && openCam.d > 12, JSON.stringify(openCam));
     // Tap on to the START stop (stops wait for a tap now), and picture it.
     { let tapped = false; const t0 = Date.now(); while (Date.now() - t0 < 15000) { const c = await caption();
         if (c && !c.out && c.title === 'START') break;

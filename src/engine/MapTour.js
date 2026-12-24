@@ -333,6 +333,23 @@ function _roadEnds(jn) {
 
 function _pose(stop, pos, look) {
     const [kind, node] = stop;
+    if (kind === 'board' && ActiveMap.isLinear()) {
+        // The race board is a long ribbon: fitted whole from straight above, a
+        // phone held upright showed a dark field with a hairline in it (the
+        // Dec 24 review's first-open picture). Open on a three-quarter shot from
+        // behind the start instead, looking down the first stretch of the
+        // road as it winds away into the first realm.
+        const fin = (state.hbd && state.hbd.finish) || 50;
+        const a = Renderer.getPos(0), b = Renderer.getPos(Math.min(14, fin)), far = Renderer.getPos(Math.min(26, fin));
+        if (a && b && far) {
+            _tmp.set(b.x - a.x, 0, b.z - a.z);
+            if (_tmp.lengthSq() < 1) _tmp.set(0, 0, -1);
+            _tmp.normalize();
+            look.copy(b).lerp(far, 0.35);
+            pos.copy(a).addScaledVector(_tmp, -26); pos.y = a.y + 30;
+            return;
+        }
+    }
     if (kind === 'board' || ((kind === 'finish' || kind === 'buddy') && node == null)) {
         // The whole board from above, fitted to the screen above the caption.
         Renderer.setMapOverview(0.26);
