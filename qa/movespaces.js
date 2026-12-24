@@ -195,7 +195,10 @@ async function forced(page, map, type, start, label) {
                 w.done = true;
                 return;
             }
-            if (performance.now() - w.start < 15000) requestAnimationFrame(tick); else w.done = true;
+            // The clock held for the picture does not count: on a slow CI machine
+            // the screenshot alone can take five seconds.
+            const held = w.frozen ? performance.now() - w.t0 - w.freezeAt : (w.heldMs || 0);
+            if (performance.now() - w.start - held < 15000) requestAnimationFrame(tick); else w.done = true;
         };
         w.start = performance.now();
         // A coin space plays out on the board and ends the turn by itself since
@@ -269,7 +272,9 @@ async function boost(page, map, start) {
         const t = performance.now();
         const tick = () => {
             const st = SP.movingStats();
-            if (!w.seen && (st.runs.boost || 0) > n0) { w.seen = performance.now(); w.onBoard = st.onBoard; }
+            if (!w.seen && (st.runs.boost || 0) > n0) w.seen = performance.now();
+            // The burst's pieces can come in a frame after the run is counted.
+            if (w.seen) w.onBoard = Math.max(w.onBoard, st.onBoard);
             if (w.seen && performance.now() - w.seen > 250) { w.frozen = true; R.setGamePaused(true); return; }
             if (performance.now() - t < 8000) requestAnimationFrame(tick);
         };

@@ -86,7 +86,8 @@ const waitFor = async (fn, ms, every = 150) => { const t0 = Date.now(); while (D
         const PH = await import('/src/core/PassHold.js');
         const PC = await import('/src/ui/PassCallout.js');
         (await import('/src/ui/ModalManager.js')).closeAllModals();
-        for (const id of ['palm_4', 'reef_4', 'br_a_0']) if (state.board[id] && state.board[id].type !== 'landmark') state.board[id].type = 'coin';
+        // Quiet landings: a card and nothing more ('start'; a coin space ends the turn by itself since Dec 24).
+        for (const id of ['palm_4', 'reef_4', 'br_a_0']) if (state.board[id] && state.board[id].type !== 'landmark') state.board[id].type = 'start';
         state.allyOnMap = null; state.players.forEach(q => { q.allies = []; });
         state.activePlayer = seat;
         const p = state.players[seat];

@@ -145,11 +145,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         }
         return p1();
     };
-    // The spaces these tests land on are plain coin spaces, so a landing is a
-    // card and nothing more (no duel or swap to run away with the test).
+    // The spaces these tests land on are made quiet, so a landing is a card and
+    // nothing more (no duel or swap to run away with the test). They used to be
+    // coin spaces; since Dec 24 a coin space plays out on the board and ends the
+    // turn by itself, so they are 'start' spaces now, which only raise a card.
     await page.evaluate(async () => {
         const { state } = await import('/src/core/GameState.js');
-        for (const id of ['palm_4', 'sb_palm_0', 'reef_4', 'sb_reef_1']) if (state.board[id]) state.board[id].type = 'coin';
+        for (const id of ['palm_4', 'sb_palm_0', 'reef_4', 'sb_reef_1']) if (state.board[id]) state.board[id].type = 'start';
     });
     const setRound = r => page.evaluate(async r => {
         const { state } = await import('/src/core/GameState.js');
