@@ -292,7 +292,10 @@ function _buildPodium(spots, unit) {
     const el = document.getElementById('win-podium');
     if (!el) return;
     _podiumTimers.splice(0).forEach(clearTimeout);
-    const still = _reduceMotion();
+    // A second render of a screen already up (a repeated end-of-match call)
+    // shows the podium settled rather than knocking it down to rise again.
+    const scr = document.getElementById('win-screen');
+    const still = _reduceMotion() || (!!scr && scr.style.display === 'flex');
     const NUM = ['1', '2', '3'];
     // Two players: 2nd | 1st. Three or more: 2nd | 1st | 3rd.
     const order = spots.length >= 3 ? [1, 0, 2] : [1, 0];
