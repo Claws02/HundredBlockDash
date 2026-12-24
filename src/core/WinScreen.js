@@ -217,6 +217,18 @@ function _declareWinner(applyBonuses) {
         ranked.map((p, i) => card(p, scores.get(p.id), i)).join('');
     document.getElementById('win-cards').classList.toggle('win-cards-many', players.length > 2);
 
+    // The podium. The result used to open on a grid of 10 to 40 numbers; it now
+    // opens on the top three standing on steps that rise 3rd, 2nd, 1st, with the
+    // crown dropping onto the winner. The numbers are one tap away under MATCH
+    // DETAILS. Places follow the same tie rule as the cards: a tie for the top
+    // stands both players on the top step.
+    const placeOf = (p, i) => (isTie && sameChain(p, winner)) ? 0 : i;
+    _buildPodium(ranked.slice(0, 3).map((p, i) => ({
+        p, place: placeOf(p, i), score: scores.get(p.id),
+        hex: (PLAYER_SLOTS[p.id] || PLAYER_SLOTS[0]).hex,
+    })), ActiveMap.has('stars') ? '⭐' : '🪙');
+    _setDetails(false);
+
     // Persist 1-player record and surface a streak/record line.
     const statsEl = document.getElementById('win-stats');
     if (statsEl) {
@@ -267,6 +279,77 @@ function _declareWinner(applyBonuses) {
 
 let _confettiT = null;
 
+// ---- The podium ------------------------------------------------------------
+//
+// Steps in podium order (2nd, 1st, 3rd), each rising in turn: 3rd, then 2nd,
+// then 1st, then the crown. A score counts up on its step as it lands, with a
+// tick of sound. Under reduce motion it is all simply there. `data-done` goes on
+// the podium once the last of it has settled (QA waits on it for pictures).
+const _podiumTimers = [];
+const PODIUM_BEAT = { 2: 250, 1: 650, 0: 1100, crown: 1650, done: 2300 };
+
+function _buildPodium(spots, unit) {
+    const el = document.getElementById('win-podium');
+    if (!el) return;
+    _podiumTimers.splice(0).forEach(clearTimeout);
+    const still = _reduceMotion();
+    const NUM = ['1', '2', '3'];
+    // Two players: 2nd | 1st. Three or more: 2nd | 1st | 3rd.
+    const order = spots.length >= 3 ? [1, 0, 2] : [1, 0];
+    el.className = 'win-podium' + (still ? ' wp-still' : '') + (spots.length < 3 ? ' wp-two' : '');
+    el.removeAttribute('data-done');
+    el.innerHTML = order.filter(i => spots[i]).map(i => {
+        const s = spots[i];
+        const top = s.place === 0;
+        return `<div class="wp-spot wp-p${s.place + 1}${top ? ' wp-top' : ''}" style="--pc:${s.hex}" data-place="${s.place}">` +
+            (top ? `<div class="wp-crown" aria-hidden="true">👑</div>` : '') +
+            `<img class="wp-face" data-seat="${s.p.id}" alt="">` +
+            `<div class="wp-name">${_esc(s.p.name)}</div>` +
+            `<div class="wp-score" data-to="${s.score}"><i>${unit}</i><b>${still ? s.score : 0}</b></div>` +
+            `<div class="wp-step"><span class="wp-num">${NUM[s.place] || ''}</span></div></div>`;
+    }).join('');
+    if (still) { el.setAttribute('data-done', '1'); return; }
+    const later = (ms, fn) => _podiumTimers.push(setTimeout(fn, ms));
+    // The places rise lowest first; a tie on top rises together.
+    [2, 1, 0].forEach(place => {
+        const mine = [...el.querySelectorAll(`.wp-spot[data-place="${place}"]`)];
+        if (!mine.length) return;
+        later(PODIUM_BEAT[place], () => {
+            mine.forEach(sp => {
+                sp.classList.add('wp-up');
+                _countUp(sp.querySelector('.wp-score'), place === 0 ? 900 : 600);
+            });
+            try { sfx(place === 0 ? 'land_good' : 'dice_land'); } catch (e) {}
+        });
+    });
+    later(PODIUM_BEAT.crown, () => { el.classList.add('wp-crowned'); try { sfx('coin_gain'); } catch (e) {} });
+    later(PODIUM_BEAT.done, () => el.setAttribute('data-done', '1'));
+}
+
+function _countUp(scoreEl, ms) {
+    if (!scoreEl) return;
+    const b = scoreEl.querySelector('b');
+    const to = +scoreEl.dataset.to || 0;
+    const t0 = performance.now();
+    const step = () => {
+        if (!b.isConnected) return;
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+}
+
+// MATCH DETAILS: the per-player stat cards, folded away until asked for.
+function _setDetails(open) {
+    const body = document.getElementById('win-body');
+    const btn = document.getElementById('btn-win-details');
+    if (!body || !btn) return;
+    body.classList.toggle('details-open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    btn.querySelector('span').textContent = open ? '▴' : '▾';
+}
+
 function _reduceMotion() {
     try {
         if (document.body.classList.contains('reduce-motion')) return true;
@@ -288,8 +371,6 @@ function _esc(s) {
 const _faceCache = new Map();
 
 function _paintPortraits(ranked) {
-    const hero = document.getElementById('win-portrait');
-    if (hero) { hero.removeAttribute('src'); hero.classList.remove('is-on'); }
     setTimeout(async () => {
         let R = null;
         try { R = await import('../engine/Renderer.js'); } catch (e) { return; }
@@ -302,7 +383,9 @@ function _paintPortraits(ranked) {
                 _faceCache.set(key, url);
             }
             if (!url) return;
-            if (i === 0 && hero) { hero.src = url; hero.classList.add('is-on'); }
+            document.querySelectorAll(`#win-podium .wp-face[data-seat="${p.id}"]`).forEach(el => {
+                el.src = url; el.classList.add('is-on');
+            });
             document.querySelectorAll(`#win-cards .win-face[data-seat="${p.id}"]`).forEach(el => {
                 el.style.backgroundImage = `url("${url}")`;
                 el.classList.add('is-on');
@@ -469,6 +552,14 @@ function _wireRotate() {
     const scr = document.getElementById('win-screen');
     if (!btn || !scr || btn._wired) return;
     btn._wired = true;
+    const det = document.getElementById('btn-win-details');
+    if (det) det.addEventListener('click', () => {
+        const open = !document.getElementById('win-body').classList.contains('details-open');
+        _setDetails(open);
+        try { sfx('ui_confirm'); } catch (e) {}
+        // Bring the cards into view as they open.
+        if (open) setTimeout(() => det.scrollIntoView({ block: 'start', behavior: _reduceMotion() ? 'auto' : 'smooth' }), 30);
+    });
     // The chart is drawn to its row's size, and the row changes shape.
     btn.addEventListener('click', () => { scr.classList.toggle('portrait'); _renderRaceChart(); });
     let t = null;

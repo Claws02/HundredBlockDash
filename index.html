@@ -604,20 +604,19 @@
              players read the result from the long edge. Toggleable. -->
         <div class="win-inner" id="win-inner">
             <button class="win-rotate bfont" id="btn-win-rotate" aria-label="Rotate the results" title="Rotate"><span aria-hidden="true">⟳</span></button>
-            <!-- The podium: the winner's own 3D piece under the crown, their
-                 name and their total. The others are ranked in the cards below. -->
+            <!-- The podium: the top three on steps that rise 3rd, 2nd, 1st, each
+                 with their own 3D piece, the crown on the winner. Built by
+                 WinScreen.js; the full stats sit behind MATCH DETAILS below. -->
             <div class="win-head">
-                <div class="win-hero">
-                    <img class="win-portrait" id="win-portrait" alt="">
-                    <div class="win-crown">👑</div>
-                </div>
+                <div class="win-podium" id="win-podium"></div>
                 <div class="win-head-text">
                     <div class="win-name bfont" id="win-name">PLAYER 1</div>
                     <div class="win-subtitle" id="win-subtitle">WINS THE CITY!</div>
                     <div class="win-total bfont" id="win-total"></div>
                 </div>
             </div>
-            <div class="win-body">
+            <div class="win-body" id="win-body">
+                <button class="win-details-btn bfont" id="btn-win-details" aria-expanded="false" aria-controls="win-cards">📊 MATCH DETAILS <span aria-hidden="true">▾</span></button>
                 <div class="win-cards" id="win-cards"></div>
                 <div class="win-chart-wrap">
                     <div class="win-chart-title bfont">THE RACE, TURN BY TURN</div>

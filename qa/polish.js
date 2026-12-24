@@ -294,6 +294,9 @@ const toPreRoll = async (page, budget = 400) => {
     ok('city chart: says what it is showing',
         /coin/i.test(chart.aria), chart.aria);
 
+    // The stat cards sit behind MATCH DETAILS since Dec 24; open them to measure.
+    await page.evaluate(() => { const b = document.getElementById('btn-win-details'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); });
+    await page.waitForTimeout(400);
     const cards = await page.evaluate(() => {
         const inner = document.getElementById('win-inner');
         const stats = [...document.querySelectorAll('.win-card-stats')];
