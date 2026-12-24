@@ -113,7 +113,11 @@ async function botTurnMs(page) {
             const want = heldAt + (3000 - heldAt) / 3;
             return { ms: Math.round(ms), want: Math.round(want), heldAt: Math.round(heldAt), rateNow, mg: !!state.mgActive };
         });
-        ok('a 3 s beat held from 1 s in ends well short of 3 s (the rest of it at 3x)', retime.rateNow === 3 && retime.ms < 2900 && retime.ms < retime.want + 500 && retime.ms > retime.want - 150, JSON.stringify(retime));
+        // The page's own 1 s timer shows how late this runner fires timers
+        // (heldAt - 1000); the beat's timer is late by about as much. Unhurried,
+        // it would end at 3 s plus that lag.
+        const lag = Math.max(0, retime.heldAt - 1000);
+        ok('a 3 s beat held from 1 s in ends well short of 3 s (the rest of it at 3x)', retime.rateNow === 3 && retime.ms < 3000 + lag - 600 && retime.ms < retime.want + lag + 250 && retime.ms > retime.want - 150, JSON.stringify({ ...retime, lag }));
 
         // 3. a hop at 3x
         const hop = await S(page, async () => {
