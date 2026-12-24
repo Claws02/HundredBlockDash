@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-24 · Map select: short board descriptions
+
+- **Did:** From the Dec 24 review (Caleb: "make it 100 times better"): the map-select preview held up to 70 words for one board, so the screen needed scrolling before the length and house-rule rows. Each board's description is now two or three short sentences (`config/MapRegistry.js`, `longDesc`); the tags under it are unchanged.
+- **Verified:** `designpass` 130/130 (run 51539238387); before and after pictures of map select in the PR.
+- **Left:** Phone check: open map select on a short phone and see the length row without scrolling.
+
 ## 2026-12-23 · Tidal Isles: buy a landmark for 10, outbid to take one, low tide first
 
 - **Did:** Caleb: "When I landed on a landmark, I couldn't really read it fast enough. Also can we start the game out at low tide? Also people should have to purchase the landmark for 10 coins. Then others can either pay the fee for passing or buy the other owner out, they just have to pay more than the last person paid (let people select how much they'd like to pay for the landmark)." The match now starts at low tide (`TIDE.first: 'low'`). Landmarks are no longer claimed for free: an unowned one costs 10; a rival's costs at least one more than its owner last paid, and the buyer picks the price on the card with − / + (up to every coin they hold); the whole price goes to the former owner. Passing or landing on a rival's offers BUY OUT or PAY TOLL (3 passing, 6 landing); an unowned one offers BUY or NOT NOW; passing pauses the walk for the card. Bots buy when they'd keep 5 coins and bid up to 2 over the least. Landmark callouts hold 3.4 s instead of 2 (`SCENE.PASS_LANDMARK`), and the other phone times the same hold. The price paid travels in the online snapshot (`lp`), so a later buyer's least price is right on every phone (`core/Landmarks.js`, `GameController`, `ui/ModalManager.showLandmarkOffer`, `docs/TIDAL_ISLES.md`, map tour caption).
