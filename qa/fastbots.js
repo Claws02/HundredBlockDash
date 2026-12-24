@@ -95,16 +95,20 @@ async function botTurnMs(page) {
             const D = await import('/src/core/Director.js');
             const { state } = await import('/src/core/GameState.js');
             const T = await import('/src/core/Tempo.js');
-            const was = state.activePlayer; state.activePlayer = 1;
+            // A bot's board turn, held still for the test: the live match must
+            // not wander into a minigame or the end of a round under it.
+            const was = state.activePlayer, gs = state.gameState;
+            state.activePlayer = 1; state.gameState = 'PRE_ROLL';
             const t0 = performance.now();
             const fired = new Promise(r => D.wait(3000, () => r(performance.now() - t0)));
             await new Promise(r => setTimeout(r, 1000));
             T.setHeldForTests(true);
+            const rateNow = T.rate();
             const ms = await fired;
-            T.setHeldForTests(false); state.activePlayer = was;
-            return Math.round(ms);
+            T.setHeldForTests(false); state.activePlayer = was; state.gameState = gs;
+            return { ms: Math.round(ms), rateNow, mg: !!state.mgActive };
         });
-        ok('a 3 s beat held from 1 s in ends well short of 3 s (1.7 s at 3x, plus the runner timer lag)', retime > 1450 && retime < 2500, `${retime} ms`);
+        ok('a 3 s beat held from 1 s in ends well short of 3 s (1.7 s at 3x, plus the runner timer lag)', retime.ms > 1450 && retime.ms < 2500, JSON.stringify(retime));
 
         // 3. a hop at 3x
         const hop = await S(page, async () => {
