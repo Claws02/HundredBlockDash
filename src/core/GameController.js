@@ -1478,6 +1478,7 @@ export function resolveSpace(p) {
                 const delta = p.coins - coinsBefore;
                 const good = delta > 0;
                 UIManager.animateCoinDisplay(p.id, p.coins);
+                UIManager.hideSpaceInfoCard();           // the callout names the space itself
                 ModalManager.markLanding(-1, 0, null);   // no card will read it
                 PassHold.hold(p, {
                     kind: 'land', amount: delta, icon: iconChar, title: titleName,

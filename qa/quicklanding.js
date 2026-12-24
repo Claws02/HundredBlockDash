@@ -70,32 +70,49 @@ const land = (page, seat, type, start) => page.evaluate(async ({ seat, type, sta
 }, { seat, type, start });
 
 
-// Watch a landing every 40 ms for `ms`: was a card ever up, the callout's
-// text, the coins, and when the hold ended (the turn moved on).
-const watch = (page, seat, ms, tapAt) => page.evaluate(async ({ seat, ms, tapAt }) => {
+// Land seat `seat` on a `type` space and watch it every 40 ms for `ms`: was a
+// card ever up, the callout's text, the coins, and when the hold ended (the
+// turn moved on). Once the hold ends the clock is stopped, so the next turn
+// does not start under the next check.
+const landWatch = (page, seat, type, start, ms, tapAt) => page.evaluate(async ({ seat, type, start, ms, tapAt }) => {
     const { state } = await import('/src/core/GameState.js');
+    const GC = await import('/src/core/GameController.js');
+    const R = await import('/src/engine/Renderer.js');
+    const D = await import('/src/core/Director.js');
     const PH = await import('/src/core/PassHold.js');
     const p = state.players[seat];
+    state.activePlayer = seat; state.rollAgainPending = false;
+    p.pos = start; R.placeToken(p); R.snapCameraToActive();
+    if (!state.board[start]) state.board[start] = {};
+    state.board[start].type = type;
+    D.reset();
     const c0 = p.coins, t0 = performance.now();
-    const out = { card: false, callout: '', calloutAt: null, heldSeen: false, endAt: null, coins0: c0, coins1: c0, tapped: false };
+    const out = { card: false, callout: '', heldSeen: false, endAt: null, coins0: c0, coins1: c0, tapped: false, info: false };
+    GC.resolveSpace(p);
     while (performance.now() - t0 < ms) {
         const t = performance.now() - t0;
         const m = document.getElementById('msg-modal');
         if (m && getComputedStyle(m).display !== 'none' && m.offsetParent !== null) out.card = true;
         const pc = document.getElementById('pass-callout');
-        if (pc && pc.classList.contains('up') && !out.callout) { out.callout = pc.innerText.replace(/\s+/g, ' ').trim(); out.calloutAt = Math.round(t); }
+        if (pc && pc.classList.contains('up') && !pc.classList.contains('out') && !out.callout) {
+            out.callout = pc.innerText.replace(/\s+/g, ' ').trim();
+            const ic = document.getElementById('space-info-card');
+            out.info = !!ic && getComputedStyle(ic).display !== 'none' && ic.offsetParent !== null;
+        }
         if (PH.active()) out.heldSeen = true;
-        else if (out.heldSeen && out.endAt === null) out.endAt = Math.round(t);
+        else if (out.heldSeen && out.endAt === null) { out.endAt = Math.round(t); out.coins1 = p.coins; D.reset(); break; }
         if (tapAt && !out.tapped && t >= tapAt && PH.active()) {
             out.tapped = true;
-            const cv = document.querySelector('canvas');
-            cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 420 }));
+            document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 420 }));
         }
         out.coins1 = p.coins;
         await new Promise(r => setTimeout(r, 40));
     }
+    D.reset();
+    (await import('/src/ui/ModalManager.js')).closeAllModals();
+    state.msgModalResolving = false;
     return out;
-}, { seat, ms, tapAt });
+}, { seat, type, start, ms, tapAt });
 
 const settle = page => page.evaluate(async () => {
     const { state } = await import('/src/core/GameState.js');
@@ -122,48 +139,45 @@ const settle = page => page.evaluate(async () => {
                 return state.players[0].pos;
             });
 
+            const spot1 = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[1].pos);
+            const shotWhenUp = async name => {
+                for (let i = 0; i < 40; i++) {
+                    await page.waitForTimeout(100);
+                    const up = await page.evaluate(() => { const e = document.getElementById('pass-callout'); return !!e && e.classList.contains('up'); });
+                    if (up) { await page.waitForTimeout(300); await page.screenshot({ path: path.join(__dirname, `shot-quicklanding-${tag}-${name}.png`) }); return; }
+                }
+            };
+
             // 1. your own coin space: no card, the amount over the token, no tap needed
-            await land(page, 0, 'coin', spot);
-            let shot = false;
-            const w1p = watch(page, 0, 4200, 0);
-            for (let i = 0; i < 40 && !shot; i++) {
-                await page.waitForTimeout(120);
-                const up = await page.evaluate(() => { const e = document.getElementById('pass-callout'); return !!e && e.classList.contains('up'); });
-                if (up) { await page.waitForTimeout(350); await page.screenshot({ path: path.join(__dirname, `shot-quicklanding-${tag}-coin.png`) }); shot = true; }
-            }
-            const w1 = await w1p;
+            const p1 = landWatch(page, 0, 'coin', spot, 4500, 0);
+            await shotWhenUp('coin');
+            const w1 = await p1;
             ok(`${tag}: a coin space raises no result card`, !w1.card);
-            ok(`${tag}: the amount shows over the token`, /\+\d+ coins/.test(w1.callout), w1.callout);
+            ok(`${tag}: the amount shows over the token`, /\+\d+ coins/i.test(w1.callout), w1.callout);
+            ok(`${tag}: the tile card makes way for it (one line, not two)`, w1.callout && !w1.info);
             ok(`${tag}: the coins really moved`, w1.coins1 > w1.coins0, `${w1.coins0} → ${w1.coins1}`);
-            ok(`${tag}: the turn moves on by itself, no tap`, w1.endAt !== null && w1.endAt < 3600, `hold ended at ${w1.endAt} ms`);
+            ok(`${tag}: the turn moves on by itself, no tap`, w1.endAt !== null && w1.endAt < 3800, `landing to turn over: ${w1.endAt} ms`);
             await settle(page);
 
-            // 2. a tap hurries it on
-            await land(page, 0, 'coin_big', spot);
-            const w2 = await watch(page, 0, 3000, 1100);
-            ok(`${tag}: a tap after it is up moves the turn on sooner`, w2.tapped && w2.endAt !== null && w2.endAt < 1700, `tap at 1100 ms, ended at ${w2.endAt} ms`);
+            // 2. a tap hurries it on (the hold starts ~0.5 s after the landing)
+            const w2 = await landWatch(page, 0, "coin_big", spot, 4500, 1700);
+            ok(`${tag}: a tap moves the turn on sooner`, w2.tapped && w2.endAt !== null && w2.endAt < 1700 + 400 && w2.endAt < w1.endAt,
+               `tap at 1700 ms, over at ${w2.endAt} ms (no tap: ${w1.endAt} ms)`);
             await settle(page);
 
             // 3. a bot's fine, told the same way
-            const spot1 = await page.evaluate(async () => (await import('/src/core/GameState.js')).state.players[1].pos);
             await page.evaluate(async () => { (await import('/src/core/GameState.js')).state.players[1].coins = 20; });
-            await land(page, 1, 'lose', spot1);
-            let shot2 = false;
-            const w3p = watch(page, 1, 4200, 0);
-            for (let i = 0; i < 40 && !shot2; i++) {
-                await page.waitForTimeout(120);
-                const up = await page.evaluate(() => { const e = document.getElementById('pass-callout'); return !!e && e.classList.contains('up'); });
-                if (up) { await page.waitForTimeout(350); await page.screenshot({ path: path.join(__dirname, `shot-quicklanding-${tag}-botfine.png`) }); shot2 = true; }
-            }
-            const w3 = await w3p;
+            const p3 = landWatch(page, 1, 'lose', spot1, 4500, 0);
+            await shotWhenUp('botfine');
+            const w3 = await p3;
             ok(`${tag}: a bot's fine raises no card`, !w3.card);
-            ok(`${tag}: the bot's loss shows over its token`, /[−-]\d+ coins/.test(w3.callout), w3.callout);
-            ok(`${tag}: the bot's turn moves on`, w3.endAt !== null && w3.endAt < 3600, `hold ended at ${w3.endAt} ms`);
+            ok(`${tag}: the bot's loss shows over its token`, /[−-]\d+ coins/i.test(w3.callout), w3.callout);
+            ok(`${tag}: the coins really went`, w3.coins1 < w3.coins0, `${w3.coins0} → ${w3.coins1}`);
+            ok(`${tag}: the bot's turn moves on`, w3.endAt !== null && w3.endAt < 3800, `landing to turn over: ${w3.endAt} ms`);
             await settle(page);
 
             // 4. a mystery crate still gets its card
-            await land(page, 0, 'mystery', spot);
-            const w4 = await watch(page, 0, 6000, 0);
+            const w4 = await landWatch(page, 0, 'mystery', spot, 6000, 0);
             ok(`${tag}: a mystery crate still shows its card`, w4.card);
             await settle(page);
             await ctx.close();

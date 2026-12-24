@@ -125,6 +125,20 @@ const desc = c => `tone=${c.tone} medal=${c.medal} amt="${c.amount}" font>=${c.m
             p.pos = at; p.prevPos = at;
             if (p.mesh) p.mesh.position.copy(R.getPos(at));
             state.board[at] = { type };
+            // Coin and fine spaces play out on the board since Dec 24 (no card);
+            // the card is still the result for every other space, so draw it
+            // the way the game does for one, with the same coin change.
+            const QUICK = { coin: 3, coin_big: 8, lose: -5, lose_big: -10, trap: -5 };
+            if (type in QUICK) {
+                const M = await import('/src/ui/ModalManager.js');
+                state.gameState = 'ACKNOWLEDGE';
+                M.markLanding(who, p.coins, type);
+                p.coins += QUICK[type];
+                const d = QUICK[type];
+                M.showMessage(type.toUpperCase().replace('_', ' '), `${d > 0 ? '+' : '-'}${Math.abs(d)} coins!`, d > 0 ? '🪙' : '⚠️',
+                    { tier: 'owner', ticker: `${p.name}: ${d > 0 ? '+' : '-'}${Math.abs(d)} coins!` });
+                return;
+            }
             state.gameState = 'MOVING';
             GC.resolveSpace(p);
         }, { type, at, who });
