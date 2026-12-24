@@ -3,6 +3,12 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-24 · The six Dec 24 fixes in one PR (#187)
+
+- **Did:** Caleb asked to merge PRs #181 to #186 into one. They were merged into `claude/dec24-better` unchanged; only this log and the probe list in `shots.yml` clashed, and both keep every line. Together the boards run a little heavier on CI's software GL, so four probes that read the clock or a frame too early were steadied (none changes the game): `resumepause` waits for a settled human roll, `fastbots` times its re-time check from when the hold began and allows for the runner's timer lag, `winscreen` waits for the crown's transition, `movespaces` (from #184) leaves the picture hold out of its 15 s budget.
+- **Verified:** `quicklanding` 23/23, `fastbots` 13/13, `citytrail` 4/4, `mapintro` 19/19, `winscreen` HBD and City, `screens` 174/174, `cards` 90/90, `flowholds` 35/35, `isles` 26/26, `landmarks` 26/26, `resumepause` 22/22, `designpass` 130/130, all four online jobs. `movespaces` 59/61; main itself fails the same City checks (58/61, run 51584388610).
+- **Left:** fix the City moving-space checks and the `polish` picker and tile-count checks that are red on main. Next on the list: lighting and the look across the boards.
+
 ## 2026-12-24 · Win screen: a podium instead of a grid of numbers
 
 - **Did:** Caleb, Dec 24: "make it 100 times better", weighting the look, pacing, effects and fun. The result screen opened on a stat card per player, 10 to 40 numbers before the chart. It now opens on a podium: the top three stand on steps in their seat colour (2nd | 1st | 3rd; two players: 2nd | 1st), each with their own 3D piece, name and score. The places rise in turn, 3rd, then 2nd, then 1st, each score counting up as its step lands with a sound, then the crown drops onto the winner and gold rays turn behind them. A tie for the top stands both on the top step, crowned. The stat cards are folded behind a MATCH DETAILS button under the race chart; one tap opens them and scrolls to them. Reduce Motion shows it all at once (`core/WinScreen.js` `_buildPodium`, `_setDetails`; `index.html`; `css/screens.css`; the old single-portrait hero is gone).
