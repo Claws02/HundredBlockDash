@@ -4783,6 +4783,7 @@ function _buildCityScene() {
     _buildAllDistrictBuildings();
     _buildStreetLamps();
     _buildDistrictSurfaces();
+    _buildBoardTrail();
     _buildDistrictDressing();
     _buildDistrictLandmarks();
     _buildDistrictLights();
@@ -5187,6 +5188,81 @@ const _SURF = {
     grassdirt: { col: 0x4d5a2c, rough: 0.96, metal: 0, seam: 0x7a6b3a },  // packed earth through grass
     hardpan:   { col: 0xa08f6c, rough: 0.99, metal: 0, seam: 0xc9b68c },  // cracked salt flat
 };
+
+// ---- THE BOARD TRAIL ------------------------------------------------------
+// Dec 24 review: on City Circuit the spaces read as hexes scattered on a wide
+// grey road. Hundred Block Dash has a path you can follow with your eye from
+// one space to the next; the city had nothing between its tiles, so at the
+// play camera you could not tell where a road went. This lays a cream lane
+// with a dark edge along every link of the board (space to space, through the
+// junctions), with a small gold chevron halfway along each pointing the way
+// the board runs. Two meshes in all (the lane and the chevrons), under the
+// tiles and over the road and the district slabs.
+const TRAIL = { w: 2.7, edge: 0.45, chev: 1.0, maxLen: 34 };
+let _trailLog = null;
+/** QA: what the board trail was built from. */
+export function boardTrailReport() { return _trailLog ? { ..._trailLog } : null; }
+
+function _buildBoardTrail() {
+    const g = ActiveMap.graph();
+    const segs = [];
+    const seen = new Set();
+    Object.keys(g).forEach(id => {
+        (g[id].next || []).forEach(n => {
+            const k = id + '>' + n;
+            if (seen.has(k) || !g[n]) return;
+            seen.add(k);
+            const a = getPos(id), b = getPos(n);
+            if (!a || !b) return;
+            const len = Math.hypot(b.x - a.x, b.z - a.z);
+            if (len < 0.5 || len > TRAIL.maxLen) return;     // a boat crossing or a jump is not a lane
+            segs.push([a, b, len]);
+        });
+    });
+    const lane = [], laneIdx = [], edge = [], edgeIdx = [], chev = [], chevIdx = [];
+    const quad = (pos, idx, a, b, half, y) => {
+        const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1;
+        const nx = -dz / L * half, nz = dx / L * half;
+        const k = pos.length / 3;
+        pos.push(a.x + nx, y, a.z + nz, a.x - nx, y, a.z - nz, b.x + nx, y, b.z + nz, b.x - nx, y, b.z - nz);
+        idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+    };
+    const y0 = CITY_GROUND.seam + 0.02;
+    segs.forEach(([a, b, len]) => {
+        // A little past each centre, so the joins under a tile have no gap.
+        quad(edge, edgeIdx, a, b, TRAIL.w / 2 + TRAIL.edge, y0);
+        quad(lane, laneIdx, a, b, TRAIL.w / 2, y0 + 0.012);
+        if (len < 7) return;
+        const dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
+        const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, c = TRAIL.chev, y = y0 + 0.024;
+        const k = chev.length / 3;
+        // A flat arrowhead: tip ahead, two wings behind.
+        chev.push(mx + dx * c, y, mz + dz * c,
+                  mx - dx * c * 0.4 - dz * c, y, mz - dz * c * 0.4 + dx * c,
+                  mx - dx * c * 0.1, y, mz - dz * c * 0.1,
+                  mx - dx * c * 0.4 + dz * c, y, mz - dz * c * 0.4 - dx * c);
+        chevIdx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    });
+    const mk = (pos, idx, mat) => {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, mat);
+        m.receiveShadow = true;
+        m.userData.followsSpaces = true;
+        m.name = 'boardTrail';
+        _cityEnvGroup.add(m);
+        return m;
+    };
+    const clover = _isClover();
+    mk(edge, edgeIdx, new THREE.MeshStandardMaterial({ color: clover ? 0x5a3418 : 0x2b2545, roughness: 0.9 }));
+    mk(lane, laneIdx, new THREE.MeshStandardMaterial({ color: clover ? 0xf2d9a6 : 0xe9dab4, roughness: 0.85,
+        emissive: 0xfff2cc, emissiveIntensity: 0.06 }));
+    if (chev.length) mk(chev, chevIdx, new THREE.MeshStandardMaterial({ color: 0xf5b52e, roughness: 0.6,
+        emissive: 0xf5b52e, emissiveIntensity: 0.25, side: THREE.DoubleSide }));
+    _trailLog = { segments: segs.length, chevrons: chev.length / 12, meshes: chev.length ? 3 : 2 };
+}
 
 function _buildDistrictSurfaces() {
     // Every region on THIS board that names a surface — it used to be City's

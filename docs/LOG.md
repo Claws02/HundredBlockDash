@@ -3,6 +3,11 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-24 · City Circuit: a lane from space to space
+
+- **Did:** From the Dec 24 review (Caleb: "make it 100 times better", weighted to look, pacing, effects and fun): at the play camera City Circuit's spaces read as hexes scattered on a wide grey road, with nothing between them to follow, while Hundred Block Dash has a path you can trace. `Renderer._buildBoardTrail` lays a cream lane with a dark edge along every link of the board (space to space, through the junctions), with a gold chevron halfway along each pointing the way the board runs. Three meshes in all, under the tiles and over the road and district slabs. Star Territory (shelved) gets it too; Tidal Isles and the Dash keep their own paths.
+- **Verified:** new `qa/citytrail.js` 4/4 (run 51541013430): one segment per link, three meshes, under where tokens stand, no page errors, pictures from four spots. `mapshot` pictures before and after.
+- **Left:** Phone check: start a City match and follow the lane from your space to the next fork; it should read at a glance in daylight and in the Back Alley.
 ## 2026-12-24 · Map select: short board descriptions
 
 - **Did:** From the Dec 24 review (Caleb: "make it 100 times better"): the map-select preview held up to 70 words for one board, so the screen needed scrolling before the length and house-rule rows. Each board's description is now two or three short sentences (`config/MapRegistry.js`, `longDesc`); the tags under it are unchanged.
