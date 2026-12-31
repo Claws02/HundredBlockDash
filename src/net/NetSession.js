@@ -35,7 +35,7 @@ let _started = false;
 //   { peerId, name, char, ready, connected, bot }
 let _roster = [];
 
-const _listeners = { roster: [], start: [], snap: [], intent: [], status: [], end: [] };
+const _listeners = { roster: [], start: [], snap: [], intent: [], status: [], end: [], pass: [] };
 
 function _emit(k, ...a) {
     _listeners[k].slice().forEach(fn => {

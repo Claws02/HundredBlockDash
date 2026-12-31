@@ -1,5 +1,5 @@
 {
- "version": 4,
+ "version": 7,
  "files": {
   "src/biz/address.js": "2528e607f1ac3a97b5e379ed",
   "src/biz/ads.js": "0793aa56ab3859d4b3f866af",
@@ -13,9 +13,10 @@
   "qa/biz/card.cjs": "17a2aba7786ede6b39e769b9",
   "qa/biz/copies.mjs": "9ee158ca6f44a00abfb7a17e",
   "qa/biz/gl.mjs": "6446036a4ede13813030b28f",
-  "qa/biz/looks.cjs": "e03465794a433cb538faebf8",
-  "qa/biz/page.mjs": "c43bd6153f2a38000bdba231",
+  "qa/biz/looks.cjs": "f1f5892c91eb8ebc5cdc6c89",
+  "qa/biz/page.mjs": "bcc31ba3d845ed021b48e6dd",
   "qa/biz/shared.mjs": "126f6692ec563b3d05bf3b2c",
-  "qa/biz/stamp.mjs": "e41c0f560446c2fc74ad286c"
+  "qa/biz/stamp.mjs": "e41c0f560446c2fc74ad286c",
+  "qa/biz/weigh.mjs": "3a5e49cfccf7993a2439d169"
  }
 }
