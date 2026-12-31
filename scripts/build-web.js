@@ -9,7 +9,9 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'www');
 const SHIP = ['index.html', 'privacy.html', 'support.html', 'css', 'src', 'vendor', 'assets'];
-const SKIP = [/\/archived(\/|$)/, /\/\./, /\.md$/];
+// pass.html, terms.html, refunds.html and what sells the Host Pass stay out of the apps on purpose: Apple and Google have
+// rules of their own for selling inside an app (docs/HOST_PASS.md in CLAWGames). qa/biz.mjs checks the build.
+const SKIP = [/\/archived(\/|$)/, /\/\./, /\.md$/, /\/biz\/passpage\.js$/];
 
 // The minigames are a git submodule; an un-initialised one is an empty folder
 // and would ship a game whose every minigame 404s.

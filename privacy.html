@@ -26,10 +26,12 @@
 <main>
     <a class="back" href="index.html">← Back to the game</a>
     <h1>Privacy Policy</h1>
-    <p class="muted">Hundred Block Dash · Effective 24 September 2026 · Version 1.0.0</p>
+    <p class="muted">Hundred Block Dash · Effective 31 December 2026 · Version 1.0.0</p>
 
     <div class="card">
-        <strong>In short:</strong> no accounts, no ads, no analytics and no tracking. Your
+        <strong>In short:</strong> <!-- if:!counts -->no accounts, no ads, no analytics and no tracking.<!-- /if:!counts --><!-- if:counts -->
+<!--offno accounts and no tracking. We count how many people play, and never who.off-->
+<!-- /if:counts --> Your
         progress and settings stay on your device. Online play connects your phone
         directly to your friends' phones.
     </div>
@@ -55,7 +57,42 @@
        WebRTC connection. The other players in your room see the name you type and your
        moves. Nothing is stored after the match.</p>
     <p>If a direct connection is impossible, the connection may pass through a relay
-       server (TURN). The relay forwards encrypted traffic and cannot read it.</p>
+       server (TURN) run by Cloudflare. The relay forwards encrypted traffic and cannot read it.
+       To be ready for that, each phone in a room asks our small server on Cloudflare for a
+       pass to the relay. Cloudflare keeps a technical log of those requests for a few days,
+       which can include the IP address they came from. We use it only to find faults.</p>
+
+    <h2>Sharing a result</h2>
+    <p>A Share button makes a picture on your device and opens your phone's own share sheet, or copies the text. We don't get a copy. You choose who sees it. The picture shows the game and the score, not your name.</p>
+    <!-- if:counts -->
+<!--off
+    
+    <h2>Counting players</h2>
+    <p>So that we know which games people play, the web version sends one or two small messages per visit to our own counting server, which runs on Cloudflare. A message says only: which game it is; that there was a visit; whether a first game was started; how many were finished; whether a room was opened, a friend joined, or something was shared; whether this device also played yesterday (yes or no); and one word for the link that brought you, like "qr" or "search".</p>
+    <p>It has no name, no cookie, no account, no device id and no score, and nothing you type. We don't store IP addresses, keep request logs, or work out who anyone is. Cloudflare has to see your IP address to deliver the message, as every website's host does. To answer "played yesterday?", your browser keeps the day and time of your last visit on your device. The apps don't count anything, and the web version doesn't either if your browser asks sites not to track you (Global Privacy Control or Do Not Track).</p>
+    off-->
+<!-- /if:counts --><!-- if:move -->
+<!--off
+    
+    <h2>Moving to our new address</h2>
+    <p>If you open the game at its old address, it can carry your saved progress to the new one. It travels inside the link your own browser opens, in a part that browsers never send to a server. You're asked first, the old copy stays, and progress you already have at the new address isn't overwritten.</p>
+    off-->
+<!-- /if:move --><!-- if:pass -->
+<!--off
+    
+    <h2>The Host Pass</h2>
+    <p>The Host Pass is an optional purchase. Paddle.com sells it and handles the payment. They get what you type into their checkout, like your email and card, and use it as their own privacy policy says. We never see your card. Our server keeps Paddle's number for the purchase, whether it was refunded, how many rooms used it today, and a scrambled form of your restore code. It keeps no name and no email. Paddle's checkout loads only after you press Buy. The other phones in your room see the look you chose, never the code.</p>
+    off-->
+<!-- /if:pass --><!-- if:ads -->
+<!--off
+    
+    <h2>Ads you choose to watch</h2>
+    <p>An ad plays only when you ask for one, to get something to wear. They are never personalized, and nothing is collected to choose them. Right now the only "ad" is our own test card.</p>
+    off-->
+<!-- /if:ads -->
+
+    <h2>The website</h2>
+    <p>The web version is hosted on GitHub Pages. GitHub may log visitors' IP addresses for security, as described in GitHub's own privacy statement.</p>
 
     <h2>Crash reports</h2>
     <p>This version does not send crash reports. If a future version does, it will be
@@ -63,13 +100,13 @@
        with player names removed, and this policy will be updated first.</p>
 
     <h2>Children</h2>
-    <p>The game collects no personal information from anyone, including children
-       under 13. There is no chat, no account and no way to contact other players
+    <p>We assume that children play. The game collects no personal information from anyone,
+       builds no profiles and shows no personalized ads. There is no chat, no account and no way to contact other players
        except through the room code you share yourself.</p>
 
     <h2>Data safety summary</h2>
     <table>
-        <tr><th>Data collected</th><td>None</td></tr>
+        <tr><th>Data collected in the app</th><td>None</td></tr>
         <tr><th>Data shared with third parties</th><td>None</td></tr>
         <tr><th>Tracking</th><td>None</td></tr>
         <tr><th>Encryption in transit</th><td>Yes (online play)</td></tr>

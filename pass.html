@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a0b2e">
+<meta name="robots" content="noindex">
+<title>Host Pass · Hundred Block Dash</title>
+<style>
+html { background: #14102a; } body { margin: 0; color: #f2f0ff; font: 18px/1.55 system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+.doc { max-width: 680px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) calc(env(safe-area-inset-right) + 20px) calc(env(safe-area-inset-bottom) + 40px) calc(env(safe-area-inset-left) + 20px); }
+h1 { font-size: 34px; line-height: 1.1; margin: 8px 0 4px; } h2 { font-size: 22px; margin: 28px 0 6px; } .when, .small { font-size: 16px; } .lead { font-size: 20px; font-weight: 700; }
+a { color: #ffd23f; font-weight: 700; } .back a { display: inline-block; padding: 10px 0; min-height: 44px; text-decoration: none; } li { margin: 6px 0; }
+</style>
+<style>
+#pass button { display: block; width: 100%; min-height: 54px; margin: 12px 0; border: 3px solid currentColor; border-radius: 14px; background: #fff; color: #16202b; font: 800 19px/1.2 system-ui, sans-serif; cursor: pointer; }
+#pass button.go { background: #0b5fd0; color: #fff; border-color: #0b5fd0; }
+#pass input { width: 100%; box-sizing: border-box; min-height: 52px; padding: 0 14px; border: 3px solid #16202b; border-radius: 12px; font: 700 18px ui-monospace, monospace; text-transform: uppercase; background: #fff; color: #16202b; }
+#pass .code { font: 800 21px/1.4 ui-monospace, monospace; letter-spacing: .04em; padding: 14px; border-radius: 12px; background: #fff; color: #16202b; text-align: center; -webkit-user-select: all; user-select: all; }
+#pass .say { font-weight: 800; }
+</style>
+</head>
+<body>
+<!-- Left out of the iPhone and Android builds: see docs/HOST_PASS.md in CLAWGames. -->
+<main class="doc">
+<p class="back"><a href="./">‹ Back to Hundred Block Dash</a></p>
+<h1>Host Pass</h1>
+<div id="pass"></div>
+<p class="small"><a href="terms.html">Terms</a> · <a href="refunds.html">Refunds</a> · <a href="privacy.html">Privacy</a></p>
+</main>
+<script type="module">import { start } from './src/biz/passpage.js'; start(document.getElementById('pass'));</script>
+</body>
+</html>
