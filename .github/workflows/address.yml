@@ -1,0 +1,25 @@
+# The one address setting: when src/site.js changes on a branch, the pages that machines read (link previews, play links, the policies) are
+# written again to say the same, and committed to that branch. Never on the published branch: there the check in business.yml only looks.
+name: Address
+on:
+  push:
+    branches-ignore: [main, claude/main, claude/elemental-game-design-os46tu]
+    paths: ['src/site.js']
+permissions:
+  contents: write
+jobs:
+  stamp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings qa/biz/stamp.mjs
+      - run: |
+          git diff --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am 'Pages say what src/site.js says'
+          git pull --rebase && git push
