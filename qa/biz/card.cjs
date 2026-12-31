@@ -1,0 +1,11 @@
+// A 1200x630 link-preview picture: a real moment of the game, edge to edge, with its name over it. Used by each game's own
+// picture script (Playwright, in GitHub Actions). The name is never a brand or character of anyone else's: only what is passed in.
+//   await card(browser, { file, picture: Buffer, title: ['Hundred', 'Block Dash'], line: 'A party board game', font: 'assets/fonts/x.woff2', ink, accent, dark, at: 'left' })
+const fs = require('fs'), path = require('path');
+const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
+exports.card = async (browser, { file, picture, title, line = '', font, text = font, ink = '#ffffff', accent = '#ffd23f', dark = '#10102a', size = 124, focus = '50% 50%' }) => {
+    const p = await browser.newPage({ viewport: { width: 1200, height: 630 } }), f = x => `url(data:font/${x.endsWith('woff2') ? 'woff2' : 'ttf'};base64,${fs.readFileSync(x).toString('base64')})`;
+    await p.setContent(`<style>@font-face{font-family:T;src:${f(font)};font-weight:100 1000}@font-face{font-family:L;src:${f(text)};font-weight:100 1000}*{box-sizing:border-box;margin:0}body{width:1200px;height:630px;overflow:hidden;background:${dark}}img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:${focus}}.s{position:absolute;inset:0;background:linear-gradient(90deg,rgba(${rgb(dark)},.93) 0%,rgba(${rgb(dark)},.78) 34%,rgba(${rgb(dark)},0) 66%)}.t{position:absolute;left:60px;top:0;bottom:0;width:680px;display:flex;flex-direction:column;justify-content:center;gap:22px;color:${ink}}h1{font:700 ${size}px/.96 T;letter-spacing:.01em}h1 b{color:${accent};font-weight:inherit}p{font:800 32px/1.3 L;max-width:560px}</style><img src="data:image/${picture[0] === 0x89 ? 'png' : 'jpeg'};base64,${picture.toString('base64')}"><div class="s"></div><div class="t"><h1>${title.map((t, i) => (i ? `<b>${esc(t)}</b>` : esc(t))).join('<br>')}</h1>${line ? `<p>${esc(line)}</p>` : ''}</div>`);
+    await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(300); fs.mkdirSync(path.dirname(file), { recursive: true });
+    for (const quality of [86, 74, 62]) { await p.screenshot({ path: file, type: 'jpeg', quality }); if (fs.statSync(file).size < 290 * 1024) break; } await p.close(); return fs.statSync(file).size;
+};

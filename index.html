@@ -3,7 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Hundred Block Dash</title>
+    <title>Hundred Block Dash: a party board game for 1 to 4</title>
+    <!-- site:tags -->
+    <meta name="description" content="Roll, race round the city, buy the block and settle it in minigames. A free party board game for one phone, or a phone each. Nothing to install.">
+    <link rel="canonical" href="https://claws02.github.io/HundredBlockDash/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Hundred Block Dash">
+    <meta property="og:title" content="Hundred Block Dash: a party board game for 1 to 4">
+    <meta property="og:description" content="Roll, race round the city, buy the block and settle it in minigames. A free party board game for one phone, or a phone each. Nothing to install.">
+    <meta property="og:url" content="https://claws02.github.io/HundredBlockDash/">
+    <meta property="og:image" content="https://claws02.github.io/HundredBlockDash/assets/share/home.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A Hundred Block Dash match on the city board">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Hundred Block Dash: a party board game for 1 to 4">
+    <meta name="twitter:description" content="Roll, race round the city, buy the block and settle it in minigames. A free party board game for one phone, or a phone each. Nothing to install.">
+    <meta name="twitter:image" content="https://claws02.github.io/HundredBlockDash/assets/share/home.jpg">
+    <meta name="twitter:image:alt" content="A Hundred Block Dash match on the city board">
+    <!-- /site:tags -->
     <!-- Engine libraries are self-hosted so the game works offline / behind
          restrictive networks. (Previously loaded from a CDN, which left the
          game with a blank screen whenever cdnjs was unreachable.) -->
@@ -832,9 +850,13 @@
             document.getElementById('boot-error').style.display = 'flex';
             console.error('[HundredBlockDash] Engine libraries missing — THREE:', typeof window.THREE, 'CANNON:', typeof window.CANNON);
         } else {
-            const m = document.createElement('script');
-            m.type = 'module'; m.src = 'src/main.js';
-            document.body.appendChild(m);
+            const boot = () => {
+                const m = document.createElement('script');
+                m.type = 'module'; m.src = 'src/main.js';
+                document.body.appendChild(m);
+            };
+            // Saved matches arriving from the game's old address go in place before anything reads them (src/biz/handoff.js; off until SITE.on.move).
+            if (/[#&]save=/.test(location.hash)) import('./src/biz/handoff.js').then(H => H.arrive()).catch(() => {}).then(boot); else boot();
         }
     </script>
 </body>

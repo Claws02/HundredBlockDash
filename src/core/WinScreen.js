@@ -17,6 +17,7 @@ import * as Scenes from '../ui/Scenes.js';
 import * as Awards from './Awards.js';
 import * as MatchRng from './MatchRng.js';
 import * as AwardReveal from '../ui/AwardReveal.js';
+import * as Biz from '../ui/Biz.js';
 import { awardById } from '../config/BonusAwards.js';
 
 /**
@@ -131,6 +132,8 @@ function _declareWinner(applyBonuses) {
     document.getElementById('win-subtitle').textContent = isTie
         ? (players.length > 2 ? 'The top of the table finishes equal.' : 'Both players finish equal.')
         : subtitle;
+
+    Biz.matchWon({ board: ActiveMap.id().replace(/_/g, ' ').replace(/\b[a-z]/g, c => c.toUpperCase()), players: players.length, tie: isTie, score: `Won with ${scores.get(winner.id)} ${ActiveMap.has('stars') ? 'stars' : 'coins'}` });
 
     // Each stat is one tile in a two-across grid rather than a full-width row.
     // Ten stacked label/value rows per card did not fit the landscape screen —

@@ -22,6 +22,8 @@ import * as NetGame from './net/NetGame.js';
 import * as Session from './net/NetSession.js';
 import * as IntroCard from './ui/IntroCard.js';
 import * as DualRead from './ui/DualRead.js';
+import * as Biz from './ui/Biz.js';
+import { SITE } from './site.js';
 
 window.addEventListener('error', e => {
     console.error('[HundredBlockDash] Uncaught error:', e.message, e.filename, e.lineno);
@@ -487,9 +489,18 @@ function _arcadeSeats(type) {
     return MinigameLayout.frameFor(MinigameLayout.SHAPES.SPLIT, 4, w, h).ok ? 4 : 3;
 }
 
+// One arcade game, and back to the grid with what happened and SHARE above it.
+function _playArcade(type) {
+    Biz.mark('first');
+    MinigameManager.triggerStandalone(type, false, _arcadeSeats(type), { onComplete: winnerId => {
+        document.getElementById('mg-select-overlay').style.display = 'flex';
+        Biz.gamePlayed(type, MG_INFO[type], winnerId < 0 ? 'It was a draw!' : `Player ${winnerId + 1} wins!`);
+    } });
+}
+
 document.getElementById('btn-mg-select-play').addEventListener('click', () => {
     if (!_selectedMgType) return;
-    MinigameManager.triggerStandalone(_selectedMgType, false, _arcadeSeats(_selectedMgType));
+    _playArcade(_selectedMgType);
 });
 
 // RANDOM: pick one of the games the current filters admit, and play it.
@@ -515,5 +526,23 @@ document.getElementById('btn-mg-select-random').addEventListener('click', () => 
         card.scrollIntoView({ block: 'center', behavior: 'smooth' });
         card.classList.remove('picked'); void card.offsetWidth; card.classList.add('picked');
     }
-    setTimeout(() => MinigameManager.triggerStandalone(pick, false, _arcadeSeats(pick)), 480);
+    setTimeout(() => _playArcade(pick), 480);
 });
+
+// ============================================================
+// LINKS AND THE BUSINESS SIDE (src/ui/Biz.js, src/site.js)
+// ============================================================
+// ?play=bowling opens the arcade on that game. An invite (#join=) comes first, and a game that isn't there is the first screen.
+{
+    const search = location.search, q = new URLSearchParams(search), type = (q.get('play') || '').toLowerCase();
+    if (q.has('play') || q.has('from')) {
+        q.delete('play'); q.delete('from');
+        try { history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + location.hash); } catch (e) { /* stays: harmless */ }
+    }
+    if (SITE.on.links && !Lobby.codeFromUrl() && MG_TYPES.includes(type) && MG_INFO[type]) {
+        document.getElementById('btn-minigames').click();
+        _selectMg(type);
+        _playArcade(type);
+    }
+    Biz.boot(search);
+}

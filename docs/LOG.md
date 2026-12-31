@@ -3,6 +3,15 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2026-12-31 · Ready for the business side (`claude/business-ready`)
+
+- **Asked:** ready for a traffic spike, easy to share, measurable, able to take money when switched on. No new gameplay.
+- **Did:** `src/site.js` (the address and the switches), `src/ui/Biz.js` (sharing, counts), `src/ui/PassLobby.js` and `NetSession.setPass` (the host's look for the room, only while the pass is on), `?play=`, link preview from a real match (`scripts/share-picture.cjs`), privacy page rewritten to match, terms, refunds and pass pages (DRAFT, off, left out of the app). The lobby says it's busy when the relay's server can't answer.
+- **Found:** the relay's server keeps Cloudflare's request logs for a few days, IP addresses included; the privacy page says so now.
+- **Verified:** `qa/biz.mjs`, `qa/biz/shared.mjs`, the turn engine, awards, events and house rules as before; first download 1,086.8 KB before, 1,092.2 KB after. Screens at three sizes in `business.yml`.
+- **Not verified:** a real phone, a real link preview in Messages, Paddle.
+- **Left:** `GO_LIVE.md` in CLAWGames.
+
 ## 2026-12-24 · The checks that were red on main pass again
 
 - **Did:** Caleb asked (Dec 24) to fix the checks that were already failing on main. None was a game bug; each probe had fallen behind the game or the runner. `polish`: the character picker has 12 characters now, not 9, so it checks every card has its own portrait instead of a count; the win cards' tile count skips the bonus-award tiles that now share the grid. `movespaces`: the City boost watcher stopped looking after 8 s, while City's landing set-up can spend up to 8 s waiting for the camera before the space resolves, so it never saw the burst; it now watches for 30 s. The City anchor and launch watchers gave a flight 15 s on a runner where the flight plus its screenshot can take longer; they give it 30 s and report why if it still runs out.

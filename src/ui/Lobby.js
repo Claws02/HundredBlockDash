@@ -27,6 +27,9 @@ import * as Session from '../net/NetSession.js';
 import * as Renderer from '../engine/Renderer.js';
 import * as NetGame from '../net/NetGame.js';
 import { normaliseCode, isValidCode, CODE_LENGTH } from '../claw-core/net/NetTransport.js';
+import * as Biz from './Biz.js';
+import { SITE } from '../site.js';
+import { native } from '../biz/address.js';
 import { ALL_CHAR_TYPES, CHAR_ICONS, CHAR_NAMES, PLAYER_SLOTS, MIN_PLAYERS, MAX_PLAYERS } from '../config/GameConfig.js';
 
 let _controller = null;
@@ -120,6 +123,7 @@ async function _host() {
     _busy(true, 'Opening a room…');
     try {
         const code = await _withTimeout(Session.host(_myName()));
+        Biz.mark('room');
         _setPhase('room');
         _paintCode(code);
         _paintRoster(Session.roster());
@@ -182,7 +186,8 @@ async function _start() {
 // ── Painting ────────────────────────────────────────────────────────────────
 
 function _joinUrl(code) {
-    return `${location.origin}${location.pathname}#join=${code}`;
+    // This page's own address on the web; the public one from the app, whose own address opens on nobody else's phone.
+    return `${native() ? SITE.home : `${location.origin}${location.pathname}`}#join=${code}`;
 }
 
 function _paintCode(code) {
@@ -217,7 +222,9 @@ async function _share(code) {
     }
 }
 
+let _counted = false;
 function _paintRoster(rows) {
+    if (!_counted && Session.isClient() && Session.mySeat() !== null) { _counted = true; Biz.mark('join'); }
     const list = document.getElementById('lobby-seats');
     if (!list) return;
     const mySeat = Session.mySeat();
@@ -357,7 +364,9 @@ function _paintStatus(info) {
         joining:  () => `Connected — finding the room… (${info.strategy})`,
         error:    () => `⚠️ ${info.error || 'Could not connect.'} Check the signal and try again.`,
         'no-host': () => `⚠️ No answer from room ${info.code} yet. Check the code with the host. `
-                       + `If it is right, joining the same Wi-Fi as the host usually fixes it — some networks block direct connections.`,
+                       + (Session.relayState() === 'cap' || Session.relayState() === 'error'
+                           ? 'We\'re very busy today, so phones on different networks may not find each other: join the host\'s Wi-Fi if you can. Playing on one phone still works.'
+                           : 'If it is right, joining the same Wi-Fi as the host usually fixes it — some networks block direct connections.'),
         kicked:   () => info.reason === 'full'    ? 'That room is full.'
                       : info.reason === 'started' ? 'That match has already started.'
                       : 'That room is running a different version of the game.',

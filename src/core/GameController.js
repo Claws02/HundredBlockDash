@@ -23,6 +23,7 @@ import * as Stars from './Stars.js';
 import * as Tide from './Tide.js';
 import * as Landmarks from './Landmarks.js';
 import { calculateWinner } from './WinScreen.js';
+import * as Biz from '../ui/Biz.js';
 import { initContracts, checkContract as _checkContract } from './Contracts.js';
 import { earnCoins, loseCoins } from './Economy.js';
 import * as Storage from './Storage.js';
@@ -444,6 +445,7 @@ function _measureShareDevice() {
 
 export function startGame(resume = null) {
     if (state.gameStarted) return;
+    if (!resume) Biz.mark('first');
     _measureShareDevice();
     Director.reset();          // no beat from a previous match may fire into this one
     Renderer.setFollowSeat(null);   // a tide drag cut short must not keep the camera on its seat

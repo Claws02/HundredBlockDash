@@ -35,7 +35,7 @@ let _started = false;
 //   { peerId, name, char, ready, connected, bot }
 let _roster = [];
 
-const _listeners = { roster: [], start: [], snap: [], intent: [], status: [], end: [] };
+const _listeners = { roster: [], start: [], snap: [], intent: [], status: [], end: [], pass: [] };
 
 function _emit(k, ...a) {
     _listeners[k].slice().forEach(fn => {
@@ -111,6 +111,7 @@ export async function leave() {
     if (_role !== ROLE.OFFLINE) T.send({ t: MSG.BYE });
     await T.disconnect();
     _role = ROLE.OFFLINE; _seat = null; _roster = []; _started = false;
+    if (_pass) { _pass = null; _emit('pass', null); }
     _emit('status', { kind: 'left' });
 }
 
@@ -244,10 +245,15 @@ function _hostRecv(msg, peerId) {
 function _broadcastLobby() {
     if (!isHost()) return;
     T.send({
-        t: MSG.LOBBY, v: PROTOCOL_VERSION, code: T.roomCode(),
+        t: MSG.LOBBY, v: PROTOCOL_VERSION, code: T.roomCode(), ...(_pass ? { pass: _pass } : {}),
         seats: _roster.map(r => ({ peerId: r.peerId, name: r.name, char: r.char, ready: r.ready, connected: r.connected, bot: r.bot })),
     });
 }
+
+/** Host only: how the room looks (the Host Pass, src/biz/pass.js), or null. Every phone checks the note itself. */
+let _pass = null;
+function _heardPass(p) { const was = JSON.stringify(_pass); _pass = p && typeof p === 'object' ? { note: String(p.note || '').slice(0, 600), look: p.look } : null; if (JSON.stringify(_pass) !== was) _emit('pass', _pass); }
+export function setPass(p) { if (!isHost()) return; _pass = p || null; _broadcastLobby(); _emit('pass', _pass); }
 
 /**
  * Host only: change one seat's own lobby choices and re-broadcast.
@@ -307,6 +313,7 @@ function _clientRecv(msg) {
             _seat = _roster.findIndex(r => r.peerId === T.selfId());
             if (_seat < 0) _seat = null;
             _emit('roster', roster());
+            _heardPass(msg.pass);
             return;
         case MSG.START:
             _started = true;

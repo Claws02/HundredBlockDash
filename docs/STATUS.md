@@ -1,11 +1,13 @@
 # Status: HundredBlockDash
 
-**Updated:** 2026-12-23 · **State:** Active
+**Updated:** 2026-12-31 · **State:** Active
 **One line:** A 2 to 4 player party board game for phones (city board, dice, contracts, Stars) with minigames from claw-core.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
+
+**Ready for the business side (Dec 31, branch `claude/business-ready`):** one address setting (`src/site.js`), a link preview, `?play=<minigame>` opens the arcade on that game, SHARE on the win screen and after an arcade game, private player counts, saves that can move house, the Host Pass in the lobby. Payments, ads and the save hand-off ship off; counting is on but has no server to talk to, so nothing is counted. The shared code (`src/biz`, `qa/biz`) is CLAWGames' word for word: change it there. How to go live, what breaks in a spike and the Host Pass: `docs/GO_LIVE.md`, `SPIKE_RUNBOOK.md`, `HOST_PASS.md` in CLAWGames.
 
 **Cloudflare relay for online rooms (`claude/cloudflare-relay`, Dec 23):** rooms get relay credentials from the Worker shared with CLAWGames, so a phone on mobile data can join one on Wi-Fi (`src/net/Relay.js`, `config/Release.js`). Waits on CI, Caleb's merge, and a Wi-Fi plus cellular phone test.
 
