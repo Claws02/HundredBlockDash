@@ -27,6 +27,7 @@ import * as JunctionTrails from './JunctionTrails.js';
 import * as IslesScene from './IslesScene.js';
 import * as LandmarkFlags from './LandmarkFlags.js';
 import * as BuddyBeacon from './BuddyBeacon.js';
+import * as NameTags from './NameTags.js';
 
 let scene, camera, renderer, clock;
 let boardGrp, diceGrp;
@@ -1573,6 +1574,7 @@ function buildPlayerMeshes() {
         placeToken(p, node);
         scene.add(p.mesh);
     });
+    NameTags.build(scene, state.players);
 }
 
 // ---- Ally markers on map ----
@@ -3157,6 +3159,7 @@ function _loop(ts) {
     Look.tickTokenShadows(state.players, scene, CLEARANCE);
     _fitNear();
     if (renderer && renderer.shadowMap.enabled) ShadowFit.fit(camera);
+    if (camera) { camera.updateMatrixWorld(); NameTags.tick(camera, state.cameraState, state.activePlayer, state.localSeat, Math.max(window.innerHeight || 500, 500)); }
     if (renderer && scene && camera) renderer.render(scene, camera);
 }
 

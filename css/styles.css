@@ -2568,8 +2568,8 @@ body:not(.tabletop-mode) #turn-banner.tb-show .tb-bottom.tb-mine {
 /* One row per seat, in that seat's colour, plus the empty ones. */
 .lobby-seats { display: flex; flex-direction: column; gap: 6px; }
 .lobby-seat {
-    display: grid; grid-template-columns: 22px 1fr auto auto; align-items: center; gap: 8px;
-    padding: 8px 10px; border-radius: 10px;
+    display: grid; grid-template-columns: 34px 1fr auto auto; align-items: center; gap: 8px;
+    padding: 6px 10px; border-radius: 10px;
     background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.1);
     border-left: 4px solid var(--ls, rgba(255,255,255,.2));
     font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: rgba(255,255,255,.85);
@@ -2590,6 +2590,13 @@ body:not(.tabletop-mode) #turn-banner.tb-show .tb-bottom.tb-mine {
 .ls-tag.ls-you { background: rgba(245,200,66,.24); color: var(--gold); }
 .ls-tag.ls-bot { background: rgba(168,85,247,.26); color: #c99cff; }
 .ls-tag.ls-gone { background: rgba(239,68,68,.24); color: #ff9d9d; }
+
+/* Their piece, as it stands on the board. */
+.lobby-seat .rc-port { --rc: var(--ls); width: 34px; height: 34px; }
+.lobby-seat .ls-blank { display: grid; place-items: center; color: rgba(255,255,255,.6); font-weight: 900; }
+/* Who you are, on your own colour. */
+.lobby-you { text-align: center; font-size: calc(15px * var(--ts, 1)); letter-spacing: .6px; padding: 7px 10px; border-radius: 10px; }
+.lobby-you.on { background: var(--seat); color: var(--on); }
 
 .lobby-chars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .lobby-char {

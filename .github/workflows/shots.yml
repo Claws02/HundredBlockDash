@@ -82,6 +82,7 @@ jobs:
           if want boardlook; then node qa/boardlook.js         || echo "boardlook failed"; fi
           if want cards;     then node qa/cards.js             || echo "cards failed"; fi
           if want hud;       then node qa/hud.js               || echo "hud failed"; fi
+          if want whoiswho;  then node qa/whoiswho.js          || echo "whoiswho failed"; fi
           if want screens;   then node qa/screens.js           || echo "screens failed"; fi
           if want polish;    then node qa/polish.js            || echo "polish failed"; fi
           if want release;   then node qa/release.js           || echo "release failed"; fi
