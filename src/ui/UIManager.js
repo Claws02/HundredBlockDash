@@ -2058,7 +2058,10 @@ function _tickCoin() {
     _coinFrame = null;
     let going = false;
     state.players.forEach((p, i) => {
-        const cur = _coinCurrent[i], tgt = _coinTargets[i];
+        const tgt = _coinTargets[i];
+        // A phone that joined online never ran initCoinDisplays: with nothing to count up from, it starts at the
+        // real figure (its own bar used to read "NaN" for the whole match).
+        const cur = Number.isFinite(_coinCurrent[i]) ? _coinCurrent[i] : tgt + 1;
         if (cur === tgt) return;
         const diff = tgt - cur;
         const step = Math.sign(diff) * Math.max(1, Math.round(Math.abs(diff) * 0.2));

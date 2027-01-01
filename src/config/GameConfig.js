@@ -44,10 +44,10 @@ export const HBD_DEFAULT_CONFIG = buildHbdConfig(HBD_DEFAULT_LENGTH);
 // two-player version had the number in GameState.js and the string in
 // styles.css, three files apart.
 export const PLAYER_SLOTS = [
-    { name: 'Player 1', color: 0xff3b3b, hex: '#ff3b3b', icon: '🚗', charType: 'slime' },
-    { name: 'Player 2', color: 0x3b8eff, hex: '#3b8eff', icon: '🎩', charType: 'boxy'  },
-    { name: 'Player 3', color: 0x22c55e, hex: '#22c55e', icon: '🌿', charType: 'bunny' },
-    { name: 'Player 4', color: 0xf5c842, hex: '#f5c842', icon: '⭐', charType: 'ghost' },
+    { name: 'Player 1', tone: 'Red', color: 0xff3b3b, hex: '#ff3b3b', icon: '🚗', charType: 'slime' },
+    { name: 'Player 2', tone: 'Blue', color: 0x3b8eff, hex: '#3b8eff', icon: '🎩', charType: 'boxy'  },
+    { name: 'Player 3', tone: 'Green', color: 0x22c55e, hex: '#22c55e', icon: '🌿', charType: 'bunny' },
+    { name: 'Player 4', tone: 'Yellow', color: 0xf5c842, hex: '#f5c842', icon: '⭐', charType: 'ghost' },
 ];
 
 // A bot per seat, named. There used to be exactly one, at seat 1 — which was

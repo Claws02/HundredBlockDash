@@ -2568,8 +2568,8 @@ body:not(.tabletop-mode) #turn-banner.tb-show .tb-bottom.tb-mine {
 /* One row per seat, in that seat's colour, plus the empty ones. */
 .lobby-seats { display: flex; flex-direction: column; gap: 6px; }
 .lobby-seat {
-    display: grid; grid-template-columns: 22px 1fr auto auto; align-items: center; gap: 8px;
-    padding: 8px 10px; border-radius: 10px;
+    display: grid; grid-template-columns: 34px 1fr auto auto; align-items: center; gap: 8px;
+    padding: 6px 10px; border-radius: 10px;
     background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.1);
     border-left: 4px solid var(--ls, rgba(255,255,255,.2));
     font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: rgba(255,255,255,.85);
@@ -2591,10 +2591,18 @@ body:not(.tabletop-mode) #turn-banner.tb-show .tb-bottom.tb-mine {
 .ls-tag.ls-bot { background: rgba(168,85,247,.26); color: #c99cff; }
 .ls-tag.ls-gone { background: rgba(239,68,68,.24); color: #ff9d9d; }
 
-.lobby-chars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* Their piece, as it stands on the board. */
+.lobby-seat .rc-port { --rc: var(--ls); width: 34px; height: 34px; }
+.lobby-seat .ls-blank { display: grid; place-items: center; color: rgba(255,255,255,.6); font-weight: 900; }
+/* Who you are, on your own colour. */
+.lobby-you { text-align: center; font-size: calc(15px * var(--ts, 1)); letter-spacing: .6px; padding: 7px 10px; border-radius: 10px; }
+.lobby-you.on { background: var(--seat); color: var(--on); }
+
+/* Four across: all twelve on a phone at once, with READY still in sight. */
+.lobby-chars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .lobby-char {
     display: flex; flex-direction: column; align-items: center; gap: 2px;
-    padding: 8px 4px; border-radius: 10px;
+    padding: 5px 2px; border-radius: 10px;
     background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12);
     color: #fff; font-family: 'Nunito', system-ui, sans-serif;
 }
@@ -2602,7 +2610,7 @@ body:not(.tabletop-mode) #turn-banner.tb-show .tb-bottom.tb-mine {
 /* The real mesh, rendered in this seat's colour. Sized so nine of them still
    fit on a phone without scrolling the ready button off the bottom. */
 .lobby-char .lc-shot {
-    width: 100%; max-width: 62px; aspect-ratio: 1; object-fit: contain;
+    width: 100%; max-width: 56px; aspect-ratio: 1; object-fit: contain;
     display: block; filter: drop-shadow(0 3px 5px rgba(0,0,0,.45));
 }
 .lobby-char .lc-nm { font-size: calc(12px * var(--ts, 1)); font-weight: 700; opacity: .8; }
@@ -2621,7 +2629,7 @@ body:not(.tabletop-mode) #turn-banner.tb-show .tb-bottom.tb-mine {
 .lobby-char.taken .lc-shot { filter: grayscale(1) brightness(.7); }
 .lobby-char-hint  { font-size: calc(12px * var(--ts, 1)); color: rgba(255,255,255,.45); text-align: center; }
 
-.lobby-actions { display: flex; gap: 8px; }
+.lobby-actions { display: flex; gap: 8px; position: sticky; bottom: -14px; z-index: 2; padding: 8px 0; margin: -2px 0; background: linear-gradient(rgba(24,15,52,0), #1a1038 22%); }
 .lobby-actions .btn-primary {
     flex: 1; margin: 0; font-size: calc(15px * var(--ts, 1)); padding: 13px 8px;
     line-height: 1.15; white-space: nowrap;

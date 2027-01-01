@@ -1,11 +1,13 @@
 # Status: HundredBlockDash
 
-**Updated:** 2026-12-31 · **State:** Active
+**Updated:** 2027-01-01 · **State:** Active
 **One line:** A 2 to 4 player party board game for phones (city board, dice, contracts, Stars) with minigames from claw-core.
 
 This is the hand-off. Read it first; update it in the same PR as the work (see `CLAUDE.md`, Session protocol). History goes in [`LOG.md`](LOG.md).
 
 ## In flight
+
+**Who is who (Jan 1, branch `claude/who-is-who`):** names over the pieces on the board, and an online room that says which piece and colour is yours. **Merge order:** claw-core's `claude/who-is-who` first, then this. Next: two real phones. Possible follow-up: pick your colour too, as CLAWGames' rooms do (here the seat decides it, and the boards' seat colours go with it).
 
 **Ready for the business side (Dec 31, branch `claude/business-ready`):** one address setting (`src/site.js`), a link preview, `?play=<minigame>` opens the arcade on that game, SHARE on the win screen and after an arcade game, private player counts, saves that can move house, the Host Pass in the lobby. Payments, ads and the save hand-off ship off; players are counted since branch `claude/business-counting` (Dec 31) put the counting server's address in `src/site.js`; the server and its private numbers page live in CLAWGames, `cloudflare/count-worker`. The shared code (`src/biz`, `qa/biz`) is CLAWGames' word for word: change it there. How to go live, what breaks in a spike and the Host Pass: `docs/GO_LIVE.md`, `SPIKE_RUNBOOK.md`, `HOST_PASS.md` in CLAWGames.
 

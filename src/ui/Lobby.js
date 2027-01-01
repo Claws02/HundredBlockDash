@@ -28,6 +28,8 @@ import * as Renderer from '../engine/Renderer.js';
 import * as NetGame from '../net/NetGame.js';
 import { normaliseCode, isValidCode, CODE_LENGTH } from '../claw-core/net/NetTransport.js';
 import * as Biz from './Biz.js';
+import * as HudLook from './HudLook.js';
+import { inkOn } from '../claw-core/engine/Ink.js';
 import { SITE } from '../site.js';
 import { native } from '../biz/address.js';
 import { ALL_CHAR_TYPES, CHAR_ICONS, CHAR_NAMES, PLAYER_SLOTS, MIN_PLAYERS, MAX_PLAYERS } from '../config/GameConfig.js';
@@ -244,10 +246,11 @@ function _paintRoster(rows) {
         if (r.bot)   tags.push('<span class="ls-tag ls-bot">BOT</span>');
         if (!r.connected && !r.bot) tags.push('<span class="ls-tag ls-gone">GONE</span>');
         const chosen = r.char
-            ? `<span class="ls-char">${CHAR_ICONS[r.char] || '❔'} ${CHAR_NAMES[r.char] || r.char}</span>`
+            ? `<span class="ls-char">${slot.tone} ${CHAR_NAMES[r.char] || r.char}</span>`
             : '<span class="ls-char ls-none">choosing…</span>';
         return `<div class="lobby-seat${mine ? ' ls-mine' : ''}${r.ready ? ' ls-ready' : ''}" style="--ls:${slot.hex}">` +
-               `<span class="ls-num">${i + 1}</span>` +
+               // Their piece, in their colour: what to look for on the board.
+               (r.char ? HudLook.portraitHTML(i, { charType: r.char }) : '<span class="rc-port ls-blank">?</span>') +
                `<span class="ls-name">${_esc(r.name)}${tags.join('')}</span>` +
                chosen +
                `<span class="ls-state">${r.ready ? '✓ READY' : '…'}</span></div>`;
@@ -354,6 +357,13 @@ function _paintCharGrid(rows) {
     const hint = document.getElementById('lobby-char-hint');
     if (hint) hint.textContent = mine && mine.char ? 'Tap another to change, then mark yourself ready.'
                                                    : 'Pick who you are playing.';
+    // Who you are, in so many words, in your own colour.
+    const you = document.getElementById('lobby-you'), slot = mySeat === null ? null : PLAYER_SLOTS[mySeat];
+    if (you) {
+        you.textContent = !slot ? 'CHOOSE YOUR CHARACTER' : mine && mine.char ? `YOU'RE THE ${slot.tone} ${CHAR_NAMES[mine.char] || mine.char}`.toUpperCase() : `YOU'RE ${slot.tone}. PICK YOUR CHARACTER`.toUpperCase();
+        you.classList.toggle('on', !!slot);
+        if (slot) { you.style.setProperty('--seat', slot.hex); you.style.setProperty('--on', inkOn(slot.hex)); }
+    }
 }
 
 function _paintStatus(info) {
