@@ -37,6 +37,7 @@ function _paint(tag, text, hex, up) {
     g.fillText(text, c.width / 2, TALL / 2 + 2);
     const t = new THREE.CanvasTexture(c);
     t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+    t.encoding = THREE.sRGBEncoding;                                       // the seat's own colour, as on its bar
     if (tag.mat.map) tag.mat.map.dispose();
     tag.mat.map = t; tag.mat.needsUpdate = true; tag.ratio = c.width / c.height;
 }
@@ -46,7 +47,7 @@ export function build(scene, players) {
     clear();
     _root = new THREE.Group(); _root.name = 'nameTags';
     _tags = players.map(p => {
-        const mat = new THREE.SpriteMaterial({ depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false });
+        const mat = new THREE.SpriteMaterial({ depthTest: false, depthWrite: false, transparent: true, sizeAttenuation: false, toneMapped: false, fog: false });
         const sprite = new THREE.Sprite(mat);
         sprite.renderOrder = 20; sprite.frustumCulled = false; sprite.visible = false;
         _root.add(sprite);

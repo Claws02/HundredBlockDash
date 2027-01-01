@@ -3,6 +3,18 @@
 Newest first. One entry per piece of work, written in the same PR as the work:
 what was done, how it was checked, and what's left. Plans live in [`STATUS.md`](STATUS.md).
 
+## 2027-01-01 · Who is who: names over the pieces, and a room that says which one is yours (`claude/who-is-who`)
+
+- **Asked (Caleb, Jan 1):** "Fix how we see most of the names for characters and such, we should be able to easily identify who the player is by looking. Let's have people in online be allowed to select their character in the beginning, showing what color and character they are and such."
+- **Found first:** the online room already had a character picker with the real 3D pieces in your colour. What was missing: it never said which colour and character you are, the list of players showed emojis, and once the match began the pieces on the board had no names at all.
+- **Did, board:** every piece has its player's name over it on a block of their colour, in the follow view and on the map (`src/engine/NameTags.js`). One size on the screen from any distance, over buildings, stacked when several share a space, gold round whoever's turn it is, and "YOU" on your own in an online match. Hidden in cutscenes, the map tour and minigames.
+- **Did, room:** "YOU'RE THE BLUE SPOOK" on your colour, over the characters. Each player in the list shows their own 3D piece and "Blue Spook".
+- **Also in the room:** who you are comes before who else is here, all twelve characters fit one screen, and READY stays in sight.
+- **Fixed on the way:** on a phone that joined an online match, your own coins read "NaN" for the whole game.
+- **Did, minigames:** claw-core moves from fca518a to `claude/who-is-who`: names on the players' own colours everywhere, over the figures in the 3D games, and eight games that used fixed colours now use yours. It also brings the work since Dec 21 (FINAL SCORE once and upright, best-of-three endings that can't run past the clock; the rest is for CLAWGames' TV).
+- **Verified:** `npm run check`, `tokens`, `names`; `qa/whoiswho.js` (new: four players on a phone and a tablet, on two boards, board and map; then two phones online), `qa/hud.js`, `qa/lobby.js` in a real browser, with pictures; the minigame sweep.
+- **Not verified:** on real phones.
+
 ## 2026-12-31 · Player counts switched on (`claude/business-counting`)
 
 - **Asked:** Caleb said yes to the counting server.

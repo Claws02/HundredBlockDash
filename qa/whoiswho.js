@@ -79,7 +79,7 @@ const say = ts => ts.map(t => `${t.text} ${Math.round(t.l)},${Math.round(t.t)} $
         const say2 = await two.textContent('#lobby-you'); ok('after it: who you are', /^YOU'RE THE BLUE /.test(say2), say2);
         const row = await two.evaluate(() => [...document.querySelectorAll('#lobby-seats .lobby-seat:not(.ls-empty)')].map(r => ({ text: r.innerText.replace(/\s+/g, ' '), pic: !!r.querySelector('.rc-port img'), wide: r.scrollWidth <= r.clientWidth + 1 })));
         ok("the room shows everybody's own piece", row.length === 2 && row.every(r => r.pic && r.wide), JSON.stringify(row));
-        await shot(two, 'room-two'); await shot(host, 'room-host');
+        ok('all twelve characters and READY are on the screen together', await two.evaluate(() => { const on = e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; }; document.getElementById('lobby').scrollTop = document.getElementById('lobby-you').getBoundingClientRect().top - 20; return [...document.querySelectorAll('#lobby-chars .lobby-char')].every(on) && on(document.getElementById('btn-lobby-ready')); }), ''); await shot(two, 'room-two'); await shot(host, 'room-host');
         await host.click('#btn-lobby-ready'); await two.click('#btn-lobby-ready'); await host.waitForTimeout(700); await host.click('#btn-lobby-start');
         for (const sel of ['[data-map-id="city_circuit"]', '#btn-start-game', '#btn-map-confirm']) { await host.waitForTimeout(600); await host.evaluate(s => { const b = document.querySelector(s); if (b && b.offsetParent) b.click(); }, sel); }
         await Promise.all([toFirstRoll(host), toFirstRoll(two)]);
@@ -87,6 +87,7 @@ const say = ts => ts.map(t => `${t.text} ${Math.round(t.l)},${Math.round(t.t)} $
             const t = (await tags(p)).tags, x = t.map(q => q.text); await shot(p, `online-${n}`);
             ok(`online, ${n}: my piece says YOU and theirs doesn't`, x.some(q => q.startsWith(`${me}|1`)) && x.some(q => q.startsWith(`${other}|0`)) && apart(t), say(t));
         }
+        ok("both phones' coins are numbers", !/nan/i.test(await host.textContent('#p1-coins') + await two.textContent('#p1-coins') + await two.textContent('#hud-rivals')), `${await two.textContent('#p1-coins')}`);
         ok('no page errors', !errors.length, errors.slice(0, 3).join(' | '));
     } catch (e) { ok('HARNESS', false, String(e.message).slice(0, 400)); }
     await browser.close();
